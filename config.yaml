@@ -1,0 +1,4 @@
+services:
+  ocr:
+    preload_on_start: false
+    required: false

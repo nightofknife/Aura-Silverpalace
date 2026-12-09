@@ -1,0 +1,11 @@
+.env
+.venv/
+.pytest_tmp/
+__pycache__/
+*.py[cod]
+*.log
+*.sqlite3
+*.sqlite3-*
+logs/
+models/
+plans/*/data/cache/

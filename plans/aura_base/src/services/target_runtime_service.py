@@ -1,0 +1,519 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+import json
+import io
+import threading
+import time
+from typing import Any, Optional
+
+from packages.aura_core.api import service_info, service_registry
+from packages.aura_core.config.service import ConfigService
+from packages.aura_core.context.plan import current_plan_name
+from packages.aura_core.observability.logging.core_logger import logger, current_cid
+from packages.aura_core.observability.runtime_trace import (
+    activity, current_root_cid, log_event, update_runtime, register_diagnostic_provider,
+)
+from packages.aura_core.scheduler.operation_scope import target_operation_guard
+
+from ..platform.contracts import CaptureResult, RuntimeAdapter, TargetRuntimeError
+from ..platform.windows.debug_artifacts import DebugArtifactsManager
+from ..platform.runtime_config import (
+    BRIDGE_PROVIDER,
+    ResolvedRuntimeConfig,
+    resolve_runtime_config,
+    supported_capture_backends,
+)
+from ..platform.windows import WindowsDesktopAdapter
+
+_INPUT_METHODS = {"click", "move_to", "move_relative", "mouse_down", "mouse_up", "drag_to",
+                  "look_delta", "look_hold", "scroll", "press_key", "key_down", "key_up",
+                  "type_text", "release_all", "focus", "focus_with_input", "test_focus_activation"}
+_RELEASE_METHODS = {"mouse_up", "key_up", "release_all"}
+_FOCUS_METHODS = {"focus", "focus_with_input", "test_focus_activation"}
+
+
+@service_info(alias="target_runtime", public=False, singleton=True, deps={"config": "core/config"})
+class TargetRuntimeService:
+    def __init__(self, config: ConfigService):
+        self.config = config
+        self._lock = threading.RLock()
+        self._session: Optional[RuntimeAdapter] = None
+        self._session_key: Optional[str] = None
+        self._emitted_runtime_warnings: set[str] = set()
+        self._debug_artifacts = DebugArtifactsManager(config)
+        self._trace_runtime: dict[str, Any] = {}
+        self._trace_cids: set[str] = set()
+        register_diagnostic_provider("target_runtime", self._diagnostic_snapshot)
+        from packages.aura_core.observability.failure_evidence import register_capture_provider
+        register_capture_provider(self._capture_failure_png)
+
+    def _capture_failure_png(self, request: dict) -> dict:
+        """Capture the bound target without creating/rebinding a runtime session."""
+        if not self._lock.acquire(blocking=False):
+            raise TargetRuntimeError("diagnostic_busy", "Runtime session is busy.")
+        try:
+            session = self._session
+            if session is None:
+                raise TargetRuntimeError("diagnostic_target_unbound", "No existing target session.")
+            bound_plan = json.loads(self._session_key or "{}").get("game_scope")
+            requested_plan = request.get("plan") or current_plan_name.get()
+            if not requested_plan or bound_plan != requested_plan:
+                raise TargetRuntimeError("diagnostic_plan_mismatch", "Diagnostic target belongs to another plan.")
+            capture = getattr(session, "capture_diagnostic", None)
+            if not callable(capture):
+                raise TargetRuntimeError("diagnostic_unsupported", "This target has no read-only diagnostic capture.")
+        finally:
+            self._lock.release()
+        return self._encode_failure_capture(capture())
+
+    @staticmethod
+    def _encode_failure_capture(result):
+        if not result.success or result.image is None:
+            raise TargetRuntimeError("diagnostic_capture_failed", "Target frame is unavailable.")
+        import cv2
+        image = result.image
+        ok, encoded = cv2.imencode(".png", cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
+        if not ok:
+            raise TargetRuntimeError("diagnostic_encode_failed", "Could not encode diagnostic PNG.")
+        return {"png": encoded.tobytes(), "width": int(image.shape[1]),
+                "height": int(image.shape[0]), "backend": result.backend}
+
+    def list_capture_backends(self) -> dict[str, Any]:
+        resolved = self._resolve_runtime_config()
+        return {
+            "available": supported_capture_backends(resolved.provider),
+            "enabled": [resolved.capture.backend],
+            "default": resolved.capture.backend,
+            "configured": True,
+        }
+
+    def set_capture_backend(self, backend: str):
+        resolved = self._resolve_runtime_config()
+        normalized = str(backend or "").strip().lower()
+        if normalized != resolved.capture.backend:
+            raise TargetRuntimeError(
+                "backend_runtime_switch_unsupported",
+                "Runtime capture backend switching is unsupported; update config.yaml and rebuild the runtime.",
+                {"requested": normalized or None, "configured": resolved.capture.backend},
+            )
+        return self._call_session("set_capture_backend", normalized)
+
+    def capture(self, rect: tuple[int, int, int, int] | None = None, backend: Optional[str] = None) -> CaptureResult:
+        if backend is not None:
+            self.set_capture_backend(backend)
+        return self._call_session("capture", rect)
+
+    def open_frame_stream(self):
+        """Pin the runtime's frame source before handing it to a background reader."""
+        return self._get_or_create_session()
+
+    def get_client_rect(self) -> tuple[int, int, int, int] | None:
+        return self._call_session("get_client_rect")
+
+    def target_summary(self) -> dict[str, Any]:
+        resolved = self._resolve_runtime_config()
+        session = self._get_or_create_session(resolved=resolved)
+        target = getattr(session, "target", None)
+        if target is not None and hasattr(target, "to_summary"):
+            return dict(target.to_summary())
+        try:
+            session_check = dict(session.self_check() or {})
+        except Exception:
+            session_check = {}
+        target_payload = session_check.get("target")
+        if isinstance(target_payload, dict):
+            return dict(target_payload)
+        client_rect = self.get_client_rect()
+        return {"client_rect": list(client_rect) if client_rect is not None else None}
+
+    def get_pixel_color_at(self, x: int, y: int) -> tuple[int, int, int]:
+        return self._call_session("get_pixel_color_at", x, y)
+
+    def focus(self) -> bool:
+        return bool(self._call_session("focus"))
+
+    def focus_with_input(self, click_delay: float = 0.3) -> bool:
+        self._record_debug_input_event("focus_with_input", {"click_delay": click_delay})
+        return bool(self._call_session("focus_with_input", click_delay))
+
+    def click(
+        self,
+        x: Optional[int] = None,
+        y: Optional[int] = None,
+        *,
+        button: str = "left",
+        clicks: int = 1,
+        interval: float | None = None,
+    ):
+        self._record_debug_input_event(
+            "click",
+            {"x": x, "y": y, "button": button, "clicks": clicks, "interval": interval},
+        )
+        return self._call_session("click", x, y, button=button, clicks=clicks, interval=interval)
+
+    def move_to(self, x: int, y: int, *, duration: float | None = None):
+        self._record_debug_input_event("move_to", {"x": x, "y": y, "duration": duration})
+        return self._call_session("move_to", x, y, duration=duration)
+
+    def move_relative(self, dx: int, dy: int, *, duration: float | None = None):
+        self._record_debug_input_event("move_relative", {"dx": dx, "dy": dy, "duration": duration})
+        return self._call_session("move_relative", dx, dy, duration=duration)
+
+    def mouse_down(self, *, button: str = "left"):
+        self._record_debug_input_event("mouse_down", {"button": button})
+        return self._call_session("mouse_down", button=button)
+
+    def mouse_up(self, *, button: str = "left"):
+        self._record_debug_input_event("mouse_up", {"button": button})
+        return self._call_session("mouse_up", button=button)
+
+    def drag_to(self, x: int, y: int, *, button: str = "left", duration: float | None = None):
+        self._record_debug_input_event("drag_to", {"x": x, "y": y, "button": button, "duration": duration})
+        return self._call_session("drag_to", x, y, button=button, duration=duration)
+
+    def look_delta(self, dx: int, dy: int):
+        self._record_debug_input_event("look_delta", {"dx": dx, "dy": dy})
+        return self._call_session("look_delta", dx, dy)
+
+    def look_hold(
+        self,
+        vx: float,
+        vy: float,
+        *,
+        duration_ms: int,
+        tick_ms: int | None = None,
+    ):
+        self._record_debug_input_event(
+            "look_hold",
+            {"vx": vx, "vy": vy, "duration_ms": duration_ms, "tick_ms": tick_ms},
+        )
+        return self._call_session("look_hold", vx, vy, duration_ms=duration_ms, tick_ms=tick_ms)
+
+    def scroll(self, amount: int, direction: str = "down"):
+        self._record_debug_input_event("scroll", {"amount": amount, "direction": direction})
+        return self._call_session("scroll", amount, direction)
+
+    def press_key(self, key: str, presses: int = 1, interval: float | None = None):
+        self._record_debug_input_event("press_key", {"key": key, "presses": presses, "interval": interval})
+        return self._call_session("press_key", key, presses, interval)
+
+    def key_down(self, key: str):
+        self._record_debug_input_event("key_down", {"key": key})
+        return self._call_session("key_down", key)
+
+    def key_up(self, key: str):
+        self._record_debug_input_event("key_up", {"key": key})
+        return self._call_session("key_up", key)
+
+    def type_text(self, text: str, interval: float | None = None):
+        self._record_debug_input_event("type_text", {"text_length": len(text or ""), "interval": interval})
+        return self._call_session("type_text", text, interval)
+
+    def release_all(self):
+        self._record_debug_input_event("release_all", {})
+        return self._call_session("release_all")
+
+    def input_capabilities(self) -> dict[str, Any]:
+        return dict(self._call_session("capabilities") or {})
+
+    def test_focus_activation(
+        self,
+        *,
+        mode: str | None = None,
+        sleep_ms: int | None = None,
+        click_point: tuple[int, int] | None = None,
+        click_button: str | None = None,
+    ) -> dict[str, Any]:
+        return dict(
+            self._call_session(
+                "test_focus_activation",
+                mode=mode,
+                sleep_ms=sleep_ms,
+                click_point=click_point,
+                click_button=click_button,
+            )
+            or {}
+        )
+
+    def self_check(self) -> dict[str, Any]:
+        resolved = None
+        try:
+            resolved = self._resolve_runtime_config()
+            session_check = self._get_or_create_session(resolved=resolved).self_check()
+        except TargetRuntimeError as exc:
+            return {
+                "ok": False,
+                "provider": resolved.provider if resolved else None,
+                "code": exc.code,
+                "message": exc.message,
+                "detail": exc.detail,
+            }
+
+        target_summary = dict(resolved.target.to_dict())
+        if isinstance(session_check.get("target"), dict):
+            target_summary = dict(session_check["target"])
+
+        return {
+            "ok": bool(session_check.get("ok", True)),
+            "provider": resolved.provider,
+            "family": resolved.family,
+            "target": target_summary,
+            "capture": {
+                "backend": resolved.capture.backend,
+                "health": session_check.get("capture"),
+            },
+            "input": {
+                "backend": resolved.input.backend,
+                "health": session_check.get("input"),
+                "capabilities": session_check.get("capabilities") or self.input_capabilities(),
+            },
+            "visibility_recovery": session_check.get("visibility_recovery"),
+            "warnings": list(resolved.warnings),
+            "session": session_check,
+        }
+
+    def _call_session(self, method_name: str, *args, **kwargs):
+        with target_operation_guard(self, cleanup=method_name in _RELEASE_METHODS):
+            return self._call_session_guarded(method_name, *args, **kwargs)
+
+    def _call_session_guarded(self, method_name: str, *args, **kwargs):
+        if method_name in _INPUT_METHODS:
+            with activity("input", method_name, plan=current_plan_name.get(),
+                          parameters=self._trace_parameters(method_name, args, kwargs)):
+                return self._invoke_session(method_name, *args, **kwargs)
+        # Repeated capture/geometry reads belong only in the bounded detail ring.
+        log_event("runtime.read", detail=True, method=method_name)
+        return self._invoke_session(method_name, *args, **kwargs)
+
+    @staticmethod
+    def _trace_parameters(method_name, args, kwargs):
+        if method_name == "type_text":
+            return {"text_length": len(args[0] or "") if args else 0,
+                    "interval": args[1] if len(args) > 1 else kwargs.get("interval")}
+        return {"args": list(args), "kwargs": dict(kwargs)}
+
+    def _invoke_session(self, method_name: str, *args, **kwargs):
+        if method_name in _RELEASE_METHODS:
+            # Cleanup remains legal after cancellation/quarantine, but may only
+            # release this plan's existing target.
+            plan_scope = current_plan_name.get() or "__global__"
+            with self._lock:
+                session = self._session
+                if json.loads(self._session_key or "{}").get("game_scope") != plan_scope:
+                    return None
+            return None if session is None else getattr(session, method_name)(*args, **kwargs)
+        resolved = self._resolve_runtime_config()
+        if resolved.provider == BRIDGE_PROVIDER and method_name in _FOCUS_METHODS:
+            raise TargetRuntimeError(
+                "bridge_focus_unsupported",
+                "Bridge mode does not activate the foreground window.",
+            )
+        session = self._get_or_create_session(resolved=resolved)
+        if method_name in _INPUT_METHODS:
+            log_event("input.target", debug_only=True, method=method_name, **self._trace_runtime)
+        last_error: TargetRuntimeError | None = None
+        try:
+            with target_operation_guard(self):
+                return getattr(session, method_name)(*args, **kwargs)
+        except TargetRuntimeError as exc:
+            if not self._should_rebind(exc, resolved):
+                self._debug_artifacts.capture_error_artifacts(
+                    method_name=method_name,
+                    exc=exc,
+                    session=session,
+                    extra=self._trace_parameters(method_name, args, kwargs),
+                )
+                raise
+            last_error = exc
+        attempts = max(int(resolved.rebind.max_attempts), 0)
+        for attempt in range(attempts):
+            if resolved.rebind.retry_delay_ms > 0:
+                time.sleep(float(resolved.rebind.retry_delay_ms) / 1000.0)
+            logger.warning(
+                "Retrying runtime session after %s for method '%s' (attempt %s/%s).",
+                last_error.code,
+                method_name,
+                attempt + 1,
+                attempts,
+            )
+            rebuilt = self._get_or_create_session(resolved=resolved, force_rebuild=True)
+            try:
+                with target_operation_guard(self):
+                    return getattr(rebuilt, method_name)(*args, **kwargs)
+            except TargetRuntimeError as retry_exc:
+                last_error = retry_exc
+                if not self._should_rebind(retry_exc, resolved):
+                    self._debug_artifacts.capture_error_artifacts(
+                        method_name=method_name,
+                        exc=retry_exc,
+                        session=rebuilt,
+                        extra={**self._trace_parameters(method_name, args, kwargs), "rebind_attempted": True},
+                    )
+                    raise
+        assert last_error is not None
+        self._debug_artifacts.capture_error_artifacts(
+            method_name=method_name,
+            exc=last_error,
+            session=self._session,
+            extra={**self._trace_parameters(method_name, args, kwargs), "rebind_attempted": True},
+        )
+        raise last_error
+
+    def _record_debug_input_event(self, event_name: str, payload: dict[str, Any]) -> None:
+        self._debug_artifacts.record_input_event(event_name, payload)
+
+    def _should_rebind(self, exc: TargetRuntimeError, resolved: ResolvedRuntimeConfig) -> bool:
+        if not resolved.rebind.enabled:
+            return False
+        if resolved.provider != "windows":
+            return False
+        return str(exc.code or "") in set(resolved.rebind.error_codes)
+
+    def _resolve_runtime_config(self) -> ResolvedRuntimeConfig:
+        return resolve_runtime_config(self.config)
+
+    def _get_or_create_session(self, *, resolved: ResolvedRuntimeConfig | None = None, force_rebuild: bool = False):
+        with target_operation_guard(self):
+            return self._get_or_create_session_guarded(resolved=resolved, force_rebuild=force_rebuild)
+
+    def _get_or_create_session_guarded(self, *, resolved: ResolvedRuntimeConfig | None = None, force_rebuild: bool = False):
+        resolved = resolved or self._resolve_runtime_config()
+        session_key = self._build_session_key(resolved)
+        with self._lock:
+            if force_rebuild or self._session is None or self._session_key != session_key:
+                self._close_session_locked()
+                self._session = self._build_session(resolved)
+                self._session_key = session_key
+                self._trace_cids.clear()
+                for message in getattr(resolved, "warnings", ()):
+                    if message not in self._emitted_runtime_warnings:
+                        self._emitted_runtime_warnings.add(message)
+                        logger.warning(message)
+            owners = {cid for cid in (current_cid(), current_root_cid()) if cid and cid != "-"}
+            if len(self._trace_cids | owners) > 64:
+                self._trace_cids.clear()
+            self._trace_cids.update(owners)
+            binding = getattr(getattr(self._session, "target", None), "binding", None)
+            backend = getattr(self._session, "input_backend", None)
+            runtime = {"plan": current_plan_name.get(), "provider": resolved.provider,
+                       "input_backend": getattr(backend, "backend_name", resolved.input.backend),
+                       "capture_backend": resolved.capture.backend,
+                       "target_pid": getattr(binding, "pid", None), "target_hwnd": getattr(binding, "hwnd", None),
+                       "focus_before_input": getattr(backend, "focus_before_input", resolved.input.focus_before_input),
+                       "input_activation": resolved.input.activation.to_dict()}
+            if runtime != self._trace_runtime:
+                self._trace_runtime = runtime
+                log_event("runtime.bound", **runtime)
+            update_runtime(runtime)
+            return self._session
+
+    def _diagnostic_snapshot(self, request: dict) -> dict:
+        """Read existing state only: never bind, recover, focus, or start capture."""
+        if not self._lock.acquire(blocking=False):
+            return {"status": "busy"}
+        try:
+            cid = request.get("cid")
+            plan = request.get("plan") or request.get("plan_name") or request.get("runtime", {}).get("plan")
+            if not cid or cid not in self._trace_cids or (plan and plan != self._trace_runtime.get("plan")):
+                return {"status": "unavailable", "reason": "request_does_not_own_session"}
+            session = self._session
+            if session is None:
+                return {"status": "unavailable", "reason": "session_not_bound"}
+            result = {"status": "ok", "runtime": dict(self._trace_runtime), "screenshot_status": "unavailable"}
+            backend = getattr(session, "input_backend", None)
+            result.update(held_mouse_buttons=sorted(getattr(backend, "_held_mouse_buttons", set()).copy()),
+                          held_keys=sorted(getattr(backend, "_held_keys", set()).copy()))
+            target = getattr(session, "target", None)
+            capture_backend = getattr(session, "capture_backend", None)
+            result["snapshot_best_effort"] = True
+        finally:
+            # Native read/PNG encoding must never hold a runtime lifecycle lock.
+            self._lock.release()
+        if result["runtime"].get("provider") != "windows":
+            return result
+        import win32api
+        import win32gui
+        import win32process
+        foreground = int(win32gui.GetForegroundWindow() or 0)
+        result["foreground_hwnd"] = foreground
+        if foreground:
+            result["foreground_thread"], result["foreground_pid"] = win32process.GetWindowThreadProcessId(foreground)
+        point = win32api.GetCursorPos()
+        result["cursor_position"] = list(point)
+        result["window_at_cursor"] = int(win32gui.WindowFromPoint(point) or 0)
+        stream = getattr(capture_backend, "capture_stream_frame", None)
+        if not callable(stream):
+            result["screenshot_status"] = "cache_unsupported"
+            return result
+        try:
+            expected_hwnd = result["runtime"].get("target_hwnd")
+            if expected_hwnd is not None and getattr(target, "hwnd", None) != expected_hwnd:
+                result["screenshot_status"] = "target_changed"
+                return result
+            frame = stream()
+            if expected_hwnd is not None and getattr(target, "hwnd", None) != expected_hwnd:
+                result["screenshot_status"] = "target_changed"
+                return result
+            if frame is None:
+                result["screenshot_status"] = "cache_empty_or_busy"
+                return result
+            age = time.monotonic() - float(frame["arrived_at_monotonic"])
+            result["screenshot_age_ms"] = round(age * 1000, 1)
+            if not 0 <= age <= 2:
+                result["screenshot_status"] = "cache_stale"
+                return result
+            from PIL import Image
+            image = frame["capture"].image
+            if not isinstance(image, Image.Image):
+                image = Image.fromarray(image)
+            output = io.BytesIO()
+            image.save(output, format="PNG")
+            result.update(png=output.getvalue(), screenshot_status="cached_frame",
+                          screenshot_generation=frame.get("generation"))
+        except Exception as exc:
+            result.update(screenshot_status="cache_error", screenshot_error=type(exc).__name__)
+        return result
+
+    def _close_session_locked(self):
+        if self._session is not None:
+            try:
+                self._session.close()
+            except Exception as exc:
+                log_event("runtime.close_failed", error_type=type(exc).__name__, **self._trace_runtime)
+        self._session = None
+        self._session_key = None
+
+    def shutdown(self) -> None:
+        with self._lock:
+            self._close_session_locked()
+
+    def _build_session_key(self, resolved: ResolvedRuntimeConfig) -> str:
+        payload = {
+            "game_scope": current_plan_name.get() or "__global__",
+            "runtime": resolved.to_dict(),
+        }
+        return json.dumps(payload, ensure_ascii=True, sort_keys=True)
+
+    def _build_session(self, resolved: ResolvedRuntimeConfig) -> RuntimeAdapter:
+        if resolved.provider == BRIDGE_PROVIDER:
+            plan = current_plan_name.get()
+            service_id = f"plans/{plan}/bridge_adapter"
+            if not plan or not service_registry.is_registered(service_id):
+                raise TargetRuntimeError(
+                    "bridge_adapter_missing",
+                    f"No bridge adapter is registered for plan '{plan or '(unset)'}'.",
+                )
+            factory = service_registry.get_service_instance(service_id)
+            return factory.open_session(resolved)
+        if resolved.provider == "windows":
+            return WindowsDesktopAdapter(
+                target_config=resolved.target,
+                capture_config=resolved.capture,
+                input_config=resolved.input,
+                window_spec_config=resolved.window_spec,
+            )
+        raise TargetRuntimeError(
+            "provider_unsupported", f"Unsupported runtime provider: {resolved.provider}.",
+            {"provider": resolved.provider},
+        )

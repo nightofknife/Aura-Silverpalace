@@ -1,0 +1,13 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 查看桥接状态
+  description: 读取当前桥接的目标、取帧及输入能力。
+  entry_point: true
+
+steps:
+  bridge:
+    action: plans/aura_base/screen_selfcheck
+
+returns:
+  bridge: "{{ nodes.bridge.output }}"

@@ -1,0 +1,22 @@
+package:
+  name: '@plans/silver_city'
+  version: 0.1.0
+  description: 白银之城桥接与视觉任务计划
+  license: MIT
+requires:
+  aura: '>=2.0.0'
+dependencies:
+  '@plans/aura_base':
+    version: '>=0.1.0'
+    source: local
+    path: ../aura_base
+exports:
+  services: []
+  actions: []
+  tasks:
+    - id: bridge_status
+      title: 查看桥接状态
+      source: tasks/bridge_status.yaml
+      description: 读取当前桥接的目标、取帧及输入能力。
+      role: user_tool
+      domain: 连接

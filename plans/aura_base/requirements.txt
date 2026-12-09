@@ -1,0 +1,9 @@
+opencv-python
+numpy
+screeninfo
+psutil
+pywin32
+dxcam
+pydantic
+PyYAML
+python-dotenv

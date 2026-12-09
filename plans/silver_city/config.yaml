@@ -1,0 +1,12 @@
+runtime:
+  provider: bridge
+  capture:
+    backend: bridge
+    max_stale_ms: 100
+  input:
+    backend: bridge
+    focus_before_input: false
+
+input:
+  profile: default_pc
+  actions: {}
