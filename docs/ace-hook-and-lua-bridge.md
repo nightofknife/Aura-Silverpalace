@@ -7,9 +7,10 @@
 - 启动器仍然校验磁盘上的原版 ACE 文件，磁盘文件保持原样。
 - `ace_guard.dll` 在游戏进程刚启动时注入，Hook `kernelbase!LoadLibraryExW`，把 `ACE-Base64.dll` 加载重定向到工作区空壳。
 - 空壳导出与原名一致，`InitAceClient0` 返回可用的客户端对象指针；游戏进入标题页并进入主世界。
-- `auratab.dll` 与 guard 在同一启动窗口内提前注入，Hook Lua 5.4 的 `lua_pcallk`。
+- `auratab.dll` 在 guard Hook 确认后、ACE 加载前提前注入，Hook Lua 5.4 的 `lua_pcallk`。
 - 通过 Lua Hook 已验证角色位置、脚底位置、角色旋转、角色方向、镜头位置和镜头旋转的实时读取。
-- 统一信息接口和 Aura 任务均已接入，105 个测试和 22 个子测试通过。
+- 原始输入桥接 `LOOK` / `MOVE` / `CLEAR` 已在大世界实测：`MOVE` 可驱动角色；游戏窗口位于前台时 `LOOK` 可累计转动镜头。
+- 统一信息接口和 Aura 任务均已接入，111 个测试和 31 个子测试通过。
 
 ## 启动与注入链
 
@@ -18,7 +19,7 @@
 1. 启动官方启动器。
 2. [`native/ace_guard/guarded_launch.ps1`](../native/ace_guard/guarded_launch.ps1) 等待 `SilverPalaceClient-Win64-Shipping.exe` 出现，发现进程后立即注入 `build/ace_guard.dll`。
 3. guard 的初始化线程安装 `kernelbase!LoadLibraryExW` 行内 Hook。请求文件名是 `ACE-Base64.dll` 时改加载 guard 同目录空壳；其他 DLL 原样放行。
-4. 同一个启动脚本紧接着注入 `native/tab_hook/build/auratab.dll`，这一步发生在后续模块加载保护生效之前。`-SkipTabHook` 可以跳过，`-TabHookDll` 可以指定其他路径。
+4. 启动脚本等待 guard 日志确认 `hook installed`，然后再注入 `native/tab_hook/build/auratab.dll`，这一步仍发生在 ACE 加载和后续模块加载保护生效之前。`-SkipTabHook` 可以跳过，`-TabHookDll` 可以指定其他路径。并发注入 tab bridge 曾使 guard 在暂停目标线程时失败，所以必须先确认 guard Hook。
 5. 游戏运行期请求加载原路径的 `ACE-Base64.dll` 时，请求被重定向到工作区空壳；真实 ACE 用户态模块不会进入进程。
 6. 空壳初始化后，游戏正常加载界面并进入主世界。guard 日志位于 `%PUBLIC%\aura_ace_guard.log`，空壳日志位于 `%PUBLIC%\aura_ace_stub.log`。
 
@@ -37,13 +38,18 @@
 
 | 命令 | 用途 |
 | --- | --- |
-| `PING <ms>` | 只读心跳，返回 `bridge`、`pid`、`protocol`、`eval`、`lua_ready` |
+| `PING <ms>` | 只读心跳，返回 `bridge`、`pid`、`protocol`（3）、`eval`、`input`、`lua_ready` |
 | `Q <ms>` | 查询侦探指南页面标签状态 |
 | `T <ms>` | 查询标签条目及可见状态 |
 | `C <index> <ms>` | 单次调用 `SimulateClickTab`，超时不重发 |
 | `E <ms> <lua>` | 在游戏线程执行一段受控的 Lua 探测脚本；角色/镜头接口通过它工作 |
+| `LOOK <pitch> <yaw> <override> <timeout_ms>` | 调用 `InputSystem:SimulateLookInput(pitch, yaw, override)` |
+| `MOVE <right> <forward> <override> <timeout_ms>` | 调用 `InputSystem:SimulateMoveInput(right, forward, override)` |
+| `CLEAR <override> <timeout_ms>` | 移动和视角两路输入都写入零 |
 
-命名管道在同一时间进程只服务一个请求；每个请求都是同步返回。管道在每次请求后短暂断开重连，客户端只对“打开连接”阶段做 1 秒重试，请求内容和 click 调用本身不会重发。
+`LOOK`、`MOVE`、`CLEAR` 是原始输入原语：轴向值必须是 `[-1, 1]` 内的有限数，`override` 只能是 `0` 或 `1`，`timeout_ms` 是等待游戏线程处理本请求的上限，不是输入保持时间。它们不计算目标、不保存时长、不自动清零，也不在失去客户端后补发；是否需要持续重发或停止由外部调用方决定。成功只表示游戏线程上的调用已经执行，是否产生真实移动或镜头变化由外部读取 pose 或画面确认。
+
+命名管道在同一时间进程只服务一个请求；每个请求都是同步返回。管道在每次请求后短暂断开重连，客户端只对“打开连接”阶段做 1 秒重试，请求内容、click 调用和原始输入调用本身不会重发。
 
 ## 角色与镜头信息接口
 
@@ -115,5 +121,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native\tab_hook\build.ps1
 - 启动顺序必须在 guard 安装前完成早期注入；游戏已经运行起来后，普通运行期 DLL 注入路径不再可用。
 - 启动器或游戏更新后，需要重新确认 ACE 加载路径、导出表以及 Lua 函数匹配结果。
 - `aurainject` 会把某些 HMODULE 的低 32 位误判成线程异常，打印 `loader thread faulted`。真实成功与否以模块列表、管道心跳和 guard 日志为准。
-- 本日实机验证覆盖了 Lua Hook 安装和角色/镜头字段读取；`SimulateClickTab` 的标签点击仍以独立 Lua 夹具为主，真实侦探指南页面的点击需要单独验收。
+- 本日实机验证覆盖了 Lua Hook 安装、角色/镜头字段读取、原始角色移动和前台视角控制；`SimulateClickTab` 的标签点击仍以独立 Lua 夹具为主，真实侦探指南页面的点击需要单独验收。
+- 当前客户端上 `MOVE` 可在游戏窗口失焦时驱动角色；`LOOK` 仅在游戏窗口位于前台时改变镜头，失焦调用返回成功但没有视角效果。需要后台视角控制时，当前桥接还没有可用入口；调用链、实测结果和候选 native 入口见 [镜头控制入口调查](research/camera-control-focus.md)。
+- `MOVE` 清除后角色会因正常减速短暂滑行，随后停止；流程需要先读取稳定后的角色位置再判断最终位移。
 - 仓库不提交容器密钥、密钥库、ACE 内存扫描输出、ACE 原文件备份或构建产物。

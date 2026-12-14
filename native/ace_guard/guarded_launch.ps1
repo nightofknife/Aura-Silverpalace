@@ -76,8 +76,46 @@ if (-not $game) {
 Write-Host ("Game process detected: PID {0}. Injecting guard..." -f $game.Id)
 $injectOutput = & $injector inject --pid $game.Id --dll $guardDll 2>&1
 
+# Wait for the guard hook before starting the tab bridge. Injecting the bridge
+# concurrently can add transient loader threads while the guard is suspending
+# the process to patch LoadLibraryExW, which makes the hook installation fail.
+$guardReady = $false
+$guardFailed = $false
+for ($i = 0; $i -lt 160; $i++) {
+    if (Test-Path -LiteralPath $guardLog) {
+        if (Select-String -LiteralPath $guardLog -Pattern ("pid={0}.*hook installed" -f $game.Id) -Quiet) {
+            $guardReady = $true
+            break
+        }
+        if (Select-String -LiteralPath $guardLog -Pattern ("pid={0}.*hook install failed" -f $game.Id) -Quiet) {
+            $guardFailed = $true
+            break
+        }
+    }
+    Start-Sleep -Milliseconds 25
+}
+
+if (-not $guardReady) {
+    Write-Host 'Guard hook was not confirmed. Tab bridge injection was skipped.'
+    if ($guardFailed) {
+        Write-Host 'The guard reported a hook installation failure.'
+    } else {
+        Write-Host 'Timed out waiting for the guard hook confirmation.'
+    }
+    if (Test-Path -LiteralPath $guardLog) {
+        Write-Host 'Guard log:'
+        Get-Content -LiteralPath $guardLog -Tail 8 -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host ("  " + [string]$_) }
+    }
+    Write-Host 'Injector output:'
+    $injectOutput | ForEach-Object { Write-Host ("  " + [string]$_) }
+    Start-Sleep -Seconds 4
+    exit 3
+}
+
+Write-Host ("ACE guard hook installed for PID {0}; injecting tab bridge before ACE loads." -f $game.Id)
 if (-not $SkipTabHook) {
-    Write-Host ("Injecting tab bridge immediately: {0}" -f $tabHook)
+    Write-Host ("Injecting tab bridge: {0}" -f $tabHook)
     $tabInjectOutput = & $injector inject --pid $game.Id --dll $tabHook 2>&1
     $tabInjectExit = $LASTEXITCODE
     Write-Host ("Tab bridge injection exit code: {0}" -f $tabInjectExit)
@@ -86,25 +124,8 @@ if (-not $SkipTabHook) {
     }
 }
 
-$guardReady = $false
-for ($i = 0; $i -lt 240; $i++) {
-    if ((Test-Path -LiteralPath $guardLog) -and
-        (Select-String -LiteralPath $guardLog -Pattern ("pid={0}.*hook installed" -f $game.Id) -Quiet)) {
-        $guardReady = $true
-        break
-    }
-    Start-Sleep -Milliseconds 25
-}
-
-if ($guardReady) {
-    Write-Host ("ACE guard active for PID {0}. The game is loading with the stub module." -f $game.Id)
-    Write-Host "Logs: $guardLog"
-    Write-Host "       $stubLog"
-    Start-Sleep -Seconds 2
-    exit 0
-}
-
-Write-Host 'Guard injection could not be confirmed. Injector output:'
-$injectOutput | ForEach-Object { Write-Host ("  " + $_) }
-Start-Sleep -Seconds 4
-exit 3
+Write-Host ("ACE guard active for PID {0}. The game is loading with the stub module." -f $game.Id)
+Write-Host "Logs: $guardLog"
+Write-Host "       $stubLog"
+Start-Sleep -Seconds 2
+exit 0

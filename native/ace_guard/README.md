@@ -18,9 +18,9 @@
 - 磁盘上的原 `ACE-Base64.dll` SHA256 仍是
   `97E0A5266136B6F74A664C752B3B5B8B556B1680E44DF8C567F8D07FE7003ED8`。
 
-同日客户端更新到 `1.0.0.26` 后，`guarded_launch.ps1` 又完成了两轮实机启动：guard
-注入并重定向 ACE 加载成功后，立即注入 `native\tab_hook\build\auratab.dll`；游戏正常
-进入主世界，`auratab.dll` 的 Lua Hook、角色坐标和镜头姿态读取均已在实机验证。完整链路
+同日客户端更新到 `1.0.0.26` 后，`guarded_launch.ps1` 完成了实机启动：guard 日志确认
+`hook installed` 后、ACE 加载前注入 `native\tab_hook\build\auratab.dll`；游戏正常进入
+主世界，`auratab.dll` 的 Lua Hook、角色坐标和镜头姿态读取均已在实机验证。完整链路
 见 [`docs/ace-hook-and-lua-bridge.md`](../../docs/ace-hook-and-lua-bridge.md)。
 
 ## 用法
@@ -28,7 +28,7 @@
 1. 关闭当前游戏。
 2. 双击仓库根目录的 `Start-SilverPalace-Guarded.cmd`，UAC 弹窗点“是”。
 3. 脚本会打开官方启动器并等待游戏进程；在启动器里点击“开始游戏”。
-4. guard 安装后，脚本默认立即注入 `native\tab_hook\build\auratab.dll`；看到 `ACE guard active for PID ...` 后，游戏就以空壳模式加载。游戏退出后，下次启动需要重新运行这个脚本。
+4. 脚本等待 guard 日志确认 Hook 已安装，然后默认立即注入 `native\tab_hook\build\auratab.dll`；看到 `ACE guard active for PID ...` 后，游戏就以空壳模式加载。游戏退出后，下次启动需要重新运行这个脚本。
 5. 需要只注入 guard 时可加 `-SkipTabHook`；需要其他 Hook DLL 时可加 `-TabHookDll <path>`。
 
 `guarded_launch.ps1` 会在确认当前没有游戏进程后启动启动器；它只负责一次启动。已经开着的游戏不会被补注入。窗口创建后，`auratab.dll` 会等待第一次查询才安装 Lua Hook。
@@ -48,7 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native\ace_guard\guarded_lau
 | `ace_guard.cpp` | guard DLL 源码，Hook `kernelbase!LoadLibraryExW` |
 | `build.ps1` | 编译 `build\ace_guard.dll`，并把空壳复制到同目录 |
 | `build\ACE-Base64.dll` | 加载重定向目标，与 `native\ace_stub\build` 中的空壳相同 |
-| `guarded_launch.ps1` | 等游戏进程、注入 guard、立即注入 auratab、检查 guard Hook 是否就绪 |
+| `guarded_launch.ps1` | 等游戏进程、注入 guard、等待 guard Hook 日志、再注入 auratab |
 | `arm_watch.ps1` | 只做 guard 的等待与注入，不自动打开启动器 |
 | `StartGuarded.cmd` | `guarded_launch.ps1` 的入口 |
 | `tests/redirect_host.py` | 独立进程重定向测试 |

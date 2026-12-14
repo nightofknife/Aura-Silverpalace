@@ -1,20 +1,21 @@
-# Lua 5.4 Hook 与 SimulateClickTab 工具（注入 + Hook）
+# Lua 5.4 Hook、原始输入桥接与 SimulateClickTab（注入 + Hook）
 
-面向白银之城 PC `1.0.0.25` / `1.0.0.26` 的标签切换与 Lua 桥接工具。标签页面是侦探指南主面板
+面向白银之城 PC `1.0.0.25` / `1.0.0.26` 的标签切换、原始输入桥接与 Lua 工具。标签页面是侦探指南主面板
 `UMG_DetectiveGuideUI_MainPanel_V2`；Python 侧同时定义了通用工具栏的
 `SelectIndex` 字段映射。当前 1.0.0.26 客户端已实机验证 Lua Hook 和角色/镜头读取，
 侦探指南标签点击仍以独立夹具验证为主。
 
 真实客户端通过 [`native/ace_guard`](../ace_guard) 的启动流程使用本 DLL：guard 把
-`ACE-Base64.dll` 重定向到空壳，并在同一启动窗口内提前注入本 DLL，再进入游戏。
+`ACE-Base64.dll` 重定向到空壳，并在确认自己的 Hook 安装后、ACE 加载前提前注入本 DLL。
 普通运行期 `LoadLibraryW` 注入路径用于独立夹具和未经过该保护的环境。
 
 ## 实现方式
 
 1. `tools/silver_tab.py` / Aura 动作通过 `plans/silver_city/src/services/tab_hook_backend.py`
-   绑定目标进程。真实客户端使用 [guard 启动流程](../ace_guard/README.md)：guard
-   重定向 ACE 加载后立即通过普通 `LoadLibraryW` 提前把 `auratab.dll` 注入进程。
-   `tab_hook_backend.py` 只在管道不存在且允许注入时尝试运行期注入；已有早期桥接时直接连接。
+   绑定目标进程。真实客户端使用 [guard 启动流程](../ace_guard/README.md)：先注入
+   guard 并等待其日志确认 Hook 已安装，再通过普通 `LoadLibraryW` 在 ACE 加载前把
+   `auratab.dll` 注入进程。`tab_hook_backend.py` 只在管道不存在且允许注入时尝试运行期注入；
+   已有早期桥接时直接连接。
 2. DLL 创建独立管道线程并等待第一次查询，Lua API 采用惰性初始化。优先读取模块导出，
    找不到时按内置代码模式扫描可执行节；先确定唯一 `lua_pcallk` 所属模块，再在同模块内
    解析 `luaL_loadbufferx`、`lua_tolstring`、`lua_settop`，避免第二个 Lua 副本造成
@@ -51,6 +52,44 @@ $python = '.\.venv\Scripts\python.exe'
 `TabSelectIndex`，把通用工具栏映射到 `SelectIndex`。离线模拟控制器覆盖两种映射；
 真实 Hook 的 Lua 脚本当前只定位侦探指南主面板。真实通用工具栏的父控制器由多个界面
 动态持有，尚未在客户区内实测。
+
+## 原始输入桥接
+
+桥接只提供三条原语命令，不包含闭环控制、目标计算、时长保持或上层流程。协议版本为 `3`，`PING` 增加 `"input": true`。
+
+| 命令 | 调用 |
+| --- | --- |
+| `LOOK <pitch> <yaw> <override> <timeout_ms>` | `InputSystem:SimulateLookInput(pitch, yaw, override ~= 0)` |
+| `MOVE <right> <forward> <override> <timeout_ms>` | `InputSystem:SimulateMoveInput(right, forward, override ~= 0)` |
+| `CLEAR <override> <timeout_ms>` | 两路分别写入 `0, 0` |
+
+```text
+LOOK 0.05 0.1 1 1500
+MOVE 0 0.5 1 1500
+CLEAR 1 1500
+```
+
+- `pitch/yaw/right/forward` 必须是 `[-1,1]` 内的有限数；`override` 为 `0` 或 `1`。
+- `timeout_ms` 是等待游戏线程处理本请求的上限，不是输入持续时间；超出范围按现有桥接规则收敛到 `100–30000`。
+- 一次命令只调用一次游戏方法。桥接不保存、不持续、不自动清零，也不把世界方向改成局部轴。
+- 成功回执只表示游戏线程上的调用已经执行。是否真的产生移动或视角变化，由外部流程读取 pose 或画面确认。
+- `CLEAR` 是同时清除两路的便捷命令；外部也可以分别发送 `LOOK 0 0 ...`、`MOVE 0 0 ...`。
+
+成功回执示例：
+
+```json
+{"ok":true,"command":"look","applied":{"pitch":0.05,"yaw":0.1,"override":true},"elapsed_ms":3}
+```
+
+`CLEAR` 的 `applied` 返回 `look`、`move` 两组零值和 `override`。参数错误返回 `reason: "invalid_args"`；`InputSystem` 或方法不可用返回 `input_unavailable`；游戏线程调用异常、请求超时、连接忙或 Lua 运行时不可用会返回对应原因。超时后不会重发输入请求。
+
+### 实机结果（1.0.0.26，大世界）
+
+- `MOVE 0 0.5 1 2000` 单次设置后角色进入持续移动；`CLEAR` 后角色因减速短期滑行，随后稳定停止。本次从起点到停止约为 115.9 cm，位移方向与调用前 `camera_rotation.yaw` 的相机前向一致，镜头 yaw 不变。
+- 游戏窗口位于前台时，`LOOK` 连续调用会累计转角。约 60 Hz 连续 18 次、每次 `0.2` 的测试分别得到 yaw `+1.2°`、pitch `+0.72°`；单次 yaw `0.2` 约 `+0.075°`。`CLEAR` 后镜头停止。
+- 前台测试中，外部循环用正常层 `LOOK` 配合 pose 反馈停止：约 6.01 秒左转 60.07°，松手后静止到 60.57°，平均约 10.07°/s，pitch 不变。节拍和停止逻辑在外部，不属于桥接。
+- 游戏窗口失焦时，`LOOK` 调用虽然返回 `ok`，但 yaw/pitch、`override` 0/1 四组调用都没有改变 `camera_rotation`；同一失焦状态下 `MOVE` 仍可驱动角色。当前客户端实测的视角控制要求游戏窗口处于前台。
+- 前台限制的调用链、已测试入口和候选 native 入口见 [镜头控制入口调查](../../docs/research/camera-control-focus.md)。
 
 ## 一键持续绑定（管理员）
 

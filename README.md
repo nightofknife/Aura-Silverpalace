@@ -90,13 +90,13 @@ $python = '.\.venv\Scripts\python.exe'
 .\hook_silver_tab.cmd
 ```
 
-当前受 ACE 保护的客户端先通过 [Start-SilverPalace-Guarded.cmd](Start-SilverPalace-Guarded.cmd) 启动，guard 启动脚本会提前注入 `auratab.dll`；已有桥接时绑定脚本直接连接，缺少桥接时的普通运行期注入会被后续模块加载保护拦截。
+当前受 ACE 保护的客户端先通过 [Start-SilverPalace-Guarded.cmd](Start-SilverPalace-Guarded.cmd) 启动，guard 启动脚本会在 guard Hook 确认后、ACE 加载前注入 `auratab.dll`；已有桥接时绑定脚本直接连接，缺少桥接时的普通运行期注入会被后续模块加载保护拦截。
 
 对应的 Aura 任务为 `tasks:silver_tab_status.yaml`、`tasks:silver_tab_tabs.yaml`、`tasks:silver_tab_click.yaml`。侦探指南页面读取 `TabSelectIndex`，模拟/页面映射层为通用工具栏保留 `SelectIndex`。独立 Lua 夹具已验证注入、Hook、正常切换、同项、越界、条目缺失、超时及不重试；**PC 1.0.0.25 的实机 Lua 注入与标签切换尚未验收**。
 
 ## 角色坐标与镜头姿态（统一接口）
 
-[`tools/silver_info.py`](tools/silver_info.py) 提供统一的 JSON 信息接口，按需读取当前主世界的角色坐标、角色姿态和镜头姿态。它连接已提前注入的 `aura_tab_bridge`；使用 `guarded_launch.ps1` 启动时，guard 和 `auratab.dll` 会在游戏进程启动早期连续注入，接口不会在游戏运行后期重新注入 DLL。读取过程不发送系统键鼠事件，也不移动系统鼠标。
+[`tools/silver_info.py`](tools/silver_info.py) 提供统一的 JSON 信息接口，按需读取当前主世界的角色坐标、角色姿态和镜头姿态。它连接已提前注入的 `aura_tab_bridge`；使用 `guarded_launch.ps1` 启动时，脚本先确认 guard Hook 安装，再在 ACE 加载前注入 `auratab.dll`，接口不会在游戏运行后期重新注入 DLL。读取过程不发送系统键鼠事件，也不移动系统鼠标。
 
 字段省略时返回全部字段；也可以只请求所需字段。字段选择会传入游戏内 Lua 脚本，只调用对应的读取方法。
 
@@ -137,6 +137,8 @@ $python = '.\.venv\Scripts\python.exe'
 
 对应的 Aura 任务为 `tasks:silver_info_status.yaml`、`tasks:silver_info_pose.yaml`；Aura 动作名为 `silver_info_status`、`silver_info_pose`，其中 `silver_info_pose` 的 `fields` 是可选逗号分隔字符串，默认 `all`。当前 1.0.0.26 客户端的 Lua Hook、坐标和镜头姿态读取已在实机验证；独立 Lua 夹具覆盖了字段选择、全字段读取、部分失败、超时与 JSON CLI。
 
+同一桥接还提供原始输入命令 `LOOK`、`MOVE`、`CLEAR`，直接透传 `InputSystem.SimulateLookInput`/`SimulateMoveInput` 的轴值，不包含闭环控制或上层流程。命令格式见 [native/tab_hook/README.md](native/tab_hook/README.md#原始输入桥接)。实机测试中 `MOVE` 可在窗口失焦时驱动角色；`LOOK` 需要游戏窗口位于前台，失焦调用不改变镜头。前台限制的排查记录见 [镜头控制入口调查](docs/research/camera-control-focus.md)。
+
 ## 启动
 
 在 Windows 仓库根目录运行。游戏以管理员权限运行时，后台输入也需要相同权限。普通权限下仍可读取未最小化窗口的画面。
@@ -150,7 +152,7 @@ $python = '.\.venv\Scripts\python.exe'
 
 ### 关闭 ACE 用户态模块（guard 启动）
 
-直接替换磁盘上的 `ACE-Base64.dll` 会被启动器判为文件损坏。关闭游戏后双击根目录 [Start-SilverPalace-Guarded.cmd](Start-SilverPalace-Guarded.cmd)，再在打开的启动器里点“开始游戏”；脚本会在游戏加载 ACE 前注入 guard，将加载重定向到工作区空壳，并立即注入 `auratab.dll`。说明见 [native/ace_guard/README.md](native/ace_guard/README.md)，完整启动链和 Lua Hook 方案见 [ACE 守卫与 Lua Hook 方案](docs/ace-hook-and-lua-bridge.md)。
+直接替换磁盘上的 `ACE-Base64.dll` 会被启动器判为文件损坏。关闭游戏后双击根目录 [Start-SilverPalace-Guarded.cmd](Start-SilverPalace-Guarded.cmd)，再在打开的启动器里点“开始游戏”；脚本会在游戏加载 ACE 前注入 guard，将加载重定向到工作区空壳，并在确认 guard Hook 后注入 `auratab.dll`。说明见 [native/ace_guard/README.md](native/ace_guard/README.md)，完整启动链和 Lua Hook 方案见 [ACE 守卫与 Lua Hook 方案](docs/ace-hook-and-lua-bridge.md)。
 
 只使用截图和按键时可正常启动游戏。**需要后台按钮时**，先关闭游戏客户端，保留官方启动器。在终端运行以下命令，按提示通过启动器启动游戏。参数是含有 `SilverPalaceClient.exe` 的目录。
 

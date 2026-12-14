@@ -24,6 +24,15 @@ local invocation_count = 0
 local tick_count = 0
 local controller
 local list
+local input_system = {}
+local input_look_calls = 0
+local input_move_calls = 0
+local input_last_pitch = "none"
+local input_last_yaw = "none"
+local input_last_look_override = "none"
+local input_last_right = "none"
+local input_last_forward = "none"
+local input_last_move_override = "none"
 
 local function write_state()
   local file = io.open(state_path, "w")
@@ -33,6 +42,14 @@ local function write_state()
   file:write("paused=" .. tostring(paused) .. "\n")
   file:write("missing2=" .. tostring(list.items[2] == nil) .. "\n")
   file:write("ticks=" .. tostring(tick_count) .. "\n")
+  file:write("input_look_calls=" .. tostring(input_look_calls) .. "\n")
+  file:write("input_move_calls=" .. tostring(input_move_calls) .. "\n")
+  file:write("input_last_pitch=" .. tostring(input_last_pitch) .. "\n")
+  file:write("input_last_yaw=" .. tostring(input_last_yaw) .. "\n")
+  file:write("input_last_look_override=" .. tostring(input_last_look_override) .. "\n")
+  file:write("input_last_right=" .. tostring(input_last_right) .. "\n")
+  file:write("input_last_forward=" .. tostring(input_last_forward) .. "\n")
+  file:write("input_last_move_override=" .. tostring(input_last_move_override) .. "\n")
   file:close()
 end
 
@@ -86,10 +103,28 @@ function role_manager:GetCurrentCharacterFeetLocation() return 1001.5, 2002.25, 
 function role_manager:GetCharacterRotation() return 0, 90, 0 end
 function role_manager:GetCharacterDirection() return 0, 1, 0 end
 function role_manager:GetCameraLocationRotation() return 900, 1900, 320, 5, 90.5, 0 end
+
+function input_system:SimulateLookInput(pitch, yaw, override)
+  input_look_calls = input_look_calls + 1
+  input_last_pitch = pitch
+  input_last_yaw = yaw
+  input_last_look_override = override
+  write_state()
+end
+
+function input_system:SimulateMoveInput(right, forward, override)
+  input_move_calls = input_move_calls + 1
+  input_last_right = right
+  input_last_forward = forward
+  input_last_move_override = override
+  write_state()
+end
+
 local manager = {}
 function manager:GetSubModule(name)
   if name == "DetectiveGuide" then return submodule end
   if name == "RoleManager" then return role_manager end
+  if name == "InputSystem" then return input_system end
   return nil
 end
 _SP = { ModuleManager = manager }

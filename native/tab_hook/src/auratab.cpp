@@ -10,14 +10,17 @@
 #include <tlhelp32.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <vector>
 
+#include "input_script.hpp"
 #include "lua_script.hpp"
 
 namespace {
@@ -47,7 +50,7 @@ bool g_lock_ready = false;
 HANDLE g_done_event = nullptr;
 thread_local bool t_in_hook = false;
 
-enum class Op { None, Status, Tabs, Click, Eval };
+enum class Op { None, Status, Tabs, Click, Eval, Input };
 
 // 0 idle, 1 pending, 2 taken by the Lua thread, 3 completed, 5 completed after
 // the caller already timed out.
@@ -824,6 +827,124 @@ std::string EvalResponse(const std::string& lua_text) {
   return "{\"ok\":true,\"result\":" + JsonString(lua_text) + "}";
 }
 
+bool ParseFiniteNumber(const std::string& token, double* value) {
+  if (token.empty()) return false;
+  char* end = nullptr;
+  const double parsed = std::strtod(token.c_str(), &end);
+  if (end == token.c_str() || *end != '\0' || !std::isfinite(parsed)) return false;
+  *value = parsed;
+  return true;
+}
+
+bool ParseFlagToken(const std::string& token, bool* value) {
+  if (token == "0") {
+    *value = false;
+    return true;
+  }
+  if (token == "1") {
+    *value = true;
+    return true;
+  }
+  return false;
+}
+
+bool ParseTimeoutToken(const std::string& token, DWORD* value) {
+  if (token.empty()) return false;
+  for (const char ch : token) {
+    if (ch < '0' || ch > '9') return false;
+  }
+  char* end = nullptr;
+  const unsigned long parsed = std::strtoul(token.c_str(), &end, 10);
+  if (end == token.c_str() || *end != '\0' || parsed == 0) return false;
+  *value = static_cast<DWORD>(std::clamp<unsigned long>(parsed, 100UL, 30000UL));
+  return true;
+}
+
+bool ReplaceAllTokens(std::string* source, const std::string& token,
+                      const std::string& replacement) {
+  bool replaced = false;
+  size_t offset = 0;
+  for (;;) {
+    const size_t pos = source->find(token, offset);
+    if (pos == std::string::npos) break;
+    source->replace(pos, token.size(), replacement);
+    offset = pos + replacement.size();
+    replaced = true;
+  }
+  return replaced;
+}
+
+std::string AddElapsedMs(const std::string& response, ULONGLONG elapsed_ms) {
+  if (response.size() < 2 || response.back() != '}') return response;
+  return response.substr(0, response.size() - 1) + ",\"elapsed_ms\":" +
+         std::to_string(elapsed_ms) + "}";
+}
+
+std::string BuildInputLuaSource(const std::string& action, double first, double second,
+                                bool override_flag) {
+  std::string source = kInputLuaTemplate;
+  bool complete = ReplaceAllTokens(&source, "__ATB_INPUT_ACTION__", action);
+  complete = ReplaceAllTokens(&source, "__ATB_INPUT_FIRST__", Format("%.9g", first)) && complete;
+  complete = ReplaceAllTokens(&source, "__ATB_INPUT_SECOND__", Format("%.9g", second)) && complete;
+  complete = ReplaceAllTokens(&source, "__ATB_INPUT_OVERRIDE__", override_flag ? "true" : "false")
+             && complete;
+  if (!complete) return {};
+  return source;
+}
+
+std::string InputResponse(const std::string& lua_text) {
+  const auto lines = SplitLines(lua_text);
+  if (lines.empty()) return UnavailableQuery("lua_result_invalid", "empty Lua input result");
+  const auto fields = SplitTabs(lines.front());
+  if (fields.size() < 3 || fields[0] != "I") {
+    return UnavailableQuery("lua_result_invalid", lua_text.substr(0, 300));
+  }
+  if (fields[1] == "error") {
+    const std::string reason = fields[2].empty() ? std::string("input_unavailable") : fields[2];
+    const std::string detail = fields.size() > 3 ? fields[3] : std::string();
+    return UnavailableQuery(reason, detail);
+  }
+  if (fields[1] != "ok") {
+    return UnavailableQuery("lua_result_invalid", lua_text.substr(0, 300));
+  }
+  const std::string& command = fields[2];
+  if (command == "look" || command == "move") {
+    if (fields.size() < 6) {
+      return UnavailableQuery("lua_result_invalid", lua_text.substr(0, 300));
+    }
+    double first = 0;
+    double second = 0;
+    bool override_flag = false;
+    if (!ParseFiniteNumber(fields[3], &first) || !ParseFiniteNumber(fields[4], &second) ||
+        !ParseFlagToken(fields[5], &override_flag)) {
+      return UnavailableQuery("lua_result_invalid", lua_text.substr(0, 300));
+    }
+    std::string out = "{\"ok\":true,\"command\":" + JsonString(command) + ",\"applied\":{";
+    if (command == "look") {
+      out += "\"pitch\":" + Format("%.9g", first) + ",\"yaw\":" + Format("%.9g", second);
+    } else {
+      out += "\"right\":" + Format("%.9g", first) + ",\"forward\":" + Format("%.9g", second);
+    }
+    out += ",\"override\":";
+    out += override_flag ? "true" : "false";
+    out += "}}";
+    return out;
+  }
+  if (command == "clear") {
+    if (fields.size() < 4) {
+      return UnavailableQuery("lua_result_invalid", lua_text.substr(0, 300));
+    }
+    bool override_flag = false;
+    if (!ParseFlagToken(fields[3], &override_flag)) {
+      return UnavailableQuery("lua_result_invalid", lua_text.substr(0, 300));
+    }
+    return "{\"ok\":true,\"command\":\"clear\",\"applied\":{\"look\":{\"pitch\":0,\"yaw\":0},"
+           "\"move\":{\"right\":0,\"forward\":0},\"override\":" +
+           std::string(override_flag ? "true" : "false") + "}}";
+  }
+  return UnavailableQuery("lua_result_invalid", lua_text.substr(0, 300));
+}
+
 int HookedLuaPcallk(void* state, int nargs, int nresults, int errfunc, long long ctx, void* k);
 
 bool EnsureLuaHook() {
@@ -858,8 +979,8 @@ bool EnsureLuaHook() {
 std::string ExecuteOnLuaThread(void* state, Op op, int index,
                                const std::string& request_source) {
   std::string error;
-  const std::string source =
-      op == Op::Eval ? request_source : BuildLuaSource(op, index);
+  const bool supplied_source = op == Op::Eval || op == Op::Input;
+  const std::string source = supplied_source ? request_source : BuildLuaSource(op, index);
   const std::string lua_text = RunLuaChunk(state, source, &error);
   if (!error.empty()) {
     if (op == Op::Click) {
@@ -869,6 +990,7 @@ std::string ExecuteOnLuaThread(void* state, Op op, int index,
   }
   if (op == Op::Click) return ClickResponse(lua_text);
   if (op == Op::Eval) return EvalResponse(lua_text);
+  if (op == Op::Input) return InputResponse(lua_text);
   return QueryResponse(lua_text);
 }
 
@@ -1007,8 +1129,72 @@ bool ParseOp(const std::string& text, Op* op) {
 
 std::string PingResponse() {
   return "{\"bridge\":true,\"pid\":" + std::to_string(GetCurrentProcessId()) +
-         ",\"protocol\":2,\"eval\":true,\"lua_ready\":" +
+         ",\"protocol\":3,\"eval\":true,\"input\":true,\"lua_ready\":" +
          (g_lua_ready ? "true" : "false") + "}";
+}
+
+std::string HandleInputLine(const std::string& command, std::istringstream& tokens) {
+  bool override_flag = false;
+  DWORD timeout_ms = 0;
+  if (command == "LOOK" || command == "MOVE") {
+    std::string first_token;
+    std::string second_token;
+    std::string flag_token;
+    std::string timeout_token;
+    std::string extra;
+    if (!(tokens >> first_token >> second_token >> flag_token >> timeout_token) ||
+        (tokens >> extra)) {
+      return UnavailableQuery(
+          "invalid_args",
+          command + " expects <first> <second> <override> <timeout_ms>");
+    }
+    double first = 0;
+    double second = 0;
+    if (!ParseFiniteNumber(first_token, &first) || !ParseFiniteNumber(second_token, &second) ||
+        first < -1.0 || first > 1.0 || second < -1.0 || second > 1.0 ||
+        !ParseFlagToken(flag_token, &override_flag) ||
+        !ParseTimeoutToken(timeout_token, &timeout_ms)) {
+      return UnavailableQuery(
+          "invalid_args",
+          "axis values must be finite numbers in [-1,1], override must be 0 or 1, "
+          "and timeout_ms must be a positive integer");
+    }
+    const std::string source =
+        BuildInputLuaSource(command == "LOOK" ? "look" : "move", first, second, override_flag);
+    if (source.empty()) {
+      return UnavailableQuery("lua_result_invalid", "input Lua template is incomplete");
+    }
+    if (!EnsureLuaHook()) {
+      return UnavailableQuery(g_bridge_error_code, g_bridge_error_detail);
+    }
+    const ULONGLONG started = GetTickCount64();
+    const RequestResult result = SubmitRequest(Op::Input, 0, timeout_ms, source);
+    return AddElapsedMs(result.response, GetTickCount64() - started);
+  }
+  if (command == "CLEAR") {
+    std::string flag_token;
+    std::string timeout_token;
+    std::string extra;
+    if (!(tokens >> flag_token >> timeout_token) || (tokens >> extra)) {
+      return UnavailableQuery("invalid_args", "CLEAR expects <override> <timeout_ms>");
+    }
+    if (!ParseFlagToken(flag_token, &override_flag) ||
+        !ParseTimeoutToken(timeout_token, &timeout_ms)) {
+      return UnavailableQuery(
+          "invalid_args", "override must be 0 or 1 and timeout_ms must be a positive integer");
+    }
+    const std::string source = BuildInputLuaSource("clear", 0.0, 0.0, override_flag);
+    if (source.empty()) {
+      return UnavailableQuery("lua_result_invalid", "input Lua template is incomplete");
+    }
+    if (!EnsureLuaHook()) {
+      return UnavailableQuery(g_bridge_error_code, g_bridge_error_detail);
+    }
+    const ULONGLONG started = GetTickCount64();
+    const RequestResult result = SubmitRequest(Op::Input, 0, timeout_ms, source);
+    return AddElapsedMs(result.response, GetTickCount64() - started);
+  }
+  return UnavailableQuery("invalid_args", "unsupported input command");
 }
 
 std::string HandlePipeLine(const std::string& line) {
@@ -1016,6 +1202,13 @@ std::string HandlePipeLine(const std::string& line) {
   char extra = 0;
   DWORD timeout_ms = 1500;
   int index = 0;
+  std::istringstream token_stream(line);
+  std::string input_command;
+  if (token_stream >> input_command) {
+    if (input_command == "LOOK" || input_command == "MOVE" || input_command == "CLEAR") {
+      return HandleInputLine(input_command, token_stream);
+    }
+  }
   if (std::sscanf(line.c_str(), "PING %lu %c", &timeout_ms, &extra) == 1) {
     return PingResponse();
   }
