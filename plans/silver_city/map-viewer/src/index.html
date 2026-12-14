@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="白银之城主世界碰撞、可步行区域与移动道具的本地灰盒检查器。">
+  <title>白银之城 · 主世界灰盒</title>
+  <!-- STYLE -->
+</head>
+<body>
+  <header class="masthead">
+    <div class="identity">
+      <div class="brand" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div><p class="eyebrow">白银之城</p><h1>主世界灰盒</h1></div>
+    </div>
+    <div class="source"><span class="source-dot"></span><span id="source-label"></span> <span class="source-map" id="map-id"></span></div>
+  </header>
+  <main class="workspace">
+    <section class="view" aria-label="主世界三维地图">
+      <div id="viewport" class="viewport"></div>
+      <div class="view-header">
+        <div class="camera-toolbar" aria-label="地图视角">
+          <div class="segmented" role="group" aria-label="投影方式">
+            <button id="perspective" type="button" aria-pressed="true">三维</button>
+            <button id="top-view" type="button" aria-pressed="false">俯视</button>
+          </div>
+          <button id="focus-view" type="button" title="回到碰撞和步行面较密集的初始区域">检查区</button>
+          <button id="full-view" type="button" title="缩放到已导出碰撞的范围">全图</button>
+        </div>
+        <div class="view-mode" id="view-mode">碰撞预览</div>
+      </div>
+      <div class="view-footer">
+        <div class="view-help" id="view-help">左键旋转 · 右键平移 · 滚轮缩放</div>
+        <span id="pointer-position" class="coords" aria-live="off"></span>
+      </div>
+      <div id="selection-label" class="world-label" hidden></div>
+      <div class="map-status" id="map-status" role="status">正在读取本地灰盒数据…</div>
+    </section>
+    <aside class="sidebar" aria-label="地图图层和数据检查">
+      <section class="section layers" aria-labelledby="layers-heading">
+        <div class="section-heading"><h2 id="layers-heading">图层</h2><span class="minor">主世界</span></div>
+        <label class="layer"><input type="checkbox" id="layer-collision" checked><i class="swatch gray"></i><span>碰撞灰盒</span><small id="collision-count"></small></label>
+        <label class="layer"><input type="checkbox" id="layer-walk" checked><i class="swatch green"></i><span>可步行区域</span><small id="walk-count"></small></label>
+        <label class="layer secondary-layer"><input type="checkbox" id="layer-ramps"><i class="swatch mint"></i><span>高亮步行斜面</span><small id="ramp-count"></small></label>
+        <label class="layer"><input type="checkbox" id="layer-devices" checked><i class="swatch yellow"></i><span>互动点与上车点</span><small id="device-count"></small></label>
+        <label class="layer"><input type="checkbox" id="layer-destinations" checked><i class="swatch cyan"></i><span>移动后位置</span><small id="destination-count"></small></label>
+        <label class="layer secondary-layer"><input type="checkbox" id="layer-routes"><i class="swatch direction"></i><span>显示所有方向线</span><small id="route-count"></small></label>
+        <label class="layer secondary-layer"><input type="checkbox" id="layer-unverified"><i class="swatch outline"></i><span>待验证的道具候选</span><small id="candidate-count"></small></label>
+        <label class="layer secondary-layer" id="slab-control" hidden><input type="checkbox" id="layer-slab"><i class="swatch orange"></i><span>待核验的大平面</span><small id="slab-count"></small></label>
+        <label class="layer secondary-layer" id="air_wall-control" hidden><input type="checkbox" id="layer-air_wall"><i class="swatch violet"></i><span>空气墙</span><small id="air_wall-count"></small></label>
+        <label class="layer secondary-layer" id="vehicle_blocker-control" hidden><input type="checkbox" id="layer-vehicle_blocker"><i class="swatch blue"></i><span>车辆阻挡体</span><small id="vehicle_blocker-count"></small></label>
+      </section>
+      <section class="section browser" aria-labelledby="devices-heading">
+        <div class="section-heading"><h2 id="devices-heading">定位道具</h2><span id="result-count" class="minor"></span></div>
+        <div class="search-row">
+          <input type="search" id="search" placeholder="搜索名称或 ID" aria-label="搜索道具名称或 ID">
+          <select id="category" aria-label="筛选道具类型"><option value="all">全部类型</option></select>
+        </div>
+        <div id="results" class="results" role="group" aria-label="道具搜索结果"></div>
+      </section>
+      <section class="section inspector" aria-labelledby="inspect-heading">
+        <div class="section-heading"><h2 id="inspect-heading">检查对象</h2><button class="quiet" id="clear-selection" type="button" hidden>清除</button></div>
+        <div id="inspect" aria-live="polite"><p class="hint">点选黄色互动点或青色终点，查看两端坐标、移动方向和数据来源。</p></div>
+      </section>
+      <section class="section coverage" aria-label="覆盖说明">
+        <strong>局部覆盖</strong>
+        <p>灰盒保留已解析的碰撞三角面。空气墙和车辆阻挡体可用线框查看，缺少碰撞数据的位置仍为未知。</p>
+      </section>
+    </aside>
+  </main>
+  <!-- MODEL -->
+  <!-- VIEWER -->
+</body>
+</html>

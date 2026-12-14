@@ -9,3 +9,12 @@ __pycache__/
 logs/
 models/
 plans/*/data/cache/
+plans/*/data/extracted/
+KeyBundle-*.zip
+keys-by-guid.json
+keys-full-manifest.json
+keys-maps-only.json
+fmodel-aes.json
+*.pak
+*.utoc
+*.ucas

@@ -1,0 +1,27 @@
+{
+  "platform": "Windows PC, AMD Ryzen 9 9950X, Node.js 24.15.0",
+  "dataset": "SilverPalace PC 1.0.0.25, SP_OW_Main",
+  "walkable_polygons": 313871,
+  "collision_triangles": 5433529,
+  "walk_surface_triangles": 834778,
+  "device_links_in_viewer": 660,
+  "measurement": "Loaded local prototype, including start and target projection, path assembly, and waypoints",
+  "sample_sets": {
+    "cross_region_street": { "completed": 48, "samples": 48, "p95_ms": 0.0661, "distance_ratio_p95_vs_detour": 1.0787 },
+    "overlapping_levels": { "completed": 40, "samples": 40, "p95_ms": 0.0239, "distance_ratio_p95_vs_detour": 1.0702 },
+    "rapid_ascent": { "completed": 32, "samples": 32, "p95_ms": 0.0405 },
+    "device_disabled_with_known_alternative": { "completed": 11, "samples": 11, "cached_backup_p95_ms": 0.021 }
+  },
+  "long_routes": {
+    "samples": 16,
+    "longest_m": 2935.8766,
+    "longest_path_polygons": 632,
+    "longest_path_waypoints": 130,
+    "max_ms": {
+      "prepared_destination": 0.5171,
+      "new_destination_with_prepared_gateways": 1.3299,
+      "build_destination_table_on_demand": 12.7817
+    },
+    "detour_complete_samples": 8
+  }
+}

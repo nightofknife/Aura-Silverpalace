@@ -30,6 +30,10 @@ python -m venv .venv
 
 当前状态任务可报告 `bridge_adapter_missing`。接入桥接后，可用 `cli.py capture silver_city --output frame.png` 保存一帧供标注和裁模板。使用 OCR 时需另装 `requirements/optional-vision-onnx-cpu.txt`，并将模型和元数据放入 `models/ocr/` 下对应的模型目录。仓库提供识别代码和配置入口，模型由部署环境提供。
 
+## PC 地图与寻路复现
+
+[PC 1.0.0.25 复现指南](plans/silver_city/reproduction/README.md)包含从本地容器解包、恢复碰撞和移动端点，到重建步行网格、生成离线灰盒及运行长路线压测的命令。使用时在本地提供游戏安装目录和对应版本的密钥包。
+
 ## 游戏桥接接入
 
 1. 在白银之城计划中注册私有服务 `bridge_adapter`，提供 `open_session(resolved_config)` 并返回实现现有 `RuntimeAdapter` 协议的会话。相同本地 RPC 协议可直接使用抽出的管道客户端。

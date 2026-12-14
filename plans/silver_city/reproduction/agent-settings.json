@@ -1,0 +1,11 @@
+{
+  "agent": {
+    "height_m": 1.44,
+    "radius_m": 0.34,
+    "max_step_m": 0.35,
+    "slope_degrees": 44,
+    "source": "Previously verified cooked Engine/Config/BaseEngine.ini, /Script/NavigationSystem.RecastNavMesh"
+  },
+  "cellSize": 0.19,
+  "cellHeight": 0.1
+}
