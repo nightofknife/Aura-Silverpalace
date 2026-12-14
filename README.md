@@ -10,33 +10,190 @@
 | `packages/aura_game` | 在进程内或子进程中运行任务，读取目标状态和画面 |
 | `plans/aura_base` | 输入映射、截图接口、OpenCV 模板匹配、ONNX OCR、识别结果与输入的同步 |
 | `plans/silver_city` | 白银之城配置、桥接状态入口，以及后续该游戏的适配和任务 |
+| [`native/silver_city`](native/silver_city/README.md) | Windows x64 C++ DLL、C 接口和原生示例程序，支持后台截图、设置页操作和限时移动输入。带回执的 XY 点击和拖动需要游戏侧接收端 |
 
-白银之城配置使用 `runtime.provider: bridge`。取帧和控制由同一个游戏桥接会话提供。这个模式禁止切前台和启用系统虚拟手柄，桥接不可用会返回错误。游戏内的界面和场景状态仍由画面识别获取。模板、区域定义、键位以及移动和镜头参数放在游戏计划中。
+原生应用可直接使用 [AuraSilverPalace 的头文件和导入库](native/silver_city/README.md#原生调用)，整个调用过程无需 Python。支持范围见[原生实机记录](docs/research/native-dll.md)。已有 Aura 任务仍使用下方的适配器。
 
-Windows 桌面后端继续提供 `SendInput`、窗口消息输入、桌面截图与窗口诊断，供显式选择 `runtime.provider: windows` 的计划使用。白银之城的桥接连接失败时直接报告错误。
+原生 SDK 1.2 增加了[只读坐标检查](native/silver_city/README.md#只读检查坐标)。[国服 1.0.0.17 实机结果](docs/research/pointer-integration.md)显示，当前游戏没有注册内部接收端。后台点击设置齿轮没有打开页面，拖动音乐滑杆没有改变音量。
 
-旧桥接的本地管道客户端已抽取到 `plans/aura_base/src/platform/windows/bridge_client.py`。它连接已经运行的本地宿主，校验目标进程和响应身份，并在输入结果不确定时报告错误。旧桥接的鼠标操作和帧流绑定《雷索纳斯》的客户端。旧控制器不支持键盘或相对视角，白银之城仍需目标游戏对应的桥接宿主与适配实现。[旧控制器能力定义](https://github.com/nightofknife/Aura-Resonance/blob/d255e58a0ad1ceee08234521c61616161f8a16ba/plans/resonance_pc/src/services/bridge_controller_service.py#L94-L118)
+[发行包清单和实机复核](docs/research/release-plugin-observations.json)记录了当前客户端的接入条件。能编译测试客户端的团队可参考 [UE 模块接入与验收](native/silver_city/ue/INTEGRATION.md)。
 
-## 开发入口
+白银之城使用 `runtime.provider: bridge`。[适配器](plans/silver_city/src/services/bridge_adapter_service.py) 在 Aura 进程中运行，通过 WGC 读取游戏画面，向游戏窗口投递按键，通过 Windows 无障碍接口调用按钮。目标进程、路径片段和窗口类见 [config.yaml](plans/silver_city/config.yaml)。
 
-在 Windows 上从项目根目录执行。
+[键鼠输入路径与接入点评估](docs/research/input-routing.md) 追踪了 1.0.0.17 版的界面控制器、原生输入中心和实际按键结果，附有[脚本调用位置与测量数据](docs/research/input-observations.json)。
+
+## Aura 任务适配器的支持范围
+
+| 操作 | 当前行为 |
+| --- | --- |
+| 后台截图 | 游戏失焦、被其他窗口遮挡时直接取帧，无需置顶或移动游戏。 |
+| 后台按键 | 投递给绑定的游戏窗口，支持按下、释放和单次按键。实测设置页 Q、E 和 Esc。 |
+| 后台按钮 | 按客户区坐标查找游戏提供的可访问按钮，调用其默认动作。实测 1280×720 登录页的设置齿轮，被其他窗口遮挡也可操作。 |
+| 后台手柄 | 实测可从 Q/E 切换到手柄模式，切页、选中并调节音乐音量、展开和取消画质菜单。手柄对整个系统可见。 |
+| 鼠标移动、右键、拖拽、镜头控制、文本输入 | 未支持。没有系统键鼠兜底。 |
+
+**不要用坐标盲点弹窗或切页。** 登录页上层的某些按钮不出现在可访问接口中。点击“声音”标签时，游戏曾返回覆盖 1279×720 的底层登录按钮。适配器现在拒绝占客户区一半以上、越出客户区或位置已变化的控件。这个检查不能排除所有同位置的底层控件。任务仍需核对操作前后的画面，设置页切换请用 Q/E。
+
+### 可选的后台手柄
+
+手柄操作当前选中的控件。从 Q/E 界面开始也可以在后台接入。第一次 LB 可能只把提示切到 LB/RB，先看页面标题和选中框再决定下一步。可用单键任务，也可[在一次连接中逐步操作](docs/research/background-gamepad.md#接入与限制)。不需要 Poco 或无障碍配置，不修改游戏文件。
+
+需要 Windows 上已有可用的 ViGEmBus 驱动。在装好主依赖的虚拟环境中单独安装 [vgamepad](https://pypi.org/project/vgamepad/)。下面的命令跳过驱动安装。
+
+```powershell
+$python = '.\.venv\Scripts\python.exe'
+$env:VGAMEPAD_SKIP_VIGEMBUS_INSTALL = 'true'
+& $python -m pip install -r requirements/optional-gamepad.txt
+```
+
+**手柄是系统级设备。** 其他支持手柄的程序也可能响应，Steam 或其他映射工具还可能将手柄转为键鼠事件。请避开这类程序和映射。已有 XInput 手柄时任务会停止。普通截图、按键和按钮任务不会连接手柄。保留全局 `runtime.gamepad.enabled` 的关闭状态。
+
+游戏需处于窗口模式、已失焦且未最小化，Aura 与游戏需有相同权限。以下 PowerShell 7.3+ 示例从“声音”页发一次 LB，随后截图检查是否已切到“图像”。每次运行都需要显式传入布尔值 `true`。
+
+```powershell
+& $python cli.py run silver_city tasks:background_gamepad.yaml --inputs '{"button":"lb","allow_system_gamepad":true}'
+& $python cli.py capture silver_city --output after-lb.png
+```
+
+支持 `lb`、`rb`、`dpad_up`、`dpad_down`、`dpad_left`、`dpad_right`、`lt`、`rt`、`a`、`b`。A 与 B 的含义由当前游戏界面决定。仅在已核对选中框和按键提示后操作。
+
+成功时查看 `run.detail.final_result.user_data.gamepad` 里的 `released`、`detached` 和前后帧 ID。任务核对了 Windows 的按下、释放、断开和新画面到达，`game_effect_verified` 仍为 `false`。业务任务还需识别新画面。遇到 `input_result_unknown` 先复核游戏，避免重复确认。仅凭命令行退出码无法判断任务是否成功。
+
+### 可选的 Poco 按钮校验
+
+[12 次实测与需求评估](docs/research/poco-capabilities.md) 记录了登录页、图像页、声音页和画质菜单的差异。打开设置后，底层齿轮的坐标仍然匹配。使用前应先判断当前页面和遮挡情况。
+
+在白银之城 PC 1.0.0.17 的 1280×720 登录页上，游戏进程的 TCP 5001 接口响应了 Poco 的版本查询和可见控件查询。版本为 `1.0`。发送一次标准 `Click` 后只收到请求 ID 和协议版本，后续三张新画面都停留在登录页。[Poco 的 Unreal 端实现](https://github.com/AirtestProject/Poco-SDK/blob/e0ef11802a7cf46663147037172b06c8cf17223c/Unreal/PocoSDK/Source/PocoSDK/Private/PocoManager.cpp) 仅处理 `GetSDKVersion` 和 `Dump`。项目不通过该端口发送输入。
+
+如需交叉检查按钮，可在 [config.yaml](plans/silver_city/config.yaml) 将 `runtime.input.windows.poco_button_guard` 设为 `true`，默认关闭。它仍要求启动时启用无障碍。普通自检、按键和截图不会读取 Poco 控件树。
+
+启用后，每次通过初步检查的 MSAA 按钮调用前，[校验器](plans/silver_city/src/services/poco_button_guard.py) 会核对本机连接所属游戏进程，读取一次当前可见控件树，在内存中计算按钮边界，不保存界面树或控件文本。要求点击位置匹配的按钮与 MSAA 四条边相差均不超过 2 个物理像素。读取失败、结果冲突或没有匹配按钮时会停止。两种接口都可能返回底层控件，位置相符也不能保证当前控件可交互。
+
+实测读取一次得到 149 个节点，齿轮中心约为 (1238, 220.8)，尺寸 48×48。已使用脱敏几何数据离线回放，未实机验证同时启用 Poco 校验和 MSAA 调用的组合。
+
+## SimulateClickTab 单次调用（注入 + Hook）
+
+[`native/tab_hook`](native/tab_hook/README.md) 提供面向 PC 1.0.0.25 的标签切换工具。构建后由 Python 发起普通 `LoadLibraryW` 注入，DLL 在目标进程内 Hook Lua 5.4 的 `lua_pcallk` 入口，在游戏线程执行单次调用。工具不发送系统键鼠事件，不激活或移动游戏窗口；每次 `click-tab` 最多调用一次 `SimulateClickTab`，超时不重发。缺少 Lua 接口、签名不匹配或注入失败时返回 `available: false` 及原因。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native\tab_hook\build.ps1
+$python = '.\.venv\Scripts\python.exe'
+& $python tools\silver_tab.py status
+& $python tools\silver_tab.py tabs
+& $python tools\silver_tab.py click-tab --index 2
+& $python tools\silver_tab.py --backend mock click-tab --index 2
+```
+
+一键持续绑定（自动申请管理员权限、注入、心跳、游戏重启后重连）：
+
+```powershell
+.\hook_silver_tab.cmd
+```
+
+当前受 ACE 保护的客户端先通过 [Start-SilverPalace-Guarded.cmd](Start-SilverPalace-Guarded.cmd) 启动，guard 启动脚本会提前注入 `auratab.dll`；已有桥接时绑定脚本直接连接，缺少桥接时的普通运行期注入会被后续模块加载保护拦截。
+
+对应的 Aura 任务为 `tasks:silver_tab_status.yaml`、`tasks:silver_tab_tabs.yaml`、`tasks:silver_tab_click.yaml`。侦探指南页面读取 `TabSelectIndex`，模拟/页面映射层为通用工具栏保留 `SelectIndex`。独立 Lua 夹具已验证注入、Hook、正常切换、同项、越界、条目缺失、超时及不重试；**PC 1.0.0.25 的实机 Lua 注入与标签切换尚未验收**。
+
+## 角色坐标与镜头姿态（统一接口）
+
+[`tools/silver_info.py`](tools/silver_info.py) 提供统一的 JSON 信息接口，按需读取当前主世界的角色坐标、角色姿态和镜头姿态。它连接已提前注入的 `aura_tab_bridge`；使用 `guarded_launch.ps1` 启动时，guard 和 `auratab.dll` 会在游戏进程启动早期连续注入，接口不会在游戏运行后期重新注入 DLL。读取过程不发送系统键鼠事件，也不移动系统鼠标。
+
+字段省略时返回全部字段；也可以只请求所需字段。字段选择会传入游戏内 Lua 脚本，只调用对应的读取方法。
+
+| 字段 | 含义 | 单位 / 基准 |
+|---|---|---|
+| `character_location` | 玩家角色位置（胶囊中心）X/Y/Z | `cm` / `character_capsule_center` |
+| `feet_location` | 玩家脚底位置 X/Y/Z | `cm` / `feet` |
+| `character_rotation` | 角色旋转 pitch/yaw/roll | `deg` |
+| `character_direction` | 角色前向单位向量 X/Y/Z | `unit_vector` |
+| `camera_location` | 镜头位置 X/Y/Z | `cm` |
+| `camera_rotation` | 镜头旋转 pitch/yaw/roll | `deg` |
+
+- `character_location` 来自 `RoleManager:GetCharacterLocation()`；实测 `GetCurrentCharacterLocation()` 与其值一致，接口不重复输出。
+- 角色中心到脚底的高度差在已测样本中为 `96 cm`。
+- 镜头姿态来自 `RoleManager:GetCameraLocationRotation()` 的后三个返回值，与角色旋转独立；只移动镜头时角色字段保持不变。
+- 每个请求字段都有独立的 `available`、`value`、`unit`、`reference`、`reason` 和 `detail`。
+- 请求的字段全部读取成功时 `ok` 和 `available` 为 `true`；部分字段缺失时仍返回已读字段，缺失字段列入 `missing_fields`。
+- `status` 的 `available` 表示桥接已连接且底层 `eval` 传输可用；`lua_ready` 表示 Lua Hook 是否已初始化。Hook 采用首次查询时惰性初始化。
+
+```powershell
+$python = '.\.venv\Scripts\python.exe'
+& $python tools\silver_info.py status
+& $python tools\silver_info.py pose
+& $python tools\silver_info.py pose --fields character_location,feet_location,camera_rotation
+& $python tools\silver_info.py pose --field camera_rotation --field character_location
+'{"command":"pose","fields":["camera_rotation"]}' | Set-Content -LiteralPath "$env:TEMP\silver-info-request.json" -Encoding utf8
+& $python tools\silver_info.py request --json-file "$env:TEMP\silver-info-request.json"
+& $python tools\silver_info.py --backend mock pose --fields camera_rotation
+```
+
+统一 JSON 请求格式：
+
+```json
+{"command": "pose", "fields": ["character_location", "camera_rotation"]}
+```
+
+`fields` 可以省略或传 `all` 获取全部字段。`request` 命令也接受 `fields` 为逗号分隔字符串或 JSON 数组。
+
+对应的 Aura 任务为 `tasks:silver_info_status.yaml`、`tasks:silver_info_pose.yaml`；Aura 动作名为 `silver_info_status`、`silver_info_pose`，其中 `silver_info_pose` 的 `fields` 是可选逗号分隔字符串，默认 `all`。当前 1.0.0.26 客户端的 Lua Hook、坐标和镜头姿态读取已在实机验证；独立 Lua 夹具覆盖了字段选择、全字段读取、部分失败、超时与 JSON CLI。
+
+## 启动
+
+在 Windows 仓库根目录运行。游戏以管理员权限运行时，后台输入也需要相同权限。普通权限下仍可读取未最小化窗口的画面。
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements/runtime.txt
-.\.venv\Scripts\python.exe cli.py tasks silver_city
-.\.venv\Scripts\python.exe cli.py run silver_city tasks:bridge_status.yaml
+$python = '.\.venv\Scripts\python.exe'
+& $python -m pip install -r requirements/runtime.txt
+& $python cli.py tasks silver_city
 ```
 
-当前状态任务可报告 `bridge_adapter_missing`。接入桥接后，可用 `cli.py capture silver_city --output frame.png` 保存一帧供标注和裁模板。使用 OCR 时需另装 `requirements/optional-vision-onnx-cpu.txt`，并将模型和元数据放入 `models/ocr/` 下对应的模型目录。仓库提供识别代码和配置入口，模型由部署环境提供。
+### 关闭 ACE 用户态模块（guard 启动）
+
+直接替换磁盘上的 `ACE-Base64.dll` 会被启动器判为文件损坏。关闭游戏后双击根目录 [Start-SilverPalace-Guarded.cmd](Start-SilverPalace-Guarded.cmd)，再在打开的启动器里点“开始游戏”；脚本会在游戏加载 ACE 前注入 guard，将加载重定向到工作区空壳，并立即注入 `auratab.dll`。说明见 [native/ace_guard/README.md](native/ace_guard/README.md)，完整启动链和 Lua Hook 方案见 [ACE 守卫与 Lua Hook 方案](docs/ace-hook-and-lua-bridge.md)。
+
+只使用截图和按键时可正常启动游戏。**需要后台按钮时**，先关闭游戏客户端，保留官方启动器。在终端运行以下命令，按提示通过启动器启动游戏。参数是含有 `SilverPalaceClient.exe` 的目录。
+
+```powershell
+& $python tools/prepare_silver_city.py 'D:\game\SilverPalaceLauncherCN\Silver Palace'
+```
+
+[启动工具](tools/prepare_silver_city.py) 在用户配置 `SilverPalace\Saved\Config\WindowsClient\Engine.ini` 的 `[ConsoleVariables]` 中临时启用 `Accessibility.Enable=1`。它不替你登录。主窗口出现后恢复原文件，下一次启动若仍需按钮，请再次使用工具。默认等待 180 秒，可用 `--timeout` 调整。超时、正常异常或 Ctrl+C 时也会尝试恢复。若进程被强制终止或文件有其他改动，请先检查同目录的 `Engine.ini.aura-backup`，不要覆盖并行修改。
+
+UE 无障碍支持为实验性功能。1.0.0.17 客户端曾在批量读取控件树期间崩溃一次，具体原因未确定。正式实现只读取目标窗口的根信息和指定位置，不批量遍历控件或查询其他应用。参考 [UE 屏幕阅读器支持](https://dev.epicgames.com/documentation/en-us/unreal-engine/supporting-screen-readers-in-unreal-engine) 和 [MSAA 单点查询](https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-iaccessible-acchittest)。
+
+## 验证
+
+```powershell
+& $python cli.py run silver_city tasks:bridge_status.yaml
+& $python cli.py capture silver_city --output before.png
+```
+
+在 `run.detail.final_result.user_data.bridge` 查看截图状态 `ok` 和 `input.capabilities`。其中 `keyboard` 表示键盘通道可用，`accessible_button` 表示检测到 Slate 提供程序，具体控件是否能调用还需按点检查。`absolute_pointer` 始终为假。若 `input.health.buttons.code` 为 `bridge_accessibility_unavailable`，请先检查权限和启动方式。截图输出路径必须尚不存在。
+
+以下为 PowerShell 7.3+ 默认参数传递模式下的示例。请逐步执行并核对截图。只有当前画面是 **1280×720 登录页且齿轮在 (1238, 220)** 时才使用下面的按钮坐标。
+
+```powershell
+& $python cli.py run silver_city tasks:background_button.yaml --inputs '{"x":1238,"y":220}'
+& $python cli.py capture silver_city --output settings.png
+```
+
+确认进入设置“图像”页后，可用 E 切到“声音”，用 Q 返回“图像”。Esc 退出设置。
+
+```powershell
+& $python cli.py run silver_city tasks:background_key.yaml --inputs '{"key":"E"}'
+& $python cli.py capture silver_city --output audio.png
+```
+
+`invoked: true` 表示调用已返回，`queued: true` 表示按键已投递。两者都不能证明业务结果。收到 `bridge_button_ambiguous` 时未执行操作，收到 `input_result_unknown` 时先回读画面，切勿重复点击。
 
 ## PC 地图与寻路复现
 
 [PC 1.0.0.25 复现指南](plans/silver_city/reproduction/README.md)包含从本地容器解包、恢复碰撞和移动端点，到重建步行网格、生成离线灰盒及运行长路线压测的命令。使用时在本地提供游戏安装目录和对应版本的密钥包。
 
-## 游戏桥接接入
+## 开发说明
 
-1. 在白银之城计划中注册私有服务 `bridge_adapter`，提供 `open_session(resolved_config)` 并返回实现现有 `RuntimeAdapter` 协议的会话。相同本地 RPC 协议可直接使用抽出的管道客户端。
-2. 会话同时提供画面和目标身份。截图返回 RGB 画面、客户区坐标、帧 ID、帧代次和采集时间。返回的目标身份包含稳定的会话与视口标识，供识别到输入之间核对。
-3. 先接点击、键盘按下与释放、相对镜头和 `release_all`。取消时由运行时调用释放接口，会话关闭时由适配器释放自身持有的输入。一次输入回执不确定时，先重新观察画面再决定后续动作。
-4. 接入具体游戏后，从一段短距离移动、定向转镜头和画面确认开始，随后再做小地图定位、路线与卡住恢复。
+- 正式输入不依赖系统光标位置，不请求前台焦点。按键关闭时释放会话仍持有的键。后台按钮通过 `app.click(x, y)` 调用，只接受带明确客户区坐标的单次左键语义。
+- 默认不还原或移动最小化窗口。原生最小化时 WGC 会停帧。可选的 `runtime.capture.windows.minimized_snapshot` 会暂时在屏幕外还原、取帧、再最小化，结果带 `offscreen_snapshot` 标记。
+- 使用 `python -m unittest discover -s tests` 运行离线测试。OCR 可选依赖为 `requirements/optional-vision-onnx-cpu.txt`，模型和元数据放入 `models/ocr/` 对应子目录。
+- 共用的 Windows 后端与雷索纳斯的本地管道客户端仍在 `plans/aura_base`。白银之城无需安装游戏内宿主。角色坐标、速度及朝向的来源仍待确认，详见[寻路预设计](docs/pre-design/navigation-planner.md)。

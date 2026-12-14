@@ -1,0 +1,26 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 后台手柄单键
+  description: 临时连接系统级 Xbox 手柄，发送一次按键并断开。其他手柄应用也可能收到，需回读游戏画面确认结果。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: button
+      type: string
+      required: true
+      description: lb、rb、dpad_up、dpad_down、dpad_left、dpad_right、lt、rt、a 或 b
+    - name: allow_system_gamepad
+      type: boolean
+      default: false
+      description: 本次允许创建临时系统级手柄，其他程序也可能收到输入
+
+steps:
+  tap:
+    action: background_gamepad
+    params:
+      button: "{{ inputs.button }}"
+      allow_system_gamepad: "{{ inputs.allow_system_gamepad }}"
+
+returns:
+  gamepad: "{{ nodes.tap.output }}"

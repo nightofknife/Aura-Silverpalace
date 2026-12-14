@@ -1,0 +1,14 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 角色信息 - 状态
+  description: 查询版本、连接状态、Lua Hook 状态、支持字段及单位元数据。
+  entry_point: true
+  concurrency: shared
+
+steps:
+  query:
+    action: silver_info_status
+
+returns:
+  info: "{{ nodes.query.output }}"

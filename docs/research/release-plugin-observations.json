@@ -1,0 +1,267 @@
+{
+  "date_local": "2026-12-13",
+  "release": "WindowsClient CN 1.0.0.17",
+  "scope": "Project-WindowsClient base and patches 0..7 only. Index metadata, descriptor summaries and read-only calls against the running client. No game file bytes, scripts or keys.",
+  "catalog": {
+    "verified_index_records": 9,
+    "verification": "SHA-1 for the main index and full directory index in each archive, not a publisher signature or payload verification",
+    "named_entries_including_overlays": 19696,
+    "descriptor_records": 328,
+    "non_strict_json_plugin_records": 10,
+    "archives": [
+      {
+        "package": "pakchunk0-Project-WindowsClient.pak",
+        "index": "verified",
+        "count": 18991,
+        "named": 18991,
+        "descriptors": {
+          ".uplugin": 324,
+          ".uproject": 1,
+          ".upluginmanifest": 1
+        }
+      },
+      {
+        "package": "pakchunk0-Project-WindowsClient_0_P.pak",
+        "index": "verified",
+        "count": 1,
+        "named": 1,
+        "descriptors": {}
+      },
+      {
+        "package": "pakchunk0-Project-WindowsClient_1_P.pak",
+        "index": "verified",
+        "count": 482,
+        "named": 482,
+        "descriptors": {
+          ".uplugin": 1,
+          ".upluginmanifest": 1
+        }
+      },
+      {
+        "package": "pakchunk0-Project-WindowsClient_2_P.pak",
+        "index": "verified",
+        "count": 8,
+        "named": 8,
+        "descriptors": {}
+      },
+      {
+        "package": "pakchunk0-Project-WindowsClient_3_P.pak",
+        "index": "verified",
+        "count": 88,
+        "named": 88,
+        "descriptors": {}
+      },
+      {
+        "package": "pakchunk0-Project-WindowsClient_4_P.pak",
+        "index": "verified",
+        "count": 13,
+        "named": 13,
+        "descriptors": {}
+      },
+      {
+        "package": "pakchunk0-Project-WindowsClient_5_P.pak",
+        "index": "verified",
+        "count": 56,
+        "named": 56,
+        "descriptors": {}
+      },
+      {
+        "package": "pakchunk0-Project-WindowsClient_6_P.pak",
+        "index": "verified",
+        "count": 5,
+        "named": 5,
+        "descriptors": {}
+      },
+      {
+        "package": "pakchunk0-Project-WindowsClient_7_P.pak",
+        "index": "verified",
+        "count": 52,
+        "named": 52,
+        "descriptors": {}
+      }
+    ]
+  },
+  "project": {
+    "package": "pakchunk0-Project-WindowsClient.pak",
+    "type": ".uproject",
+    "sha256": "4b1a16ed6dba3a6692cbfa482a4f59ff16d4e924695f360e3b174aaa2414ac7a",
+    "file": "SilverPalace.uproject",
+    "Plugins_count": 16,
+    "Modules_count": 1,
+    "additional_plugin_directories_count": 0,
+    "has_support_link": false,
+    "selected": [
+      {
+        "kind": "Plugins",
+        "name": "RemoteControl",
+        "Enabled": true
+      }
+    ]
+  },
+  "manifest_selection": {
+    "criterion": "Case-sensitive exact match on plugin filename stem or module Name. No inference about loaded modules, external calls or runtime permissions.",
+    "names_checked": [
+      "AuraPointer",
+      "AuraSilverPalace",
+      "AutomationDriver",
+      "CommonUI",
+      "EnhancedInput",
+      "GameFeatures",
+      "GameInput",
+      "GenericTouchWidget",
+      "LiveLink",
+      "ModSDK",
+      "ModSupport",
+      "PixelStreaming",
+      "PixelStreamingInput",
+      "PocoSDK",
+      "RemoteControl",
+      "RemoteControlAPI",
+      "RemoteSession",
+      "SimpleUGC",
+      "Slate",
+      "UGC",
+      "UIAutomation",
+      "UnLua",
+      "UserGeneratedContent",
+      "WindowsUIAutomation"
+    ],
+    "manifests": [
+      {
+        "package": "pakchunk0-Project-WindowsClient.pak",
+        "file": "SilverPalace.upluginmanifest",
+        "sha256": "802d930d90fd754c4725d41c8a84941f28c2bc316d244599031c93d705a36324",
+        "plugin_count": 336,
+        "selected_plugins": [
+          "EnhancedInput",
+          "RemoteControl",
+          "GenericTouchWidget",
+          "PocoSDK",
+          "UnLua"
+        ],
+        "selected_modules": [
+          {
+            "name": "EnhancedInput",
+            "type": "Runtime",
+            "phase": "PreDefault"
+          },
+          {
+            "name": "RemoteControl",
+            "type": "Runtime",
+            "phase": "Default"
+          },
+          {
+            "name": "GenericTouchWidget",
+            "type": "Runtime",
+            "phase": "Default"
+          },
+          {
+            "name": "PocoSDK",
+            "type": "Runtime",
+            "phase": "PostEngineInit"
+          },
+          {
+            "name": "UnLua",
+            "type": "Runtime",
+            "phase": "PreDefault"
+          }
+        ]
+      },
+      {
+        "package": "pakchunk0-Project-WindowsClient_1_P.pak",
+        "file": "SilverPalace.upluginmanifest",
+        "sha256": "273101f7b530a88f26d5e49289a3f8b324a841ffe80fc68585d94556faedaea6",
+        "plugin_count": 338,
+        "selected_plugins": [
+          "EnhancedInput",
+          "RemoteControl",
+          "GenericTouchWidget",
+          "PocoSDK",
+          "UnLua"
+        ],
+        "selected_modules": [
+          {
+            "name": "EnhancedInput",
+            "type": "Runtime",
+            "phase": "PreDefault"
+          },
+          {
+            "name": "RemoteControl",
+            "type": "Runtime",
+            "phase": "Default"
+          },
+          {
+            "name": "GenericTouchWidget",
+            "type": "Runtime",
+            "phase": "Default"
+          },
+          {
+            "name": "PocoSDK",
+            "type": "Runtime",
+            "phase": "PostEngineInit"
+          },
+          {
+            "name": "UnLua",
+            "type": "Runtime",
+            "phase": "PreDefault"
+          }
+        ]
+      }
+    ]
+  },
+  "client": {
+    "binary": "receiver-kit/bin/aspctl.exe",
+    "sha256": "D5C0FC643C656E594FA3DFBF789990D92B57D3AB532649F17266C1C8AAC854B3",
+    "sdk": "AuraSilverPalace.dll 1.2.0",
+    "sdk_sha256": "E67897A27AFC3FE22490A2BDF155013CC97D00E38A97F90A9DC3BC605FD9EDE5",
+    "caller": "standard integrity",
+    "input_attempted": false,
+    "observations": [
+      {
+        "command": "--pid 32648 info",
+        "exit": 0,
+        "output": "abi=1 pid=32648 hwnd=655538 client=1280x720 minimized=0 foreground=0 elevated=1 input_privilege_ok=0 pad=0"
+      },
+      {
+        "command": "--pid 32648 capture",
+        "exit": 0,
+        "output": "id=1 qpc_us=82566305585 client=1280x720 page=audio"
+      },
+      {
+        "command": "--pid 32648 pointer",
+        "exit": 0,
+        "output": "client=1280x720 receiver=0 route=window-unverified foreground=0 input_privilege_ok=0"
+      },
+      {
+        "command": "--pid 32648 --receiver-hwnd 655538 pointer",
+        "exit": 1,
+        "output": "-27 application has no coordinate receiver"
+      },
+      {
+        "command": "--pid 32648 --receiver-hwnd 655538 hit 1207 251",
+        "exit": 1,
+        "output": "-27 application has no coordinate receiver"
+      },
+      {
+        "command": "--pid 32648 --receiver-hwnd 655538 hit 1186 251",
+        "exit": 1,
+        "output": "-27 application has no coordinate receiver"
+      },
+      {
+        "command": "--pid 32648 pointer",
+        "exit": 0,
+        "output": "client=1280x720 receiver=0 route=window-unverified foreground=0 input_privilege_ok=0"
+      },
+      {
+        "command": "--pid 32648 capture",
+        "exit": 0,
+        "output": "id=1 qpc_us=82566966192 client=1280x720 page=audio"
+      },
+      {
+        "command": "--pid 32648 info",
+        "exit": 0,
+        "output": "abi=1 pid=32648 hwnd=655538 client=1280x720 minimized=0 foreground=0 elevated=1 input_privilege_ok=0 pad=0"
+      }
+    ]
+  }
+}

@@ -18,3 +18,13 @@ fmodel-aes.json
 *.pak
 *.utoc
 *.ucas
+/native/*/build/
+/native/ace_stub/backup/
+/tools/pak/node/node_modules/
+/dist/silver_city/
+/KeyBundle-*/
+/ace-test/
+/docs/research/null
+/*.obj
+/luac.out
+/null

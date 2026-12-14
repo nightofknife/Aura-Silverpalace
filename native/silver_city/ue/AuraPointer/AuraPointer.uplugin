@@ -1,0 +1,19 @@
+{
+  "FileVersion": 3,
+  "Version": 2,
+  "VersionName": "1.2.0",
+  "FriendlyName": "Aura Slate Pointer",
+  "Description": "Opt-in client-coordinate pointer for the project's own Win64 viewport",
+  "Category": "Testing",
+  "EnabledByDefault": false,
+  "CanContainContent": false,
+  "SupportedTargetPlatforms": ["Win64"],
+  "Modules": [
+    {
+      "Name": "AuraPointer",
+      "Type": "Runtime",
+      "LoadingPhase": "PostEngineInit",
+      "PlatformAllowList": ["Win64"]
+    }
+  ]
+}

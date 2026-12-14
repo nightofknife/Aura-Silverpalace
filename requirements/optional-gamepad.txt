@@ -1,0 +1,2 @@
+# Existing ViGEmBus only. Set VGAMEPAD_SKIP_VIGEMBUS_INSTALL=true before pip install.
+vgamepad==0.2.0 ; sys_platform == "win32"

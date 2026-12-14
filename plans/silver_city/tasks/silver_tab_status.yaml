@@ -1,0 +1,14 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 标签切换 - 状态
+  description: 查询版本、连接状态、当前页面、标签数、已选序号和可用性。
+  entry_point: true
+  concurrency: shared
+
+steps:
+  query:
+    action: silver_tab_status
+
+returns:
+  tab: "{{ nodes.query.output }}"

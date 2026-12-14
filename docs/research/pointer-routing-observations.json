@@ -1,0 +1,589 @@
+{
+  "client": "1.0.0.17 / UE 5.4.1 / WindowsClient",
+  "date": "2026-12-13",
+  "scope": "Static metadata for UI controls and calls only. Source lines recovered from Lua line information do not show the runtime branches taken.",
+  "sources": [
+    {
+      "id": "UMG_UserLogin_Main",
+      "archive": "pakchunk1-BaseUIJSON-WindowsClient_7_P.pak",
+      "sha256": "b68a1721de93031f68bb1d6d979cbbe8ee8595c5792ba956456914fbd1d23da0"
+    },
+    {
+      "id": "UMG_Login_Item",
+      "archive": "pakchunk0-Base-StartupDev-WindowsClient_8_P.pak",
+      "sha256": "da84cd57d0be77260ef4f6999fbd23cd3f79182c0266083505559fb9d63e7130"
+    },
+    {
+      "id": "UMG_Setting_Main_StartUp",
+      "archive": "pakchunk0-Base-StartupDev-WindowsClient_8_P.pak",
+      "sha256": "94d9cebf8c8666ccf0ee64920a91c9dfb19e617717eb7e96996591501e821f62"
+    },
+    {
+      "id": "UMG_Setting_List_Slot_StartUp",
+      "archive": "pakchunk0-Base-StartupDev-WindowsClient_8_P.pak",
+      "sha256": "7e1bc67a0e91d547cefbc1bcc3cb5d7e6cabac5009c1221f40ce6a9f2e1b645f"
+    },
+    {
+      "id": "UMG_Common_Btn_CloseGroup_StartUp",
+      "archive": "pakchunk0-Base-StartupDev-WindowsClient_8_P.pak",
+      "sha256": "ac7bfbc702bed1ce7537983c665ace85897f229c696e2f87cdb07d41cc6f1f1a"
+    },
+    {
+      "id": "UMG_Popup_Decision_StartUp",
+      "archive": "pakchunk0-Base-StartupDev-WindowsClient_8_P.pak",
+      "sha256": "5797306294f82cbab7d77ebdd78e2277279559292513ed05dd6e12bcbee8164e"
+    },
+    {
+      "id": "UMG_Common_Tab_Primary",
+      "archive": "pakchunk1-BaseUIJSON-WindowsClient.pak",
+      "sha256": "4376ac57710c41fa2693653ce948cbc12c867fca176ac7f7ed88f48cd71ec2a8"
+    },
+    {
+      "id": "UMG_Setting_List_Slot",
+      "archive": "pakchunk1-BaseUIJSON-WindowsClient_1_P.pak",
+      "sha256": "502156080730017541ece30065654494c19c031648def21a2097d11c69bda28e"
+    },
+    {
+      "id": "UMG_Login_Item (base UI)",
+      "archive": "pakchunk1-BaseUIJSON-WindowsClient.pak",
+      "sha256": "681e90dfb89327059fd8a00d9bcc702e90259b355d63cd2dda46acd8e990ad18"
+    },
+    {
+      "id": "c_UMG_UserLogin_Main",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "cbacce25ca10d1250434f7bdd158de7980f79e0ef0039284bf3404847c2bcd79"
+    },
+    {
+      "id": "c_UMG_Setting_Main_StartUp",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_5_P.pak",
+      "sha256": "fdf04349b10e80f8832cd7ad8a8329187a050736afaaca2d2fa6df8a23e82075"
+    },
+    {
+      "id": "c_UMG_Setting_Main",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_5_P.pak",
+      "sha256": "2eed4214af7e3b4b972d4d3993fce408fbd9f4837048d768d0ecac73237c656b"
+    },
+    {
+      "id": "c_UMG_Popup_Decision_StartUp",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "11bd875dd326874434de76b74ea463ca5d3054497393b4292aa7cf2fae2faa96"
+    },
+    {
+      "id": "c_UMG_Popup_Confirm_Text",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "93ecc48a339f9f63fb7e7ab3b1fd6c08648be16e545aa05be55cee43c3e20c30"
+    },
+    {
+      "id": "c_UMG_Popup_Dialog",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "771f2ae0e63f4e2995d11ed30b275fd5dc7683258da05512789a3e8f7368d218"
+    },
+    {
+      "id": "UIUtil",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_8_P.pak",
+      "sha256": "79b5e5231c9fe4180172c48122b6c2e19b19a7d5944ebca83f1ee3b370ff9232"
+    },
+    {
+      "id": "lt_UITestsStep_ButtonClick",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "3e2177ff4d1f53c5463ab05922b0a9f290d14cc61ab61a2f128d15c6802ff918"
+    },
+    {
+      "id": "c_UMG_Common_Tab_Primary_Base",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "18618d0b7ff776cd627103c5edf1b8c8dc9f1ed9de63eae3cf354a36cc47891e"
+    },
+    {
+      "id": "c_UMG_Common_Tab_Primary_PC",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "f7ba0824b23d77f009203e2e44dcd228e0baba46d0e4c5bef22d4c37e56eb34e"
+    },
+    {
+      "id": "UIMouseCursorManager",
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "2937b09cd49b83e7e3a58aa5e68eda98d90b08891a9481647f233ce4bb97241f"
+    }
+  ],
+  "widgets": [
+    {
+      "view": "UMG_UserLogin_Main",
+      "variable": "Button_Start",
+      "kind": "UMG.Button",
+      "events": [
+        "OnPressed",
+        "OnClicked",
+        "OnReleased"
+      ]
+    },
+    {
+      "view": "UMG_UserLogin_Main",
+      "variable": "Btn_Setting",
+      "kind": "UMG_Login_Item.UMG_Login_Item_C",
+      "events": []
+    },
+    {
+      "view": "UMG_Login_Item",
+      "variable": "Btn_Item",
+      "kind": "UMG.Button",
+      "events": [
+        "OnClicked",
+        "OnPressed"
+      ]
+    },
+    {
+      "view": "UMG_Setting_Main_StartUp",
+      "variable": "UMG_Tab_PC",
+      "kind": "UMG_Common_Tab_Primary_PC_StartUp.UMG_Common_Tab_Primary_PC_StartUp_C",
+      "events": []
+    },
+    {
+      "view": "UMG_Setting_Main_StartUp",
+      "variable": "List_Seting",
+      "kind": "SPGameFramework.CustomView",
+      "events": [
+        "BP_OnMouseButtonDownOrUp"
+      ]
+    },
+    {
+      "view": "UMG_Setting_Main_StartUp",
+      "variable": "UMG_Common_Top",
+      "kind": "UMG_Common_Top_StartUp_V2.UMG_Common_Top_StartUp_V2_C",
+      "events": []
+    },
+    {
+      "view": "UMG_Setting_List_Slot_StartUp",
+      "variable": "Check_Disclaimer",
+      "kind": "UMG.CheckBox",
+      "events": [
+        "OnCheckStateChanged"
+      ]
+    },
+    {
+      "view": "UMG_Setting_List_Slot_StartUp",
+      "variable": "Slider_Settings",
+      "kind": "SPGameFramework.SPSlider",
+      "events": [
+        "OnMouseCaptureBegin",
+        "OnMouseCaptureEnd",
+        "OnValueChanged"
+      ]
+    },
+    {
+      "view": "UMG_Common_Btn_CloseGroup_StartUp",
+      "variable": "Btn_ClickArea",
+      "kind": "UMG.Button",
+      "events": [
+        "OnPressed",
+        "OnClicked",
+        "OnReleased"
+      ]
+    },
+    {
+      "view": "UMG_Popup_Decision_StartUp",
+      "variable": "UMG_Popup_Bottom_Button",
+      "kind": "UMG_Popup_Bottom_Button_StartUp.UMG_Popup_Bottom_Button_StartUp_C",
+      "events": []
+    },
+    {
+      "view": "UMG_Common_Tab_Primary",
+      "variable": "Btn_ClickArea",
+      "kind": "SPGameFramework.SPButton",
+      "events": [
+        "OnClicked",
+        "OnPressed",
+        "OnReleased"
+      ]
+    },
+    {
+      "view": "UMG_Setting_List_Slot",
+      "variable": "Check_Disclaimer",
+      "kind": "UMG.CheckBox",
+      "events": [
+        "OnCheckStateChanged"
+      ]
+    },
+    {
+      "view": "UMG_Setting_List_Slot",
+      "variable": "Slider_Settings",
+      "kind": "SPGameFramework.SPSlider",
+      "events": [
+        "OnMouseCaptureBegin",
+        "OnMouseCaptureEnd",
+        "OnValueChanged"
+      ]
+    },
+    {
+      "view": "UMG_Login_Item (base UI)",
+      "variable": "Btn_Item",
+      "kind": "UMG.Button",
+      "events": [
+        "OnPressed"
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "module": "c_UMG_UserLogin_Main",
+      "method": "BindEvent_Button_Start_OnClicked",
+      "range": [
+        467,
+        501
+      ],
+      "calls": [
+        "472 CanEnterGame",
+        "477 IsInQueue",
+        "479 OpenQueuingUMG",
+        "483 IsLoginFlowActive",
+        "490 StartQueuing"
+      ]
+    },
+    {
+      "module": "c_UMG_UserLogin_Main",
+      "method": "BindEvent_Btn_Setting_Btn_Item_OnClicked",
+      "range": [
+        529,
+        531
+      ],
+      "calls": [
+        "530 OnOpenUI"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main_StartUp",
+      "method": "OnListSettingEntryInitialized",
+      "range": [
+        480,
+        917
+      ],
+      "reads": [
+        "749 Check_Disclaimer",
+        "749 SetIsChecked",
+        "753 Check_Disclaimer",
+        "753 SetIsEnabled",
+        "755 RegisterMulticastCPPDelegate",
+        "755 Check_Disclaimer",
+        "755 OnCheckStateChanged",
+        "758 RegisterMulticastCPPDelegate",
+        "758 Slider_Settings",
+        "758 OnValueChanged",
+        "761 RegisterMulticastCPPDelegate",
+        "761 Slider_Settings",
+        "761 OnMouseCaptureEnd",
+        "765 Slider_Settings",
+        "765 SetVisibility",
+        "765 SelfHitTestInvisible",
+        "767 Check_Disclaimer",
+        "767 SetIsEnabled"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main_StartUp",
+      "method": "OnListSettingEntryInitialized.755",
+      "range": [
+        755,
+        757
+      ],
+      "calls": [
+        "756 OnAudioStateChanged"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main_StartUp",
+      "method": "OnListSettingEntryInitialized.758",
+      "range": [
+        758,
+        760
+      ],
+      "calls": [
+        "759 OnSliderValueChanged"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main_StartUp",
+      "method": "OnListSettingEntryInitialized.761",
+      "range": [
+        761,
+        763
+      ],
+      "calls": [
+        "762 OnSliderCaptureEnd"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main_StartUp",
+      "method": "OnAudioStateChanged",
+      "range": [
+        1452,
+        1491
+      ],
+      "calls": [
+        "1460 GetEntryWidgetFromItem",
+        "1468 IsChecked",
+        "1469 GetSettingValue",
+        "1470 SetValueWithoutNotifyChange",
+        "1471 SetSettingValue",
+        "1472 OnSliderValueChanged",
+        "1477 GetSettingOption",
+        "1485 SetValueWithoutNotifyChange",
+        "1486 SetSettingValue",
+        "1487 OnSliderValueChanged"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main_StartUp",
+      "method": "OnSliderValueChanged",
+      "range": [
+        1494,
+        1541
+      ],
+      "calls": [
+        "1506 GetNormalizedValue",
+        "1507 SetPercent",
+        "1528 SetIsChecked",
+        "1532 SetIsChecked",
+        "1538 GetCurrentInputDevice",
+        "1539 OnSliderCaptureEnd"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main_StartUp",
+      "method": "OnSliderCaptureEnd",
+      "range": [
+        1543,
+        1562
+      ],
+      "calls": [
+        "1550 GetEntryWidgetFromItem",
+        "1554 GetValue",
+        "1555 IsSameAsCurrent",
+        "1560 SetSettingValue"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main_StartUp",
+      "method": "BindEvent_UMG_Common_Top_WBP_Common_Btn_CloseGroup_ButtonClickedEvent",
+      "range": [
+        956,
+        971
+      ],
+      "calls": [
+        "959 BackFirstLoginSetStep",
+        "965 CloseWidget",
+        "967 TryExitSystem"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main",
+      "method": "OnAudioStateChanged",
+      "range": [
+        1882,
+        1921
+      ],
+      "calls": [
+        "1898 IsChecked",
+        "1900 SetValue",
+        "1901 SetSettingValue",
+        "1915 SetValue",
+        "1916 SetSettingValue"
+      ]
+    },
+    {
+      "module": "c_UMG_Setting_Main",
+      "method": "OnSliderCaptureEnd",
+      "range": [
+        1975,
+        1994
+      ],
+      "calls": [
+        "1986 GetValue",
+        "1987 IsSameAsCurrent",
+        "1992 SetSettingValue"
+      ]
+    },
+    {
+      "module": "c_UMG_Popup_Decision_StartUp",
+      "method": "BindEvent_UMG_Popup_Bottom_Button_Btn_2_ButtonClickedEvent",
+      "range": [
+        83,
+        86
+      ],
+      "calls": [
+        "84 CallFunction_Base",
+        "85 ClosePopup"
+      ],
+      "candidate": true
+    },
+    {
+      "module": "c_UMG_Popup_Decision_StartUp",
+      "method": "BindEvent_UMG_Popup_Bottom_Button_Btn_1_ButtonClickedEvent",
+      "range": [
+        88,
+        91
+      ],
+      "calls": [
+        "89 CallFunction_Base",
+        "90 ClosePopup"
+      ],
+      "candidate": true
+    },
+    {
+      "module": "c_UMG_Popup_Confirm_Text",
+      "method": "BindEvent_UMG_Common_Btn_Primary_Light_ButtonClickedEvent",
+      "range": [
+        43,
+        48
+      ],
+      "calls": [
+        "45 confirmCallBack",
+        "46 CloseWidget"
+      ],
+      "candidate": true
+    },
+    {
+      "module": "c_UMG_Popup_Dialog",
+      "method": "Button_Confirm_OnButtonClicked",
+      "range": [
+        92,
+        99
+      ],
+      "calls": [
+        "97 CallFunction",
+        "98 ClosePopup"
+      ],
+      "candidate": true
+    },
+    {
+      "module": "UIUtil",
+      "method": "__root.411",
+      "range": [
+        411,
+        413
+      ],
+      "calls": [
+        "412 GetMousePositionOnPlatform"
+      ]
+    },
+    {
+      "module": "UIUtil",
+      "method": "BindButtonClickWithTolerance.553",
+      "range": [
+        553,
+        556
+      ],
+      "calls": [
+        "554 GetSlateCursorPos"
+      ]
+    },
+    {
+      "module": "UIUtil",
+      "method": "BindButtonClickWithTolerance.561",
+      "range": [
+        561,
+        579
+      ],
+      "calls": [
+        "567 GetSlateCursorPos",
+        "567 IsWithinTolerance"
+      ]
+    },
+    {
+      "module": "UIUtil",
+      "method": "BindButtonClickWithTolerance.587",
+      "range": [
+        587,
+        601
+      ],
+      "calls": [
+        "597 GetSlateCursorPos",
+        "597 IsWithinTolerance"
+      ]
+    },
+    {
+      "module": "lt_UITestsStep_ButtonClick",
+      "method": "Execute",
+      "range": [
+        4,
+        24
+      ],
+      "calls": [
+        "7 _ResolveTargetPath",
+        "12 Broadcast"
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "module": "c_UMG_UserLogin_Main",
+      "direct_cursor_reads": []
+    },
+    {
+      "module": "c_UMG_Setting_Main_StartUp",
+      "direct_cursor_reads": []
+    },
+    {
+      "module": "c_UMG_Setting_Main",
+      "direct_cursor_reads": []
+    },
+    {
+      "module": "c_UMG_Common_Tab_Primary_Base",
+      "direct_cursor_reads": []
+    },
+    {
+      "module": "c_UMG_Common_Tab_Primary_PC",
+      "direct_cursor_reads": []
+    },
+    {
+      "module": "c_UMG_Popup_Decision_StartUp",
+      "direct_cursor_reads": []
+    },
+    {
+      "module": "c_UMG_Popup_Confirm_Text",
+      "direct_cursor_reads": []
+    },
+    {
+      "module": "c_UMG_Popup_Dialog",
+      "direct_cursor_reads": []
+    },
+    {
+      "module": "UIUtil",
+      "direct_cursor_reads": [
+        [
+          "__root.411",
+          412,
+          "GetMousePositionOnPlatform"
+        ]
+      ]
+    },
+    {
+      "module": "lt_UITestsStep_ButtonClick",
+      "direct_cursor_reads": []
+    },
+    {
+      "module": "UIMouseCursorManager",
+      "direct_cursor_reads": []
+    }
+  ],
+  "read_only_check": {
+    "receiver_present": false,
+    "point": [
+      640,
+      360
+    ],
+    "status": -27,
+    "events_sent": 0,
+    "method": "aspctl hit 640 360, short circuit before dispatch",
+    "status_name": "ASP_NO_POINTER_HOST"
+  },
+  "cursor_scope": "Selected fields only, e.g. GetMousePosition*, GetScreenSpacePosition*, GetPointerPosition, IsHovered, BindButtonClickWithTolerance. Does not see indirect or native lookups.",
+  "startup_slider_zero": [
+    {
+      "line": 1470,
+      "argument": 0
+    },
+    {
+      "line": 1471,
+      "argument": 0
+    }
+  ],
+  "archive_selection": "Highest applicable patch number in the selected ScriptRelease, BaseUIJSON and StartupDev archives. The two Login_Item configurations are recorded separately. Actual runtime mounting order is unknown."
+}

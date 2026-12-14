@@ -1,0 +1,14 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 标签切换 - 标签列表
+  description: 查询当前页面的标签条目、所选序号和可见状态。
+  entry_point: true
+  concurrency: shared
+
+steps:
+  query:
+    action: silver_tab_tabs
+
+returns:
+  tab: "{{ nodes.query.output }}"

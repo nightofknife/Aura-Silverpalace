@@ -1,0 +1,853 @@
+{
+  "client": {
+    "version": "1.0.0.17",
+    "base": "1.0.0.0",
+    "platform": "WindowsClient Shipping",
+    "engine": "5.4.1",
+    "script": "Lua 5.4"
+  },
+  "inspection": {
+    "pak_files": 574,
+    "verified_nonempty_indices": 59,
+    "verified_empty_indices": 47,
+    "unverified_indices": 468,
+    "base_luac": 7293,
+    "merged_script_names": 7300,
+    "filtered_name_scan": 7245,
+    "direct_call_sites": 85
+  },
+  "line_key": "Lua source line from embedded line information, followed by the called field. Static calls, not a run trace.",
+  "input_tables": {
+    "InputConfigInfo": 135,
+    "InputConfigInfo_native": 24,
+    "LuaSysRegistLogicKey": 198,
+    "PlayControlKeyBinds": 67,
+    "UserKeyMappingConfig": 41,
+    "input_state_names": 21
+  },
+  "selected_action_rows": {
+    "DirectionMove": [
+      {
+        "logic_key": "LK_Move",
+        "states": [
+          "BigWorldNormal",
+          "Riding",
+          "FlyingRiding"
+        ],
+        "native": true
+      },
+      {
+        "logic_key": "LK_Move",
+        "states": [
+          "Fighting"
+        ],
+        "native": true
+      },
+      {
+        "logic_key": "LK_Move",
+        "states": [
+          "Focus"
+        ],
+        "native": true
+      },
+      {
+        "logic_key": "LK_Move",
+        "states": [
+          "DungeonNormal"
+        ],
+        "native": true
+      }
+    ],
+    "ViewMove": [
+      {
+        "logic_key": "LK_Look",
+        "states": [
+          "BigWorldNormal",
+          "Riding",
+          "FlyingRiding"
+        ],
+        "native": true
+      },
+      {
+        "logic_key": "LK_Look",
+        "states": [
+          "Fighting"
+        ],
+        "native": true
+      },
+      {
+        "logic_key": "LK_Look",
+        "states": [
+          "Focus"
+        ],
+        "native": true
+      },
+      {
+        "logic_key": "LK_Look",
+        "states": [
+          "DungeonNormal"
+        ],
+        "native": true
+      }
+    ],
+    "UltimateSkill": [
+      {
+        "logic_key": "LK_Key_Q",
+        "states": [
+          "Fighting"
+        ],
+        "native": true
+      }
+    ],
+    "SelfSkill": [
+      {
+        "logic_key": "LK_Key_E",
+        "states": [
+          "Fighting"
+        ],
+        "native": true
+      }
+    ],
+    "EnterFocus": [
+      {
+        "logic_key": "LK_Key_Mouse1",
+        "states": [
+          "BigWorldNormal",
+          "Riding",
+          "FlyingRiding"
+        ],
+        "native": false
+      }
+    ],
+    "StrafeSkill": [
+      {
+        "logic_key": "LK_Key_Mouse1",
+        "states": [
+          "Fighting"
+        ],
+        "native": true
+      }
+    ],
+    "SpecialMoveAction": [
+      {
+        "logic_key": "LK_Key_F",
+        "states": [
+          "BigWorldNormal",
+          "Riding",
+          "FlyingRiding"
+        ],
+        "native": false
+      },
+      {
+        "logic_key": "LK_Key_E",
+        "states": [
+          "DungeonNormal"
+        ],
+        "native": true
+      }
+    ]
+  },
+  "ui_registration": [
+    [
+      "SMC_Common_GameSettingUI",
+      7,
+      "WidgetName",
+      "UMG_Setting_Main"
+    ],
+    [
+      "SMC_Common_GameSettingUI",
+      11,
+      "LuaFile",
+      "c_UMG_Setting_Main_StartUp"
+    ],
+    [
+      "SMC_Common_GameSettingUI",
+      16,
+      "LogicKey",
+      "LK_Gamepad_LB"
+    ],
+    [
+      "SMC_Common_GameSettingUI",
+      17,
+      "LogicKey",
+      "LK_Gamepad_RB"
+    ],
+    [
+      "SMC_Common_GameSettingUI",
+      43,
+      "WidgetName",
+      "UMG_Setting_Main"
+    ],
+    [
+      "SMC_Common_GameSettingUI",
+      47,
+      "LuaFile",
+      "c_UMG_Setting_Main"
+    ],
+    [
+      "SMC_Common_GameSettingUI",
+      52,
+      "LogicKey",
+      "LK_Gamepad_LB"
+    ],
+    [
+      "SMC_Common_GameSettingUI",
+      53,
+      "LogicKey",
+      "LK_Gamepad_RB"
+    ],
+    [
+      "SubLuaControllerConfig",
+      212,
+      "ControllerName",
+      "UMG_Common_Tab_Primary_PC"
+    ],
+    [
+      "SubLuaControllerConfig",
+      213,
+      "LuaFile",
+      "c_UMG_Common_Tab_Primary_PC"
+    ],
+    [
+      "SubLuaControllerConfig",
+      215,
+      "LogicKey",
+      "LK_Key_Q"
+    ],
+    [
+      "SubLuaControllerConfig",
+      216,
+      "LogicKey",
+      "LK_Key_E"
+    ]
+  ],
+  "modules": {
+    "lt_UILoader": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "fda0e54d2d5212e6b759b39b1d15c1ca273a56fbc1546c29b6801cb8800aa2f8",
+      "calls": {
+        "InitializeControllerList": [
+          "1136:RegisterUIInputBindingList"
+        ],
+        "CreateDynamicControllerFromExistingUserWidget": [
+          "1330:RegisterUIInputBindingList"
+        ]
+      }
+    },
+    "g_UIManager": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_8_P.pak",
+      "sha256": "5c51d5041b821ed0fb7e062dd92e062b3249b1da7385b7f3017896570a2b6ad2",
+      "calls": {
+        "RegisterUIInputBindingList": [
+          "2907:RegisterUIInputBindingList"
+        ]
+      }
+    },
+    "UIInputManager": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_1_P.pak",
+      "sha256": "ccea683af29d92b377a782d3506b2ca8e0c4ed134e7c50a6ad6147d66a9a8e91",
+      "calls": {
+        "InitInputActionBindings": [
+          "119:GetInputActionBindingRows",
+          "122:InitInputActionInfo"
+        ],
+        "RegisterUIInputBindingList": [
+          "157:InitInputActionBindings",
+          "163:RegisterUIInputBindingList"
+        ],
+        "IsAnyRawPhysicalKeyDown": [
+          "77:IsAnyRawPhysicalKeyDown"
+        ],
+        "GetRawPressedPhysicalKeyNames": [
+          "86:GetRawPressedPhysicalKeyNames"
+        ]
+      }
+    },
+    "VM_SPGameViewModel": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_1_P.pak",
+      "sha256": "8d25bb4de054da76643c359180aa62f50820915b38e72cf339b2119e5ae18a9c",
+      "calls": {
+        "OnUIInputHappened": [
+          "228:GetWidgetLuaObjectByID",
+          "241:OnKeyHappened_UIManager",
+          "258:OnKeyHappened_ControllerBase"
+        ],
+        "OnViewModelEventExecute": [
+          "129:ExecuteVMEvent"
+        ],
+        "ExecuteVMEvent": [
+          "112:ExecuteVMEvent"
+        ]
+      }
+    },
+    "VM_SPGameViewModel_Lua": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_1_P.pak",
+      "sha256": "10151a3b5dc533591a036c28fccb9ec73e99edf1a5c62475d91682ea8f2034cb",
+      "calls": {
+        "ExecuteVMEvent": [
+          "464:GetWidgetLuaObjectByID"
+        ]
+      }
+    },
+    "c_UMG_UserLogin_Main": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "cbacce25ca10d1250434f7bdd158de7980f79e0ef0039284bf3404847c2bcd79",
+      "calls": {
+        "BindEvent_Btn_Setting_Btn_Item_OnClicked": [
+          "530:OnOpenUI"
+        ]
+      }
+    },
+    "SM_Common_GameSettingUI": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "f7e057455ea7f6ac5bb6f6c4c87bbf541e9de84c3a2946f07a982768167cc64d",
+      "calls": {
+        "OnOpenUI": [
+          "60:OpenWidget"
+        ]
+      }
+    },
+    "c_UMG_Setting_Main_StartUp": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_5_P.pak",
+      "sha256": "fdf04349b10e80f8832cd7ad8a8329187a050736afaaca2d2fa6df8a23e82075",
+      "calls": {
+        "OnShow": [
+          "120:InitTab"
+        ],
+        "InitTab": [
+          "296:GetWidgetLuaObjectByUserWidget",
+          "298:FormatView"
+        ],
+        "OnTabSelected": [
+          "302:OnTabClicked"
+        ],
+        "OnTabClicked": [
+          "320:UpdateTitleTrans",
+          "322:UpdateSettingList"
+        ],
+        "OnKeyHappened_UIManager": [
+          "2043:ChangeTab",
+          "2046:ChangeTab"
+        ],
+        "ChangeTab": [
+          "2068:OnTabClicked"
+        ],
+        "OnListSettingEntryInitialized": [
+          "704:RegisterCPPDelegate_String",
+          "758:RegisterMulticastCPPDelegate",
+          "761:RegisterMulticastCPPDelegate"
+        ],
+        "OnSliderValueChanged": [
+          "1506:GetNormalizedValue",
+          "1507:SetPercent",
+          "1538:GetCurrentInputDevice",
+          "1539:OnSliderCaptureEnd"
+        ],
+        "OnSliderCaptureEnd": [
+          "1554:GetValue",
+          "1555:IsSameAsCurrent",
+          "1560:SetSettingValue"
+        ],
+        "OnComboBoxSelectionChanged": [
+          "1328:GetSelectedIndex",
+          "1374:SetSettingValue"
+        ]
+      },
+      "identical_copy": "pakchunk1-WindowsClient_8_P.pak"
+    },
+    "c_UMG_Common_Tab_Primary_PC": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "f7ba0824b23d77f009203e2e44dcd228e0baba46d0e4c5bef22d4c37e56eb34e",
+      "calls": {
+        "OnKeyHappened_UIManager": [
+          "36:SelectTabByIndex",
+          "39:SelectTabByIndex"
+        ]
+      }
+    },
+    "c_UMG_Common_Tab_Primary_Base": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "18618d0b7ff776cd627103c5edf1b8c8dc9f1ed9de63eae3cf354a36cc47891e",
+      "calls": {
+        "SelectTabByIndex": [
+          "124:JumpToTabUseIndex"
+        ],
+        "JumpToTabUseIndex": [
+          "151:BP_SetSelectedItem",
+          "164:NotifyTabSelected"
+        ],
+        "NotifyTabSelected": [
+          "171:OnTabSelected"
+        ],
+        "BindEvent_List_Tab_BP_OnEntryInitialized": [
+          "187:RegisterMulticastCPPDelegate"
+        ],
+        "BindEvent_List_Tab_BP_OnEntryReleased": [
+          "226:UnRegisterCppMulticastDelegate"
+        ],
+        "OnClickedButtonItem": [
+          "258:JumpToTabUseIndex"
+        ]
+      }
+    },
+    "c_UMG_Setting_Main": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_5_P.pak",
+      "sha256": "2eed4214af7e3b4b972d4d3993fce408fbd9f4837048d768d0ecac73237c656b",
+      "calls": {
+        "OnTabSelected": [
+          "498:OnTabClicked"
+        ],
+        "OnTabClicked": [
+          "522:UpdateSettingList"
+        ],
+        "OnSliderCaptureEnd": [
+          "1992:SetSettingValue"
+        ]
+      },
+      "identical_copy": "pakchunk1-WindowsClient_8_P.pak"
+    },
+    "SM_Common_UIManager": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "7b88aff384a6716a9baa8c6d5df2b7b2fbe33dd2ca548edd443fd249ce6dd59a",
+      "calls": {
+        "OnInputDeviceChanged": [
+          "119:ActiveUINavigation",
+          "122:DeactiveUINavigation"
+        ]
+      }
+    },
+    "s_Common_InputSystem": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_1_P.pak",
+      "sha256": "8cb9de249c088b5ec061f90838e46e589230f55152f08bac7c6440b18acccceb",
+      "calls": {
+        "OnConstruct": [
+          "8:RegisterCppEvent",
+          "9:RegisterCppEvent"
+        ],
+        "OnCoreTick": [
+          "580:UpdateCurrentInputState"
+        ],
+        "UpdateInputSystemConfigTable": [
+          "850:RebuildInputActionNonNativeIndex",
+          "851:RebuildActionNameToLogicKeyIndex"
+        ],
+        "BindInputActionForOtherSystem": [
+          "1269:BindStateGroupInputActionForLua"
+        ],
+        "BindLogicKeyClickEvent": [
+          "1310:BindLogicKeyForLua"
+        ],
+        "BindLogicKeyAxisValueEvent": [
+          "1340:BindLogicKeyForLua"
+        ],
+        "OnSPInputHubMessageCallbackFunc": [
+          "1435:IsInputBindingInfoEnabled",
+          "1436:CallbackFunc",
+          "1438:ConsumeActivatedBindingHandle"
+        ],
+        "OnSPInputHuAxisValueMessageCallbackFunc": [
+          "1457:CallbackFunc",
+          "1459:ConsumeActivatedBindingHandle"
+        ],
+        "GetNoSmoothMouseInputDelta": [
+          "613:GetNoSmoothMouseInputDelta"
+        ],
+        "GetMouseInputStateInfo": [
+          "1471:GetCurrentMouseStateInfo"
+        ],
+        "GetActivePointInScreenSpace": [
+          "1478:GetActivePointInScreenSpace"
+        ],
+        "SimulateMoveInput": [
+          "1532:SimulateMoveInput_CPP"
+        ],
+        "SimulateLookInput": [
+          "1542:SimulateLookInput_CPP"
+        ],
+        "SimulateLogicKeyInput": [
+          "1554:SimulateLogicKeyInput"
+        ]
+      }
+    },
+    "SM_Common_InputSystem": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "069b24aa3fe48ecc5c677e5b1c2852e100682734690e6dce075d04bc87fddf23",
+      "calls": {
+        "SimulateMoveInput": [
+          "175:SimulateMoveInput"
+        ],
+        "SimulateLookInput": [
+          "183:SimulateLookInput"
+        ],
+        "SimulateLogicKeyInput": [
+          "193:SimulateLogicKeyInput"
+        ]
+      }
+    },
+    "s_CSM_RoleManager_SimulateOperator": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "8a9debe1c1674fb08f9fd3cc30a8b10f9c43fa93653e5e6c26b27b91a184c6d6",
+      "calls": {
+        "SimulateMoveInput": [
+          "85:SimulateMoveInput"
+        ]
+      }
+    },
+    "PerformanceHorseFlyingCore": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "634a6b1df702f8254c48399dee114a880e905d2c7f03013267b50bde59d525a3",
+      "calls": {
+        "SimulateLookInput": [
+          "284:SimulateLookInput"
+        ]
+      }
+    },
+    "c_UMG_BigWorld_InteractingObject_MultiList_K3": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_1_P.pak",
+      "sha256": "dba6362465e1be2d7dd699edece3ffed819b241e703eb810499047693f07d78b",
+      "calls": {
+        "TryHandleGamepadZoom": [
+          "1513:SimulateLogicKeyInput"
+        ]
+      }
+    },
+    "UIMouseCursorManager": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "2937b09cd49b83e7e3a58aa5e68eda98d90b08891a9481647f233ce4bb97241f",
+      "calls": {
+        "SetSoftwareMouseCursorWidget": [
+          "57:SetDefaultTypeSoftwareMouseCursorWidgetWithScale"
+        ]
+      }
+    },
+    "lt_UITestsStep_ButtonClick": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "3e2177ff4d1f53c5463ab05922b0a9f290d14cc61ab61a2f128d15c6802ff918",
+      "calls": {
+        "Execute": [
+          "7:_ResolveTargetPath",
+          "12:Broadcast"
+        ]
+      }
+    },
+    "c_UMG_MobileOperation_Focus": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "c8ea8630a30f987e17740a7a4900cdad72c611a030fec734e93c455d17251d48",
+      "calls": {
+        "OnTouchedStart": [
+          "294:SimulateLogicKeyInput"
+        ],
+        "OnTouchedEnd": [
+          "308:SimulateLogicKeyInput"
+        ]
+      }
+    },
+    "It_CSM_PUI_GeneralToolbar": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "2e3272aa7629f0ecbd09afcaa50427719faaadae90cc008e71e5c8dc2e1d12e9",
+      "calls": {
+        "SimulateClickTab": [
+          "97:Broadcast"
+        ]
+      }
+    },
+    "c_UMG_TouchWidget": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "e503ebd85ad605c34b1b4982d44ef2e4a8f4451bee9704547958d30e80025945",
+      "calls": {
+        "OnTouchedEnd": [
+          "243:Broadcast"
+        ]
+      }
+    },
+    "SM_Common_UITests": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "824d027b48b74b9ec72be0bf8964af6521818721332426022ec501ecab61eaa2",
+      "calls": {
+        "OnInitialize": [
+          "51:CheckEnableUITests"
+        ]
+      }
+    },
+    "UIUtil": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient_8_P.pak",
+      "sha256": "79b5e5231c9fe4180172c48122b6c2e19b19a7d5944ebca83f1ee3b370ff9232",
+      "calls": {}
+    },
+    "SubLuaControllerConfig": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "4aef53d1a3a19be55b07ae6da6301ca32d561ebcc099fac21ac4df2c2fb39ffa",
+      "calls": {}
+    },
+    "SMC_Common_GameSettingUI": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "57aa6a8f52bdbf405e23ecaaac0f3e60ab47b22d19b5a4a0a0fa6de0bb4dddd0",
+      "calls": {}
+    },
+    "SMC_LV1_UserLogin": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "efbd76448becf45ce0c7afed42c7e7a80ba07d81c0147bd8cc2ebb2135a5d02d",
+      "calls": {}
+    },
+    "DataEnumTypeConfig": {
+      "archive": "pakchunk0_ScriptRelease-WindowsClient.pak",
+      "sha256": "49a85bc3ea55b222706a7305d85ef8bb5727071b0a7d90e8b7e67e8a36e01bc0",
+      "calls": {}
+    }
+  },
+  "input_defaults": {
+    "archive": "pakchunk0-Project-WindowsClient.pak",
+    "entry": "DefaultInput.ini",
+    "sha256": "bf9d591f89771ba3be8d85be77f08a47ea50cefd58d2074c7972093376744fe2",
+    "fields": {
+      "bUseMouseForTouch": "False",
+      "bCaptureMouseOnLaunch": "True",
+      "bShouldFlushPressedKeysOnViewportFocusLost": "True",
+      "bEnableGestureRecognizer": "False",
+      "DefaultViewportMouseCaptureMode": "CapturePermanently_IncludingInitialMouseDown",
+      "DefaultViewportMouseLockMode": "LockOnCapture",
+      "DefaultPlayerInputClass": "/Script/EnhancedInput.EnhancedPlayerInput",
+      "DefaultInputComponentClass": "/Script/EnhancedInput.EnhancedInputComponent",
+      "DefaultTouchInterface": "None"
+    }
+  },
+  "widget_sources": [
+    {
+      "archive": "pakchunk1-BaseUIJSON-WindowsClient_7_P.pak",
+      "entry": "UMG_UserLogin_Main.json",
+      "sha256": "b68a1721de93031f68bb1d6d979cbbe8ee8595c5792ba956456914fbd1d23da0",
+      "widget_types": {
+        "Btn_Setting": "UMG_Login_Item.UMG_Login_Item_C"
+      }
+    },
+    {
+      "archive": "pakchunk1-BaseUIJSON-WindowsClient.pak",
+      "entry": "UMG_Login_Item.json",
+      "sha256": "681e90dfb89327059fd8a00d9bcc702e90259b355d63cd2dda46acd8e990ad18",
+      "widget_types": {
+        "Btn_Item": "UMG.Button"
+      }
+    },
+    {
+      "archive": "pakchunk0-Base-StartupDev-WindowsClient_8_P.pak",
+      "entry": "UMG_Setting_Main_StartUp.json",
+      "sha256": "94d9cebf8c8666ccf0ee64920a91c9dfb19e617717eb7e96996591501e821f62",
+      "widget_types": {
+        "UMG_Tab_PC": "UMG_Common_Tab_Primary_PC_StartUp.UMG_Common_Tab_Primary_PC_StartUp_C",
+        "List_Seting": "SPGameFramework.CustomView"
+      }
+    },
+    {
+      "archive": "pakchunk1-BaseUIJSON-WindowsClient.pak",
+      "entry": "UMG_Setting_Main.json",
+      "sha256": "f919001395fe7dcbe80730f120ab35c4fa6830226e6e557bad797144f7115cdd",
+      "widget_types": {
+        "UMG_Tab_PC": "UMG_Common_Tab_Primary_PC.UMG_Common_Tab_Primary_PC_C",
+        "List_Seting": "SPGameFramework.CustomView"
+      }
+    },
+    {
+      "archive": "pakchunk1-BaseUIJSON-WindowsClient.pak",
+      "entry": "UMG_Common_Tab_Primary_PC.json",
+      "sha256": "979f0408afd39aa93a5729a10412c357d781fc35ce3103da45676cd6c4fb3d20",
+      "widget_types": {
+        "List_Tab": "SPGameFramework.UniFallView"
+      }
+    },
+    {
+      "archive": "pakchunk1-BaseUIJSON-WindowsClient.pak",
+      "entry": "UMG_Common_Tab_Primary.json",
+      "sha256": "4376ac57710c41fa2693653ce948cbc12c867fca176ac7f7ed88f48cd71ec2a8",
+      "widget_types": {
+        "Btn_ClickArea": "SPGameFramework.SPButton"
+      }
+    },
+    {
+      "archive": "pakchunk0-Base-StartupDev-WindowsClient_8_P.pak",
+      "entry": "UMG_Setting_List_Slot_StartUp.json",
+      "sha256": "7e1bc67a0e91d547cefbc1bcc3cb5d7e6cabac5009c1221f40ce6a9f2e1b645f",
+      "widget_types": {
+        "ComboBox_Settings": "SPGameFramework.SPComboBox",
+        "Slider_Settings": "SPGameFramework.SPSlider"
+      }
+    }
+  ],
+  "input_table_sources": [
+    {
+      "archive": "pakchunk0-BaseTableData-WindowsClient.pak",
+      "entry": "c_inputconfiginfotable.data",
+      "sha256": "be2aeb4878e697aff64d555e1b7b27f805975850a9023d2f05bc76a221192057"
+    },
+    {
+      "archive": "pakchunk0-BaseTableData-WindowsClient.pak",
+      "entry": "c_luasysregistlogickeytable.data",
+      "sha256": "9285a9927a75fa3bdc6b37e4653b7e5ada86836155004e0724f26adfaa384f8c"
+    },
+    {
+      "archive": "pakchunk0-BaseTableData-WindowsClient.pak",
+      "entry": "c_playcontrolkeybindstable.data",
+      "sha256": "1b51ff40d793700a996c57d8d428d89d218236376084cfdcdf83812d7b4059e3"
+    },
+    {
+      "archive": "pakchunk0-BaseTableData-WindowsClient.pak",
+      "entry": "c_userkeymappingconfigtable.data",
+      "sha256": "16175b93b83b396bd6333675dbaf479b25c8090b325d54a0173c6427c4d1b8d5"
+    }
+  ],
+  "notes": [
+    "Only input-related symbols were selected. An unverified archive is excluded, never assumed empty.",
+    "Archive copies with identical Lua bytes use a single representative name. File hashes are computed after decoding.",
+    "UI and gameplay data are offline observations. No running native function was inspected."
+  ],
+  "window_experiment": {
+    "viewport": [
+      1280,
+      720
+    ],
+    "target_client_xy": [
+      442,
+      42
+    ],
+    "title_rectangle_xyxy": [
+      67,
+      42,
+      109,
+      66
+    ],
+    "icon_rectangle_xyxy": [
+      417,
+      19,
+      467,
+      66
+    ],
+    "correlation_method": "TM_CCOEFF_NORMED, BGR. Crop rectangles exclude right and bottom.",
+    "page_order": [
+      "ready",
+      "after_moves_or_wait",
+      "button_down",
+      "after_release",
+      "settled"
+    ],
+    "img_tab_corr_order": [
+      "after_moves_or_wait",
+      "button_down",
+      "after_release",
+      "settled"
+    ],
+    "title_scores_order": [
+      "graphics",
+      "audio"
+    ],
+    "title_scores_frame": "settled",
+    "control_pages_initial_after_e_after_q": [
+      "graphics",
+      "audio",
+      "graphics"
+    ],
+    "controls": [
+      {
+        "pages": [
+          "audio",
+          "audio",
+          "audio",
+          "audio",
+          "audio"
+        ],
+        "img_tab_corr": [
+          0.9982,
+          0.9983,
+          0.9987,
+          0.9985
+        ],
+        "title_scores": [
+          0.5146,
+          1.0
+        ],
+        "transport": "PostMessage",
+        "application_activation_notice": false,
+        "mouse_move_messages": 3,
+        "capture_samples_in_button_interval": 12
+      },
+      {
+        "pages": [
+          "audio",
+          "audio",
+          "audio",
+          "audio",
+          "audio"
+        ],
+        "img_tab_corr": [
+          0.9982,
+          0.9977,
+          0.998,
+          0.9978
+        ],
+        "title_scores": [
+          0.5141,
+          1.0
+        ],
+        "transport": "PostMessage",
+        "application_activation_notice": true,
+        "mouse_move_messages": 3,
+        "capture_samples_in_button_interval": 11
+      },
+      {
+        "pages": [
+          "audio",
+          "audio",
+          "audio",
+          "audio",
+          "audio"
+        ],
+        "img_tab_corr": [
+          0.999,
+          0.9987,
+          0.9976,
+          0.9984
+        ],
+        "title_scores": [
+          0.5141,
+          1.0
+        ],
+        "transport": "PostMessage",
+        "application_activation_notice": true,
+        "mouse_move_messages": 0,
+        "capture_samples_in_button_interval": 10
+      },
+      {
+        "pages": [
+          "audio",
+          "audio",
+          "audio",
+          "audio",
+          "audio"
+        ],
+        "img_tab_corr": [
+          0.9983,
+          0.9979,
+          0.9973,
+          0.9977
+        ],
+        "title_scores": [
+          0.5147,
+          1.0
+        ],
+        "transport": "SendMessageTimeout",
+        "application_activation_notice": true,
+        "mouse_move_messages": 3,
+        "capture_samples_in_button_interval": 12
+      }
+    ],
+    "volume_correlations_before_after": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "notes": [
+      "Four completed attempts over two masked runs. Aborted setup is excluded.",
+      "During the last three tests 633 status samples contained zero game foreground samples. Independent cursor movement was observed. The script did not set the system cursor.",
+      "These are window-thread capture observations, not Slate callback counts."
+    ]
+  }
+}

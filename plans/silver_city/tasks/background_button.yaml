@@ -1,0 +1,20 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 后台按钮
+  description: 在当前画面调用指定客户区坐标下的可访问按钮。操作后需回读确认。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - {name: x, type: number, strict_integer: true, min: 0, required: true}
+    - {name: y, type: number, strict_integer: true, min: 0, required: true}
+
+steps:
+  button:
+    action: plans/aura_base/click
+    params:
+      x: "{{ inputs.x }}"
+      y: "{{ inputs.y }}"
+
+returns:
+  invoked: "{{ nodes.button.output }}"

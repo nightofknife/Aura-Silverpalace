@@ -1,0 +1,21 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 后台按键
+  description: 发送一次按键，不激活游戏，不移动系统鼠标。返回值仅表示消息已入队。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: key
+      type: string
+      required: true
+      description: 按键名，如设置页的 Q 或 E
+
+steps:
+  send:
+    action: plans/aura_base/press_key
+    params:
+      key: "{{ inputs.key }}"
+
+returns:
+  queued: "{{ nodes.send.output }}"

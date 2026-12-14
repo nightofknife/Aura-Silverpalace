@@ -1,0 +1,5 @@
+EXPORTS
+  lua_pcallk
+  lua_settop
+  lua_tolstring
+  luaL_loadbufferx

@@ -12,6 +12,7 @@ cachetools
 psutil
 screeninfo
 pywin32
+comtypes>=1.4.0
 dxcam
 windows-capture
 opencv-python

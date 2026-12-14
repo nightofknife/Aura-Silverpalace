@@ -1,0 +1,18 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 标签切换 - 单次调用
+  description: 调用前校验页面、条目、范围和同项；每次请求最多调用一次 SimulateClickTab，超时不重试。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - {name: index, type: number, strict_integer: true, min: 1, required: true}
+
+steps:
+  click:
+    action: silver_tab_click_tab
+    params:
+      index: "{{ inputs.index }}"
+
+returns:
+  tab: "{{ nodes.click.output }}"

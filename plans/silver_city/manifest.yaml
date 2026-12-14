@@ -11,12 +11,134 @@ dependencies:
     source: local
     path: ../aura_base
 exports:
-  services: []
-  actions: []
+  services:
+  - name: bridge_adapter
+    module: plans.silver_city.src.services.bridge_adapter_service
+    class: SilverCityBridgeAdapter
+    public: false
+    singleton: true
+    replace: null
+    description: 白银之城窗口取帧、后台按钮、按键和可选的手柄操作
+  actions:
+  - name: background_gamepad
+    module: plans.silver_city.src.actions.gamepad_actions
+    function: background_gamepad
+    public: false
+    read_only: false
+    timeout: 15
+    description: 显式授权后，向后台游戏尝试一次手柄操作，随后释放并断开系统级手柄。
+    parameters:
+    - name: button
+      type: Any
+      required: true
+      default: null
+    - name: allow_system_gamepad
+      type: Any
+      required: false
+      default: false
+  - name: silver_tab_status
+    module: plans.silver_city.src.actions.tab_actions
+    function: silver_tab_status
+    public: false
+    read_only: true
+    timeout: 10
+    description: 查询白银之城 PC 1.0.0.25 的页面、标签数量、选中项和 Hook 可用性。
+    parameters: []
+  - name: silver_tab_tabs
+    module: plans.silver_city.src.actions.tab_actions
+    function: silver_tab_tabs
+    public: false
+    read_only: true
+    timeout: 10
+    description: 查询当前页面的标签条目、所选序号和可见状态。
+    parameters: []
+  - name: silver_tab_click_tab
+    module: plans.silver_city.src.actions.tab_actions
+    function: silver_tab_click_tab
+    public: false
+    read_only: false
+    timeout: 10
+    description: 校验并至多一次调用当前页面的 SimulateClickTab。
+    parameters:
+    - name: index
+      type: Any
+      required: true
+      default: null
+  - name: silver_info_status
+    module: plans.silver_city.src.actions.info_actions
+    function: silver_info_status
+    public: false
+    read_only: true
+    timeout: 10
+    description: 查询白银之城当前客户端的连接状态、Lua Hook 状态和支持的信息字段。
+    parameters: []
+  - name: silver_info_pose
+    module: plans.silver_city.src.actions.info_actions
+    function: silver_info_pose
+    public: false
+    read_only: true
+    timeout: 15
+    description: 按需读取角色位置、脚底位置、角色旋转与方向、镜头位置与旋转；fields 省略时返回全部字段。
+    parameters:
+    - name: fields
+      type: Any
+      required: false
+      default: null
   tasks:
-    - id: bridge_status
-      title: 查看桥接状态
-      source: tasks/bridge_status.yaml
-      description: 读取当前桥接的目标、取帧及输入能力。
-      role: user_tool
-      domain: 连接
+  - id: background_button
+    title: 后台按钮
+    source: tasks/background_button.yaml
+    description: 在当前画面调用指定客户区坐标下的可访问按钮。操作后需回读确认。
+    role: user_tool
+    domain: 连接
+  - id: background_gamepad
+    title: 后台手柄单键
+    source: tasks/background_gamepad.yaml
+    description: 临时连接系统级 Xbox 手柄，发送一次按键并断开。其他手柄应用也可能收到，需回读游戏画面确认结果。
+    role: user_tool
+    domain: 连接
+  - id: background_key
+    title: 后台按键
+    source: tasks/background_key.yaml
+    description: 发送一次按键，不激活游戏，不移动系统鼠标。返回值仅表示消息已入队。
+    role: user_tool
+    domain: 连接
+  - id: bridge_status
+    title: 查看桥接状态
+    source: tasks/bridge_status.yaml
+    description: 读取当前桥接的目标、取帧及输入能力。
+    role: user_tool
+    domain: 连接
+  - id: silver_tab_status
+    title: 标签切换 - 状态
+    source: tasks/silver_tab_status.yaml
+    description: 查询版本、连接状态、当前页面、标签数、已选序号和可用性。
+    role: user_tool
+    domain: 连接
+  - id: silver_tab_tabs
+    title: 标签切换 - 标签列表
+    source: tasks/silver_tab_tabs.yaml
+    description: 查询当前页面的标签条目、所选序号和可见状态。
+    role: user_tool
+    domain: 连接
+  - id: silver_tab_click
+    title: 标签切换 - 单次调用
+    source: tasks/silver_tab_click.yaml
+    description: 校验并至多一次调用 SimulateClickTab，超时不重试，返回可审计回执。
+    role: user_tool
+    domain: 连接
+  - id: silver_info_status
+    title: 角色信息 - 状态
+    source: tasks/silver_info_status.yaml
+    description: 查询版本、连接状态、Lua Hook 状态、支持字段及单位元数据。
+    role: user_tool
+    domain: 连接
+  - id: silver_info_pose
+    title: 角色信息 - 坐标与镜头
+    source: tasks/silver_info_pose.yaml
+    description: 按需读取角色位置、脚底位置、角色旋转/方向和镜头位置/旋转；fields 省略时返回全部字段。
+    role: user_tool
+    domain: 连接
+metadata:
+  generated_by: ManifestGenerator
+  generated_at: '2026-12-12T16:15:58Z'

@@ -1,0 +1,22 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 角色信息 - 坐标与镜头
+  description: 按需读取角色位置、脚底位置、角色旋转/方向和镜头位置/旋转；fields 省略时返回全部字段。
+  entry_point: true
+  concurrency: shared
+  inputs:
+    - name: fields
+      type: string
+      required: false
+      default: all
+      description: 逗号分隔字段名；省略或传 all 时返回全部字段。
+
+steps:
+  pose:
+    action: silver_info_pose
+    params:
+      fields: "{{ inputs.fields }}"
+
+returns:
+  info: "{{ nodes.pose.output }}"

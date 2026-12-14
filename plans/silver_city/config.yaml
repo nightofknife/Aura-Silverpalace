@@ -1,12 +1,33 @@
 runtime:
   provider: bridge
+  target:
+    mode: process
+    process_name: SilverPalaceClient-Win64-Shipping.exe
+    class_name: UnrealWindow
+    class_exact: true
+    exe_path_contains: '\SilverPalace\Binaries\Win64\'
+    prefer_largest_client_area: true
+    allow_empty_title: true
+    visibility_recovery:
+      enabled: false
   capture:
     backend: bridge
     max_stale_ms: 100
+    windows:
+      # Keep the game at its original position throughout background operation.
+      minimized_snapshot: false
   input:
     backend: bridge
     focus_before_input: false
+    windows:
+      background_keyboard: true
+      accessible_buttons: true
+      # Opt in to one visible Poco UI snapshot per candidate button. No system input.
+      poco_button_guard: false
+      key_hold_ms: 100
 
 input:
   profile: default_pc
-  actions: {}
+  actions:
+    settings_previous_tab: {type: key, key: q}
+    settings_next_tab: {type: key, key: e}
