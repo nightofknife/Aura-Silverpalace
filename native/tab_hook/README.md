@@ -16,7 +16,7 @@
 | 产物 | 职责 |
 | --- | --- |
 | `build/auratab.dll`（宿主） | 启动期注入；持有命名管道、唯一的 `lua_pcallk` Hook、游戏线程队列、超时控制和 payload 加载器。 |
-| `build/auratab_payload.dll`（负载） | 实现 `Q`/`T`/`C`/`E`/`LOOK`/`MOVE`/`CLEAR` 的校验、Lua 模板和 JSON 回执；不持有 Hook 或常驻线程。 |
+| `build/auratab_payload.dll`（负载） | 实现 `Q`/`T`/`C`/`E`/`LOOK`/`MOVE`/`CLEAR`/`KEY_CLICK`/`KEY_RELEASE` 的校验、Lua 模板和 JSON 回执；不持有 Hook 或常驻线程。 |
 
 宿主通过 `\\.\pipe\aura_tab_bridge_<pid>` 继续提供原有业务命令，并新增：
 
@@ -32,7 +32,7 @@
 - `auto` 先尝试普通 `LoadLibraryW`；加载失败再使用宿主内的手动 PE 映射作为开发期回退。两条路径都校验 payload 导出和 ABI。
 - 新负载初始化成功后才切换 active 指针；初始化失败、ABI 不匹配、导出缺失或文件无效时保留旧负载和 generation。
 - 旧负载为了安全保持映射到进程退出，第一版不做卸载；`STATUS` 的 `loaded_payloads` 可观察累计数。因此每次开发构建应输出唯一文件名。
-- 负载层不自行安装 Hook、不创建常驻线程，也不依赖跨版本失效的全局状态；需要游戏 Lua 时通过宿主 C ABI 的 `run_lua` 服务。
+- 负载层不自行安装 Hook、不创建常驻线程，也不依赖跨版本失效的全局状态；需要游戏 Lua 时通过宿主 C ABI 的 `run_lua` 服务。当前宿主和负载 ABI 版本均为 2，新增 `run_on_game_thread(callback, user, timeout_ms)`，供后续 native 指针模块在游戏线程上调用 Slate。
 - `RELOAD` 与当前业务请求串行执行；现有 Python 客户端、CLI 和 Aura 任务不需要改变。
 
 开发期常用命令：
@@ -128,6 +128,32 @@ CLEAR 1 1500
 
 `CLEAR` 的 `applied` 返回 `look`、`move` 两组零值和 `override`。参数错误返回 `reason: "invalid_args"`；`InputSystem` 或方法不可用返回 `input_unavailable`；游戏线程调用异常、请求超时、连接忙或 Lua 运行时不可用会返回对应原因。超时后不会重发输入请求。
 
+## 通用逻辑键输入
+
+直接按 `ELogicKey` 名称调用游戏输入系统，不包含动作别名或业务映射。所有枚举键都走同一个入口：
+
+| 命令 | 调用 |
+| --- | --- |
+| `KEY_CLICK <logic_key> [hold_ms] [timeout_ms]` | 以 `LK_*` 名称或数字调用 `Pressed`，等待 `hold_ms`，再调用 `Released` |
+| `KEY_RELEASE <logic_key> [timeout_ms]` | 单独发送一次 `Released`，用于失败后的释放兜底 |
+
+示例：
+
+```text
+KEY_CLICK LK_Key_Mouse0 60 1500
+KEY_CLICK LK_Key_Q 80 1500
+KEY_CLICK LK_Key_1 60 1500
+KEY_CLICK LK_Key_PageDown 60 1500
+KEY_RELEASE LK_Key_Mouse0 1500
+```
+
+- `logic_key` 接受 `UE.ELogicKey` 的枚举名（如 `LK_Key_Mouse0`、`LK_Key_Q`、`LK_Key_1`）或数字枚举值；是否存在由游戏 Lua 的 `UE.ELogicKey` 校验。
+- 每次调用使用 `SimulateLogicKeyInput(key, 1, 1, false, Pressed)`，释放使用 `SimulateLogicKeyInput(key, 1, 1, true, Released)`，与游戏脚本中的按键调用方式一致。
+- `hold_ms` 默认 `60`，范围收敛到 `0–10000`；`timeout_ms` 默认 `1500`，范围收敛到 `100–30000`。
+- 一次 `KEY_CLICK` 在单个请求内保证成对按下和释放；释放失败会重试一次并返回 `released: false`。桥接不保存跨请求的按住状态。
+- 回执中的 `pressed` / `released` 只表示调用已经执行；是否攻击、切人成功或被游戏状态过滤，需要外部读取角色、HUD 或战斗状态确认。
+- `KEY_RELEASE` 不检查此前是否按下；它只是向游戏发送一次释放事件。
+
 ### 实机结果（1.0.0.26，大世界）
 
 - `MOVE 0 0.5 1 2000` 单次设置后角色进入持续移动；`CLEAR` 后角色因减速短期滑行，随后稳定停止。本次从起点到停止约为 115.9 cm，位移方向与调用前 `camera_rotation.yaw` 的相机前向一致，镜头 yaw 不变。
@@ -189,6 +215,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native\tab_hook\build.ps1
 - `build/auratab.dll`：常驻宿主，持有管道、Lua Hook 和负载加载器；
 - `build/auratab_payload.dll`：默认业务负载（tag `dev`）；
 - `build/auratab_payload_alt.dll`：热切换测试用的第二个负载（tag `alt`）；
+- `build/auratab_abi2_probe.dll`：测试用负载，验证宿主 ABI v2 的游戏线程原生回调；
 - `build/silver_tab_fixture.exe`：独立 Lua 5.4 夹具，带两个可见标签、可停用 Lua tick、
   可移除第 2 个条目，用于离线注入与超时验证；
 - `build/silver_tab_fixture_pattern.exe`：不导出 Lua API 的同一夹具，用于验证代码模式

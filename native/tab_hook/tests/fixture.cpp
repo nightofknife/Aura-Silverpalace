@@ -33,6 +33,20 @@ local input_last_look_override = "none"
 local input_last_right = "none"
 local input_last_forward = "none"
 local input_last_move_override = "none"
+local input_logic_key_calls = 0
+local input_logic_key_log = ""
+UE = {
+  ELogicKey = {
+    LK_Key_Q = 501,
+    LK_Key_E = 502,
+    LK_Key_LeftShift = 503,
+    LK_Key_Mouse0 = 504,
+    LK_Key_Mouse1 = 505,
+    LK_Key_1 = 506,
+    LK_Key_PageDown = 507,
+  },
+  ESPInputTriggerType = { Pressed = 1, Released = 2 },
+}
 
 local function write_state()
   local file = io.open(state_path, "w")
@@ -50,6 +64,8 @@ local function write_state()
   file:write("input_last_right=" .. tostring(input_last_right) .. "\n")
   file:write("input_last_forward=" .. tostring(input_last_forward) .. "\n")
   file:write("input_last_move_override=" .. tostring(input_last_move_override) .. "\n")
+  file:write("input_logic_key_calls=" .. tostring(input_logic_key_calls) .. "\n")
+  file:write("input_logic_key_log=" .. tostring(input_logic_key_log) .. "\n")
   file:close()
 end
 
@@ -117,6 +133,13 @@ function input_system:SimulateMoveInput(right, forward, override)
   input_last_right = right
   input_last_forward = forward
   input_last_move_override = override
+  write_state()
+end
+
+function input_system:SimulateLogicKeyInput(key, x, y, override, trigger)
+  input_logic_key_calls = input_logic_key_calls + 1
+  input_logic_key_log = input_logic_key_log .. tostring(key) .. ":" .. tostring(x) .. ":" ..
+    tostring(y) .. ":" .. tostring(override) .. ":" .. tostring(trigger) .. ";"
   write_state()
 end
 

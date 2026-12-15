@@ -113,6 +113,17 @@ if ($LASTEXITCODE -ne 0) { throw "host link failed: $LASTEXITCODE" }
 Build-Payload 'dev' (Join-Path $out 'auratab_payload.dll')
 Build-Payload 'alt' (Join-Path $out 'auratab_payload_alt.dll')
 
+# Test-only payload that verifies the host ABI v2 game-thread callback.
+$abiProbeObj = Join-Path $out 'payload-obj\native_callback_probe.obj'
+$abiProbeDll = Join-Path $out 'auratab_abi2_probe.dll'
+Write-Host "== payload $abiProbeDll (abi2 probe)"
+& $cl @common @(
+    '/LD', '/EHsc', '/std:c++20', '/utf-8', '/W4', '/I', $src,
+    (Join-Path $root 'tests\native_callback_payload.cpp'),
+    "/Fo$abiProbeObj", "/Fe$abiProbeDll", '/link', 'kernel32.lib'
+)
+if ($LASTEXITCODE -ne 0) { throw "ABI v2 probe payload build failed: $LASTEXITCODE" }
+
 # Lua fixture: embeds Lua 5.4.6 and exports the four API functions the bridge resolves.
 $luaDir = Join-Path $root 'third_party\lua'
 $luaSources = Get-ChildItem $luaDir -Filter '*.c' | ForEach-Object { $_.FullName }
@@ -155,5 +166,6 @@ Write-Host '== silver_tab_fixture_pattern.exe'
 & $link @patternLink
 if ($LASTEXITCODE -ne 0) { throw "pattern fixture link failed: $LASTEXITCODE" }
 
-Get-ChildItem $out -Include '*.exe', '*.dll' -File |
+Get-ChildItem $out -File |
+    Where-Object { $_.Extension -in '.exe', '.dll' } |
     Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize

@@ -5,6 +5,7 @@ Examples:
   python tools/silver_dev.py status
   python tools/silver_dev.py reload native/tab_hook/build/auratab_payload_alt.dll
   python tools/silver_dev.py build-reload --tag dev
+  python tools/silver_dev.py request KEY_CLICK LK_Key_Mouse0 60 1500
 """
 from __future__ import annotations
 
@@ -82,9 +83,20 @@ def main(argv: list[str] | None = None) -> int:
     build_parser.add_argument("--tag", default="dev")
     build_parser.add_argument("--loader", choices=("auto", "manual", "loadlibrary"), default=None)
 
+    request_parser = sub.add_parser(
+        "request", help="send one raw resident bridge command"
+    )
+    request_parser.add_argument("words", nargs=argparse.REMAINDER)
+
     args = parser.parse_args(argv)
     if args.command == "status":
         return request(args.pid, "STATUS")
+    if args.command == "request":
+        line = " ".join(args.words).strip()
+        if not line:
+            print("request expects a bridge command", file=sys.stderr)
+            return 2
+        return request(args.pid, line)
     if args.command == "reload":
         target = args.path.expanduser().resolve()
         line = "RELOAD"

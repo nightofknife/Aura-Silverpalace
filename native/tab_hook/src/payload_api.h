@@ -5,12 +5,12 @@
 // The host owns the Lua hook, named pipe, game-thread queue and payload life.
 // init/handle/free are invoked on the single bridge thread; the manual loader
 // initializes static TLS for that thread. Game-thread work goes through
-// AuraHostApiV1::run_lua.
+// AuraHostApiV2::run_lua or AuraHostApiV2::run_on_game_thread.
 
 #include <stdint.h>
 
-#define AURA_HOST_ABI_VERSION 1u
-#define AURA_PAYLOAD_ABI_VERSION 1u
+#define AURA_HOST_ABI_VERSION 2u
+#define AURA_PAYLOAD_ABI_VERSION 2u
 #define AURA_PAYLOAD_CAP_EVAL (1u << 0)
 #define AURA_PAYLOAD_CAP_INPUT (1u << 1)
 
@@ -46,9 +46,23 @@ typedef struct AuraHostResultV1 {
   void* owner;
 } AuraHostResultV1;
 
+// Callback invoked on the game thread. Return 0 for success; nonzero values are
+// returned unchanged through callback_result. Exceptions must stay inside it.
+typedef int32_t (__cdecl* AuraHostGameThreadCallback)(void* user);
+
+// Status values returned by run_on_game_thread.
+enum AuraGameThreadCallStatus {
+  AURA_CALL_COMPLETED = 0,
+  AURA_CALL_TIMEOUT_NOT_STARTED = 1,
+  AURA_CALL_TIMEOUT_RUNNING = 2,
+  AURA_CALL_BUSY = 3,
+  AURA_CALL_NOT_READY = 4,
+  AURA_CALL_INTERNAL = 5,
+};
+
 // Services offered to the active payload. size/version are initialized by the
 // host. Pointers stay valid for the lifetime of the process.
-typedef struct AuraHostApiV1 {
+typedef struct AuraHostApiV2 {
   uint32_t size;
   uint32_t version;
   void* context;
@@ -56,7 +70,10 @@ typedef struct AuraHostApiV1 {
                          uint32_t timeout_ms, AuraHostResultV1* out);
   void (__cdecl* free_result)(void* context, AuraHostResultV1* result);
   void (__cdecl* log)(void* context, int level, const char* message);
-} AuraHostApiV1;
+  int (__cdecl* run_on_game_thread)(void* context, AuraHostGameThreadCallback callback,
+                                    void* user, uint32_t timeout_ms,
+                                    int32_t* callback_result);
+} AuraHostApiV2;
 
 typedef struct AuraPayloadInfoV1 {
   uint32_t size;
@@ -67,7 +84,7 @@ typedef struct AuraPayloadInfoV1 {
 } AuraPayloadInfoV1;
 
 typedef uint32_t (__cdecl* AuraPayloadAbiVersionFn)(void);
-typedef int (__cdecl* AuraPayloadInitFn)(const AuraHostApiV1* host, AuraPayloadInfoV1* info);
+typedef int (__cdecl* AuraPayloadInitFn)(const AuraHostApiV2* host, AuraPayloadInfoV1* info);
 typedef int (__cdecl* AuraPayloadHandleFn)(const char* request, uint32_t request_len,
                                             char** response, uint32_t* response_len);
 typedef void (__cdecl* AuraPayloadFreeResponseFn)(char* response);

@@ -42,13 +42,22 @@ bool g_lock_ready = false;
 HANDLE g_done_event = nullptr;
 thread_local bool t_in_hook = false;
 
-// 0 idle, 1 pending, 2 taken by the Lua thread, 3 completed, 5 completed after
+// 0 idle, 1 pending, 2 taken by the game thread, 3 completed, 5 completed after
 // the caller already timed out.
+enum RequestKind {
+  kRequestNone = 0,
+  kRequestLua = 1,
+  kRequestNative = 2,
+};
 int g_state = 0;
+int g_request_kind = kRequestNone;
 std::string g_request_source;
 std::string g_lua_text;
 std::string g_lua_error;
 bool g_lua_ok = false;
+AuraHostGameThreadCallback g_native_callback = nullptr;
+void* g_native_user = nullptr;
+int32_t g_native_result = 0;
 
 std::string Format(const char* fmt, ...) {
   char buffer[1024] = {};
@@ -668,34 +677,138 @@ int HookedLuaPcallk(void* state, int nargs, int nresults, int errfunc, long long
 
   std::string source;
   bool claimed = false;
+  int request_kind = kRequestNone;
+  AuraHostGameThreadCallback native_callback = nullptr;
+  void* native_user = nullptr;
   if (g_lock_ready) {
     EnterCriticalSection(&g_lock);
     if (g_state == 1) {
       g_state = 2;
-      source = g_request_source;
+      request_kind = g_request_kind;
+      if (request_kind == kRequestNative) {
+        native_callback = g_native_callback;
+        native_user = g_native_user;
+      } else {
+        source = g_request_source;
+      }
       claimed = true;
     }
     LeaveCriticalSection(&g_lock);
   }
   if (claimed) {
-    const LuaChunkResult chunk = RunLuaChunk(state, source);
-    EnterCriticalSection(&g_lock);
-    if (g_state == 2) {
-      g_lua_ok = chunk.ok;
-      g_lua_text = chunk.text;
-      g_lua_error = chunk.error;
-      g_state = 3;
-      if (g_done_event) SetEvent(g_done_event);
-    } else if (g_state == 5) {
-      // The caller already timed out and discarded this late result.
-      g_lua_ok = false;
-      g_lua_text.clear();
-      g_lua_error.clear();
-      g_state = 0;
+    if (request_kind == kRequestNative) {
+      int32_t native_result = -1;
+      if (native_callback) native_result = native_callback(native_user);
+      EnterCriticalSection(&g_lock);
+      if (g_state == 2) {
+        g_native_result = native_result;
+        g_state = 3;
+        if (g_done_event) SetEvent(g_done_event);
+      } else if (g_state == 5) {
+        // The caller already timed out and discarded this late result.
+        g_native_result = 0;
+        g_state = 0;
+        g_request_kind = kRequestNone;
+        g_native_callback = nullptr;
+        g_native_user = nullptr;
+      }
+      LeaveCriticalSection(&g_lock);
+    } else {
+      const LuaChunkResult chunk = RunLuaChunk(state, source);
+      EnterCriticalSection(&g_lock);
+      if (g_state == 2) {
+        g_lua_ok = chunk.ok;
+        g_lua_text = chunk.text;
+        g_lua_error = chunk.error;
+        g_state = 3;
+        if (g_done_event) SetEvent(g_done_event);
+      } else if (g_state == 5) {
+        // The caller already timed out and discarded this late result.
+        g_lua_ok = false;
+        g_lua_text.clear();
+        g_lua_error.clear();
+        g_state = 0;
+        g_request_kind = kRequestNone;
+        g_native_callback = nullptr;
+        g_native_user = nullptr;
+        g_native_result = 0;
+      }
+      LeaveCriticalSection(&g_lock);
     }
-    LeaveCriticalSection(&g_lock);
   }
   return g_real_pcallk(state, nargs, nresults, errfunc, ctx, k);
+}
+
+bool QueueGameThreadRequest(bool native, const std::string& source,
+                            AuraHostGameThreadCallback callback, void* user,
+                            uint32_t timeout_ms, LuaBridgeExecution* failure) {
+  const ULONGLONG idle_deadline =
+      GetTickCount64() + static_cast<ULONGLONG>(timeout_ms) + 2000ULL;
+  for (;;) {
+    EnterCriticalSection(&g_lock);
+    if (g_state == 0) {
+      g_request_kind = native ? kRequestNative : kRequestLua;
+      g_request_source = native ? std::string() : source;
+      g_native_callback = native ? callback : nullptr;
+      g_native_user = native ? user : nullptr;
+      g_native_result = 0;
+      g_lua_text.clear();
+      g_lua_error.clear();
+      g_lua_ok = false;
+      g_state = 1;
+      if (g_done_event) ResetEvent(g_done_event);
+      LeaveCriticalSection(&g_lock);
+      return true;
+    }
+    LeaveCriticalSection(&g_lock);
+    if (GetTickCount64() >= idle_deadline) {
+      failure->status = AURA_LUA_BUSY;
+      failure->code = "bridge_busy";
+      failure->detail = "previous Lua request is still active";
+      return false;
+    }
+    Sleep(2);
+  }
+}
+
+LuaBridgeExecution WaitForGameThreadRequest(uint32_t timeout_ms) {
+  LuaBridgeExecution result;
+  const DWORD wait =
+      g_done_event ? WaitForSingleObject(g_done_event, timeout_ms) : WAIT_TIMEOUT;
+  EnterCriticalSection(&g_lock);
+  const int kind = g_request_kind;
+  if (g_state == 3) {
+    if (kind == kRequestNative) {
+      result.status = AURA_LUA_OK;
+      result.callback_result = g_native_result;
+    } else {
+      result.status = g_lua_ok ? AURA_LUA_OK : AURA_LUA_ERROR;
+      result.text = g_lua_ok ? g_lua_text : g_lua_error;
+    }
+    result.flags = AURA_HOST_RESULT_PROCESSED | AURA_HOST_RESULT_TAKEN;
+    g_state = 0;
+    g_request_kind = kRequestNone;
+    g_native_callback = nullptr;
+    g_native_user = nullptr;
+    g_native_result = 0;
+  } else if (wait == WAIT_TIMEOUT && g_state == 1) {
+    g_state = 0;
+    g_request_kind = kRequestNone;
+    g_native_callback = nullptr;
+    g_native_user = nullptr;
+    g_native_result = 0;
+    result.status = AURA_LUA_TIMEOUT_NOT_STARTED;
+  } else if (wait == WAIT_TIMEOUT && g_state == 2) {
+    g_state = 5;
+    result.status = AURA_LUA_TIMEOUT_RUNNING;
+    result.flags = AURA_HOST_RESULT_TAKEN;
+  } else {
+    result.status = AURA_LUA_INTERNAL;
+    result.code = "bridge_state_invalid";
+    result.detail = "unexpected bridge state";
+  }
+  LeaveCriticalSection(&g_lock);
+  return result;
 }
 
 }  // namespace
@@ -732,50 +845,37 @@ LuaBridgeExecution LuaBridgeRun(const std::string& source, uint32_t timeout_ms) 
     result.detail = g_bridge_error_detail;
     return result;
   }
-  const ULONGLONG idle_deadline =
-      GetTickCount64() + static_cast<ULONGLONG>(timeout_ms) + 2000ULL;
-  for (;;) {
-    EnterCriticalSection(&g_lock);
-    if (g_state == 0) {
-      g_request_source = source;
-      g_lua_text.clear();
-      g_lua_error.clear();
-      g_lua_ok = false;
-      g_state = 1;
-      if (g_done_event) ResetEvent(g_done_event);
-      LeaveCriticalSection(&g_lock);
-      break;
-    }
-    LeaveCriticalSection(&g_lock);
-    if (GetTickCount64() >= idle_deadline) {
-      result.status = AURA_LUA_BUSY;
-      result.code = "bridge_busy";
-      result.detail = "previous Lua request is still active";
-      return result;
-    }
-    Sleep(2);
+  LuaBridgeExecution failure;
+  if (!QueueGameThreadRequest(false, source, nullptr, nullptr, timeout_ms, &failure)) {
+    return failure;
   }
+  return WaitForGameThreadRequest(timeout_ms);
+}
 
-  const DWORD wait = g_done_event ? WaitForSingleObject(g_done_event, timeout_ms)
-                                 : WAIT_TIMEOUT;
-  EnterCriticalSection(&g_lock);
-  if (g_state == 3) {
-    result.status = g_lua_ok ? AURA_LUA_OK : AURA_LUA_ERROR;
-    result.flags = AURA_HOST_RESULT_PROCESSED | AURA_HOST_RESULT_TAKEN;
-    result.text = g_lua_ok ? g_lua_text : g_lua_error;
-    g_state = 0;
-  } else if (wait == WAIT_TIMEOUT && g_state == 1) {
-    g_state = 0;
-    result.status = AURA_LUA_TIMEOUT_NOT_STARTED;
-  } else if (wait == WAIT_TIMEOUT && g_state == 2) {
-    g_state = 5;
-    result.status = AURA_LUA_TIMEOUT_RUNNING;
-    result.flags = AURA_HOST_RESULT_TAKEN;
-  } else {
+LuaBridgeExecution LuaBridgeRunNative(AuraHostGameThreadCallback callback, void* user,
+                                      uint32_t timeout_ms) {
+  LuaBridgeExecution result;
+  if (!callback) {
     result.status = AURA_LUA_INTERNAL;
-    result.code = "bridge_state_invalid";
-    result.detail = "unexpected bridge state";
+    result.code = "callback_missing";
+    result.detail = "run_on_game_thread callback is null";
+    return result;
   }
-  LeaveCriticalSection(&g_lock);
-  return result;
+  if (!g_lock_ready) {
+    result.status = AURA_LUA_NOT_READY;
+    result.code = "bridge_not_ready";
+    result.detail = "bridge synchronization is not initialized";
+    return result;
+  }
+  if (!EnsureLuaHook()) {
+    result.status = AURA_LUA_UNAVAILABLE;
+    result.code = g_bridge_error_code;
+    result.detail = g_bridge_error_detail;
+    return result;
+  }
+  LuaBridgeExecution failure;
+  if (!QueueGameThreadRequest(true, {}, callback, user, timeout_ms, &failure)) {
+    return failure;
+  }
+  return WaitForGameThreadRequest(timeout_ms);
 }

@@ -25,7 +25,7 @@
 
 namespace {
 
-const AuraHostApiV1* g_host = nullptr;
+const AuraHostApiV2* g_host = nullptr;
 constexpr const char* kPayloadBuild = AURA_PAYLOAD_STR(AURA_PAYLOAD_TAG);
 
 enum class Op { None, Status, Tabs, Click, Eval, Input };
@@ -424,6 +424,265 @@ std::string ClickFailure(const PayloadLuaResult& result) {
   }
 }
 
+bool ParseHoldToken(const std::string& token, DWORD* value) {
+  if (token.empty()) return false;
+  for (const char ch : token) {
+    if (ch < '0' || ch > '9') return false;
+  }
+  char* end = nullptr;
+  const unsigned long parsed = std::strtoul(token.c_str(), &end, 10);
+  if (end == token.c_str() || *end != '\0') return false;
+  *value = static_cast<DWORD>(std::clamp<unsigned long>(parsed, 0UL, 10000UL));
+  return true;
+}
+
+bool IsValidLogicKeyToken(const std::string& token) {
+  if (token.empty() || token.size() > 128) return false;
+  for (const char ch : token) {
+    const bool alpha = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
+    const bool digit = ch >= '0' && ch <= '9';
+    if (!alpha && !digit && ch != '_') return false;
+  }
+  return true;
+}
+
+std::string BuildLogicKeySource(const std::string& key_name, bool release) {
+  std::string source = R"LUA(
+local KEY_NAME = ")LUA";
+  source += key_name;
+  source += R"LUA("
+local OVERRIDE = )LUA";
+  source += release ? "true" : "false";
+  source += R"LUA(
+local function clean(s)
+  if s == nil then return "-" end
+  local t = tostring(s)
+  t = t:gsub("[\t\r\n]+", " ")
+  if t == "" then return "-" end
+  return t
+end
+local key = tonumber(KEY_NAME)
+if key == nil then
+  local ok_enum, enum = pcall(function() return UE.ELogicKey end)
+  if not ok_enum or enum == nil then
+    return "E\tlogic_key_unavailable\tUE.ELogicKey is unavailable"
+  end
+  local ok_lookup, resolved = pcall(function() return enum[KEY_NAME] end)
+  if not ok_lookup or resolved == nil then
+    return "E\tunknown_logic_key\t" .. clean(KEY_NAME)
+  end
+  key = resolved
+end
+local sp = rawget(_G, "_SP")
+if type(sp) ~= "table" then return "E\tinput_unavailable\tSP unavailable" end
+local mm = rawget(sp, "ModuleManager")
+if mm == nil then return "E\tinput_unavailable\tModuleManager unavailable" end
+local oks, system = pcall(function() return mm:GetSubModule("InputSystem") end)
+if not oks or system == nil then
+  return "E\tinput_unavailable\tInputSystem unavailable"
+end
+local okm, method = pcall(function() return system.SimulateLogicKeyInput end)
+if not okm or type(method) ~= "function" then
+  return "E\tinput_unavailable\tSimulateLogicKeyInput unavailable"
+end
+local okt, trigger_enum = pcall(function() return UE.ESPInputTriggerType end)
+if not okt or trigger_enum == nil then
+  return "E\tinput_unavailable\tESPInputTriggerType is unavailable"
+end
+local trigger = trigger_enum.)LUA";
+  source += release ? "Released" : "Pressed";
+  source += R"LUA(
+if trigger == nil then
+  return "E\tinput_unavailable\tinput trigger is unavailable"
+end
+local ok, err = pcall(function()
+  system:SimulateLogicKeyInput(key, 1, 1, OVERRIDE, trigger)
+end)
+if not ok then return "E\tlua_error\t" .. clean(err) end
+return "K\tok\t" .. clean(KEY_NAME)
+)LUA";
+  return source;
+}
+
+struct KeyFailureInfo {
+  std::string reason;
+  std::string detail;
+};
+
+KeyFailureInfo DescribeKeyHostFailure(const PayloadLuaResult& result) {
+  switch (result.status) {
+    case AURA_LUA_ERROR:
+      return {"lua_error", result.text};
+    case AURA_LUA_UNAVAILABLE:
+      return {result.code.empty() ? "lua_runtime_unavailable" : result.code, result.detail};
+    case AURA_LUA_TIMEOUT_NOT_STARTED:
+      return {"timeout",
+              "The game Lua thread did not process the request before the deadline; no retry was sent."};
+    case AURA_LUA_TIMEOUT_RUNNING:
+      return {"timeout",
+              "The game Lua thread claimed the request but did not complete before the deadline."};
+    case AURA_LUA_BUSY:
+      return {result.code.empty() ? "bridge_busy" : result.code,
+              result.detail.empty() ? "previous Lua request is still active" : result.detail};
+    case AURA_LUA_NOT_READY:
+      return {result.code.empty() ? "bridge_not_ready" : result.code,
+              result.detail.empty() ? "bridge synchronization is not initialized" : result.detail};
+    default:
+      return {result.code.empty() ? "bridge_state_invalid" : result.code,
+              result.detail.empty() ? "unexpected bridge state" : result.detail};
+  }
+}
+
+bool ParseLogicKeyScriptResult(const PayloadLuaResult& result, std::string* reason,
+                               std::string* detail) {
+  if (result.status != AURA_LUA_OK) {
+    const KeyFailureInfo failure = DescribeKeyHostFailure(result);
+    *reason = failure.reason;
+    *detail = failure.detail;
+    return false;
+  }
+  const std::vector<std::string> lines = SplitLines(result.text);
+  if (lines.empty()) {
+    *reason = "lua_result_invalid";
+    *detail = "empty logic key response";
+    return false;
+  }
+  const std::vector<std::string> fields = SplitTabs(lines.front());
+  if (fields.size() >= 2 && fields[0] == "K" && fields[1] == "ok") return true;
+  *reason = fields.size() >= 2 ? fields[1] : "lua_result_invalid";
+  *detail = fields.size() >= 3 ? fields[2] : result.text;
+  return false;
+}
+
+std::string LogicKeyResponseJson(const std::string& command, const std::string& key,
+                                 bool ok, bool pressed, bool released, bool press_uncertain,
+                                 DWORD hold_ms, ULONGLONG elapsed_ms,
+                                 const std::string& reason, const std::string& detail) {
+  std::string out = "{\"ok\":";
+  out += ok ? "true" : "false";
+  out += ",\"command\":" + JsonString(command);
+  out += ",\"key\":" + JsonString(key);
+  if (command == "key_click") {
+    out += ",\"pressed\":";
+    out += pressed ? "true" : "false";
+    out += ",\"released\":";
+    out += released ? "true" : "false";
+    out += ",\"hold_ms\":" + std::to_string(hold_ms);
+    if (press_uncertain) out += ",\"press_uncertain\":true";
+  } else {
+    out += ",\"released\":";
+    out += released ? "true" : "false";
+  }
+  if (!ok) {
+    out += ",\"reason\":" + JsonString(reason);
+    out += ",\"detail\":" + JsonString(detail);
+  }
+  out += ",\"elapsed_ms\":" + std::to_string(elapsed_ms);
+  out += "}";
+  return out;
+}
+
+std::string HandleLogicKeyLine(const std::string& line) {
+  std::istringstream tokens(line);
+  std::string command;
+  std::string key_name;
+  std::string hold_token;
+  std::string timeout_token;
+  std::string extra;
+  if (!(tokens >> command >> key_name)) {
+    return UnavailableQuery("invalid_args", "logic key command expects <logic_key>");
+  }
+  if (!IsValidLogicKeyToken(key_name)) {
+    return UnavailableQuery("invalid_args",
+                            "logic_key must be an ELogicKey name containing letters, digits or underscores");
+  }
+  const bool release_command = command == "KEY_RELEASE";
+  DWORD hold_ms = 60;
+  DWORD timeout_ms = 1500;
+  if (release_command) {
+    if (tokens >> timeout_token) {
+      if (!ParseTimeoutToken(timeout_token, &timeout_ms) || (tokens >> extra)) {
+        return UnavailableQuery("invalid_args", "KEY_RELEASE expects <logic_key> [timeout_ms]");
+      }
+    }
+    const ULONGLONG started = GetTickCount64();
+    PayloadLuaResult result;
+    std::string reason;
+    std::string detail;
+    CallHostLua(BuildLogicKeySource(key_name, true), timeout_ms, &result);
+    const bool released = ParseLogicKeyScriptResult(result, &reason, &detail);
+    return LogicKeyResponseJson("key_release", key_name, released, false, released, false, 0,
+                                GetTickCount64() - started,
+                                released ? "" : reason, released ? "" : detail);
+  }
+  if (tokens >> hold_token) {
+    if (!ParseHoldToken(hold_token, &hold_ms)) {
+      return UnavailableQuery("invalid_args",
+                              "KEY_CLICK expects <logic_key> [hold_ms] [timeout_ms]");
+    }
+    if (tokens >> timeout_token) {
+      if (!ParseTimeoutToken(timeout_token, &timeout_ms) || (tokens >> extra)) {
+        return UnavailableQuery("invalid_args",
+                                "KEY_CLICK expects <logic_key> [hold_ms] [timeout_ms]");
+      }
+    }
+  }
+  const ULONGLONG started = GetTickCount64();
+  PayloadLuaResult press;
+  CallHostLua(BuildLogicKeySource(key_name, false), timeout_ms, &press);
+  std::string reason;
+  std::string detail;
+  bool pressed = false;
+  bool press_uncertain = false;
+  if (press.status == AURA_LUA_OK) {
+    if (!ParseLogicKeyScriptResult(press, &reason, &detail)) {
+      return LogicKeyResponseJson("key_click", key_name, false, false, false, false, hold_ms,
+                                  GetTickCount64() - started, reason, detail);
+    }
+    pressed = true;
+  } else if (press.status == AURA_LUA_TIMEOUT_RUNNING) {
+    press_uncertain = true;
+  } else {
+    const KeyFailureInfo failure = DescribeKeyHostFailure(press);
+    return LogicKeyResponseJson("key_click", key_name, false, false, false, false, hold_ms,
+                                GetTickCount64() - started, failure.reason, failure.detail);
+  }
+  if (hold_ms > 0) Sleep(hold_ms);
+  PayloadLuaResult release;
+  CallHostLua(BuildLogicKeySource(key_name, true), timeout_ms, &release);
+  std::string release_reason;
+  std::string release_detail;
+  bool released = ParseLogicKeyScriptResult(release, &release_reason, &release_detail);
+  if (!released) {
+    PayloadLuaResult retry;
+    CallHostLua(BuildLogicKeySource(key_name, true), timeout_ms, &retry);
+    std::string retry_reason;
+    std::string retry_detail;
+    if (ParseLogicKeyScriptResult(retry, &retry_reason, &retry_detail)) {
+      released = true;
+    } else {
+      release_reason = retry_reason;
+      release_detail = retry_detail;
+    }
+  }
+  if (press_uncertain) {
+    std::string uncertain_detail = "Press completion is uncertain; ";
+    if (released) {
+      uncertain_detail += "release was sent.";
+    } else {
+      uncertain_detail += "release failed: " + release_reason + " " + release_detail;
+    }
+    return LogicKeyResponseJson("key_click", key_name, false, false, released, true, hold_ms,
+                                GetTickCount64() - started, "timeout", uncertain_detail);
+  }
+  if (!released) {
+    return LogicKeyResponseJson("key_click", key_name, false, pressed, false, false, hold_ms,
+                                GetTickCount64() - started, release_reason, release_detail);
+  }
+  return LogicKeyResponseJson("key_click", key_name, true, pressed, true, false, hold_ms,
+                              GetTickCount64() - started, "", "");
+}
+
 std::string HandleInputLine(const std::string& command, std::istringstream& tokens) {
   bool override_flag = false;
   DWORD timeout_ms = 0;
@@ -499,6 +758,9 @@ std::string HandlePayloadLine(const std::string& line) {
     if (input_command == "LOOK" || input_command == "MOVE" || input_command == "CLEAR") {
       return HandleInputLine(input_command, token_stream);
     }
+    if (input_command == "KEY_CLICK" || input_command == "KEY_RELEASE") {
+      return HandleLogicKeyLine(line);
+    }
   }
   if (line.rfind("E ", 0) == 0) {
     const size_t timeout_end = line.find(' ', 2);
@@ -549,10 +811,10 @@ extern "C" __declspec(dllexport) uint32_t __cdecl aura_payload_abi_version(void)
 }
 
 extern "C" __declspec(dllexport) int __cdecl aura_payload_init(
-    const AuraHostApiV1* host, AuraPayloadInfoV1* info) {
+    const AuraHostApiV2* host, AuraPayloadInfoV1* info) {
   if (!host || !info || info->size != sizeof(AuraPayloadInfoV1) ||
-      host->size < sizeof(AuraHostApiV1) || host->version != AURA_HOST_ABI_VERSION ||
-      !host->run_lua || !host->free_result) {
+      host->size < sizeof(AuraHostApiV2) || host->version != AURA_HOST_ABI_VERSION ||
+      !host->run_lua || !host->free_result || !host->run_on_game_thread) {
     return 1;
   }
   g_host = host;

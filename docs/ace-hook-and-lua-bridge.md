@@ -46,8 +46,12 @@
 | `LOOK <pitch> <yaw> <override> <timeout_ms>` | 调用 `InputSystem:SimulateLookInput(pitch, yaw, override)` |
 | `MOVE <right> <forward> <override> <timeout_ms>` | 调用 `InputSystem:SimulateMoveInput(right, forward, override)` |
 | `CLEAR <override> <timeout_ms>` | 移动和视角两路输入都写入零 |
+| `KEY_CLICK <logic_key> [hold_ms] [timeout_ms]` | 通用逻辑键：按下、保持、释放 |
+| `KEY_RELEASE <logic_key> [timeout_ms]` | 通用逻辑键：单独发送释放 |
 
 `LOOK`、`MOVE`、`CLEAR` 是原始输入原语：轴向值必须是 `[-1, 1]` 内的有限数，`override` 只能是 `0` 或 `1`，`timeout_ms` 是等待游戏线程处理本请求的上限，不是输入保持时间。它们不计算目标、不保存时长、不自动清零，也不在失去客户端后补发；是否需要持续重发或停止由外部调用方决定。成功只表示游戏线程上的调用已经执行，是否产生真实移动或镜头变化由外部读取 pose 或画面确认。
+
+`KEY_CLICK` / `KEY_RELEASE` 接受任意 `UE.ELogicKey` 枚举名或数字值，不包含业务动作别名。`KEY_CLICK` 通过 `SimulateLogicKeyInput(key, 1, 1, false, Pressed)` 按下，经过 `hold_ms` 后用 `override=true, Released` 释放，在一个请求内收尾；`hold_ms` 默认 60、`timeout_ms` 默认 1500。成功只表示逻辑键事件已发送，具体攻击、切人、技能是否生效和是否被世界状态过滤由游戏本身决定。
 
 命名管道在同一时间进程只服务一个请求；每个请求都是同步返回。管道在每次请求后短暂断开重连，客户端只对“打开连接”阶段做 1 秒重试，请求内容、click 调用和原始输入调用本身不会重发。
 
@@ -56,7 +60,9 @@
 开发版将 `native/tab_hook` 分成两层：
 
 - `auratab.dll` 是常驻宿主，负责命名管道、唯一的 `lua_pcallk` Hook、游戏线程队列、超时控制和 payload 加载。管道名和控制命令 `PING` 保持兼容，另提供 `STATUS` 与 `RELOAD`。
-- `auratab_payload.dll` 负责 `Q`/`T`/`C`/`E`/`LOOK`/`MOVE`/`CLEAR` 的参数校验、Lua 模板和 JSON 回执。负载通过宿主的 C ABI `run_lua` 在游戏线程执行 Lua，不自行安装 Hook，也不创建常驻线程。
+- `auratab_payload.dll` 负责 `Q`/`T`/`C`/`E`/`LOOK`/`MOVE`/`CLEAR`/`KEY_CLICK`/`KEY_RELEASE` 的参数校验、Lua 模板和 JSON 回执。负载通过宿主的 C ABI `run_lua` 在游戏线程执行 Lua，不自行安装 Hook，也不创建常驻线程。
+- 当前 host/payload ABI 版本为 2。宿主 API 增加 `run_on_game_thread(callback, user, timeout_ms)`；该回调复用 `lua_pcallk` 游戏线程队列，供后续原生指针模块调用 Slate，回调返回值通过 `callback_result` 原样返回。
+- 后台坐标点击/拖动采用 Slate 虚拟指针路由，接口与读取统一方案见 [后台坐标点击与拖动的 Slate 指针方案](research/background-pointer-slate.md)。当前已完成 ABI v2 和接口调研，`POINTER_CLICK`/`POINTER_DRAG` 尚未接入。
 
 `RELOAD [auto|loadlibrary|manual] <payload-path>` 会加载新文件、校验 ABI 和导出、调用其初始化；初始化成功后切换 active payload，失败则保留旧负载。默认 `auto` 先尝试 `LoadLibraryW`，失败后用宿主内置的手动 PE 映射回退（包含重定位、导入解析、TLS 和异常表注册）。旧负载为避免回调残留保持映射到进程退出，每次开发构建应使用唯一文件名。
 

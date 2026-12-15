@@ -92,7 +92,7 @@ $python = '.\.venv\Scripts\python.exe'
 
 当前受 ACE 保护的客户端先通过 [Start-SilverPalace-Guarded.cmd](Start-SilverPalace-Guarded.cmd) 启动，guard 启动脚本会在 guard Hook 确认后、ACE 加载前注入 `auratab.dll`；已有桥接时绑定脚本直接连接，缺少桥接时的普通运行期注入会被后续模块加载保护拦截。
 
-`auratab.dll` 现在是常驻宿主：管道、Lua `lua_pcallk` Hook 和游戏线程队列留在宿主里，`Q`/`T`/`C`/`E`/`LOOK`/`MOVE`/`CLEAR` 的业务实现放在可替换的 `auratab_payload.dll` 中。宿主从自身目录加载默认负载，并提供 `STATUS` 和 `RELOAD` 控制命令。开发中修改功能后可以重新构建一个带唯一文件名的 payload，在游戏进程内切换，不需要重启游戏；现有 Python/CLI/Aura 调用方式保持不变。
+`auratab.dll` 现在是常驻宿主：管道、Lua `lua_pcallk` Hook 和游戏线程队列留在宿主里，`Q`/`T`/`C`/`E`/`LOOK`/`MOVE`/`CLEAR`/`KEY_CLICK`/`KEY_RELEASE` 的业务实现放在可替换的 `auratab_payload.dll` 中。宿主从自身目录加载默认负载，并提供 `STATUS` 和 `RELOAD` 控制命令。开发中修改功能后可以重新构建一个带唯一文件名的 payload，在游戏进程内切换，不需要重启游戏；现有 Python/CLI/Aura 调用方式保持不变。
 
 ```powershell
 python tools\silver_dev.py status
@@ -147,7 +147,7 @@ $python = '.\.venv\Scripts\python.exe'
 
 对应的 Aura 任务为 `tasks:silver_info_status.yaml`、`tasks:silver_info_pose.yaml`；Aura 动作名为 `silver_info_status`、`silver_info_pose`，其中 `silver_info_pose` 的 `fields` 是可选逗号分隔字符串，默认 `all`。当前 1.0.0.26 客户端的 Lua Hook、坐标和镜头姿态读取已在实机验证；独立 Lua 夹具覆盖了字段选择、全字段读取、部分失败、超时与 JSON CLI。
 
-同一桥接还提供原始输入命令 `LOOK`、`MOVE`、`CLEAR`，直接透传 `InputSystem.SimulateLookInput`/`SimulateMoveInput` 的轴值，不包含闭环控制或上层流程。命令格式见 [native/tab_hook/README.md](native/tab_hook/README.md#原始输入桥接)。实机测试中 `MOVE` 可在窗口失焦时驱动角色；`LOOK` 需要游戏窗口位于前台，失焦调用不改变镜头。前台限制的排查记录见 [镜头控制入口调查](docs/research/camera-control-focus.md)。
+同一桥接还提供原始输入命令 `LOOK`、`MOVE`、`CLEAR`，以及通用逻辑键命令 `KEY_CLICK`、`KEY_RELEASE`。`LOOK`/`MOVE` 直接透传 `InputSystem.SimulateLookInput`/`SimulateMoveInput` 的轴值；`KEY_CLICK` 接受任意 `ELogicKey` 名称或数字值，内部使用 `SimulateLogicKeyInput` 的 `Pressed`/`Released`，不包含业务动作别名。命令格式见 [native/tab_hook/README.md](native/tab_hook/README.md#原始输入桥接)。实机测试中 `MOVE` 可在窗口失焦时驱动角色；`LOOK` 需要游戏窗口位于前台，失焦调用不改变镜头。前台限制的排查记录见 [镜头控制入口调查](docs/research/camera-control-focus.md)。后台坐标点击/拖动的 Slate 虚拟指针方案和读取统一计划见 [Slate 指针方案](docs/research/background-pointer-slate.md)，宿主 ABI v2 的游戏线程回调已实现。
 
 ## 启动
 

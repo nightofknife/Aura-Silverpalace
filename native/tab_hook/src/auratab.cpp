@@ -46,7 +46,7 @@ std::string g_loader_mode = "auto";
 std::string g_last_payload_error_code;
 std::string g_last_payload_error_detail;
 HMODULE g_host_module = nullptr;
-AuraHostApiV1 g_host_api{};
+AuraHostApiV2 g_host_api{};
 
 std::string JsonEscape(const std::string& input) {
   std::string out;
@@ -251,6 +251,29 @@ void HostFreeResult(void*, AuraHostResultV1* result) {
   if (!result) return;
   delete static_cast<HostResultOwner*>(result->owner);
   *result = AuraHostResultV1{};
+}
+
+int HostRunOnGameThread(void*, AuraHostGameThreadCallback callback, void* user,
+                        uint32_t timeout_ms, int32_t* callback_result) {
+  if (callback_result) *callback_result = 0;
+  if (!callback) return AURA_CALL_INTERNAL;
+  const LuaBridgeExecution execution =
+      LuaBridgeRunNative(callback, user, std::clamp<uint32_t>(timeout_ms, 100, 30000));
+  switch (execution.status) {
+    case AURA_LUA_OK:
+      if (callback_result) *callback_result = execution.callback_result;
+      return AURA_CALL_COMPLETED;
+    case AURA_LUA_TIMEOUT_NOT_STARTED:
+      return AURA_CALL_TIMEOUT_NOT_STARTED;
+    case AURA_LUA_TIMEOUT_RUNNING:
+      return AURA_CALL_TIMEOUT_RUNNING;
+    case AURA_LUA_BUSY:
+      return AURA_CALL_BUSY;
+    case AURA_LUA_NOT_READY:
+      return AURA_CALL_NOT_READY;
+    default:
+      return AURA_CALL_INTERNAL;
+  }
 }
 
 void HostLog(void*, int, const char* message) {
@@ -496,12 +519,13 @@ DWORD WINAPI BridgeMain(void*) {
     g_host_module = module;
   }
   if (!LuaBridgeInitialize(g_host_module)) return 1;
-  g_host_api.size = sizeof(AuraHostApiV1);
+  g_host_api.size = sizeof(AuraHostApiV2);
   g_host_api.version = AURA_HOST_ABI_VERSION;
   g_host_api.context = nullptr;
   g_host_api.run_lua = &HostRunLua;
   g_host_api.free_result = &HostFreeResult;
   g_host_api.log = &HostLog;
+  g_host_api.run_on_game_thread = &HostRunOnGameThread;
   g_loader_mode = LoaderModeFromEnvironment();
   g_default_payload_path = DefaultPayloadPath();
   LoadInitialPayload();
