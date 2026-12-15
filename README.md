@@ -92,6 +92,16 @@ $python = '.\.venv\Scripts\python.exe'
 
 当前受 ACE 保护的客户端先通过 [Start-SilverPalace-Guarded.cmd](Start-SilverPalace-Guarded.cmd) 启动，guard 启动脚本会在 guard Hook 确认后、ACE 加载前注入 `auratab.dll`；已有桥接时绑定脚本直接连接，缺少桥接时的普通运行期注入会被后续模块加载保护拦截。
 
+`auratab.dll` 现在是常驻宿主：管道、Lua `lua_pcallk` Hook 和游戏线程队列留在宿主里，`Q`/`T`/`C`/`E`/`LOOK`/`MOVE`/`CLEAR` 的业务实现放在可替换的 `auratab_payload.dll` 中。宿主从自身目录加载默认负载，并提供 `STATUS` 和 `RELOAD` 控制命令。开发中修改功能后可以重新构建一个带唯一文件名的 payload，在游戏进程内切换，不需要重启游戏；现有 Python/CLI/Aura 调用方式保持不变。
+
+```powershell
+python tools\silver_dev.py status
+python tools\silver_dev.py reload native\tab_hook\build\payloads\auratab_payload_dev_001.dll
+python tools\silver_dev.py build-reload --tag dev   # 需要 native\tab_hook\build.ps1 的 MSVC 工具链
+```
+
+细节和负载 ABI 约束见 [native/tab_hook/README.md](native/tab_hook/README.md#常驻层与可热切换负载)。
+
 对应的 Aura 任务为 `tasks:silver_tab_status.yaml`、`tasks:silver_tab_tabs.yaml`、`tasks:silver_tab_click.yaml`。侦探指南页面读取 `TabSelectIndex`，模拟/页面映射层为通用工具栏保留 `SelectIndex`。独立 Lua 夹具已验证注入、Hook、正常切换、同项、越界、条目缺失、超时及不重试；**PC 1.0.0.25 的实机 Lua 注入与标签切换尚未验收**。
 
 ## 角色坐标与镜头姿态（统一接口）

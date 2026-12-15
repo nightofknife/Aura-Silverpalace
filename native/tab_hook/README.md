@@ -9,21 +9,66 @@
 `ACE-Base64.dll` 重定向到空壳，并在确认自己的 Hook 安装后、ACE 加载前提前注入本 DLL。
 普通运行期 `LoadLibraryW` 注入路径用于独立夹具和未经过该保护的环境。
 
+## 常驻层与可热切换负载
+
+从开发版开始，`native/tab_hook` 分成两层：
+
+| 产物 | 职责 |
+| --- | --- |
+| `build/auratab.dll`（宿主） | 启动期注入；持有命名管道、唯一的 `lua_pcallk` Hook、游戏线程队列、超时控制和 payload 加载器。 |
+| `build/auratab_payload.dll`（负载） | 实现 `Q`/`T`/`C`/`E`/`LOOK`/`MOVE`/`CLEAR` 的校验、Lua 模板和 JSON 回执；不持有 Hook 或常驻线程。 |
+
+宿主通过 `\\.\pipe\aura_tab_bridge_<pid>` 继续提供原有业务命令，并新增：
+
+| 控制命令 | 用途 |
+| --- | --- |
+| `PING <ms>` | 返回宿主、当前负载、generation 和 `lua_ready`。`protocol` 保持 3。 |
+| `STATUS` | 返回当前宿主/负载信息、已加载负载数和加载器类型。 |
+| `RELOAD [auto\|loadlibrary\|manual] <path>` | 加载并切换新负载；省略路径时使用默认负载路径。 |
+
+行为约定：
+
+- 宿主先从自身目录加载 `auratab_payload.dll`；`AURA_TAB_PAYLOAD` 可覆盖初始负载路径，`AURA_TAB_LOADER` 可选择 `auto`（默认）、`loadlibrary` 或 `manual`。
+- `auto` 先尝试普通 `LoadLibraryW`；加载失败再使用宿主内的手动 PE 映射作为开发期回退。两条路径都校验 payload 导出和 ABI。
+- 新负载初始化成功后才切换 active 指针；初始化失败、ABI 不匹配、导出缺失或文件无效时保留旧负载和 generation。
+- 旧负载为了安全保持映射到进程退出，第一版不做卸载；`STATUS` 的 `loaded_payloads` 可观察累计数。因此每次开发构建应输出唯一文件名。
+- 负载层不自行安装 Hook、不创建常驻线程，也不依赖跨版本失效的全局状态；需要游戏 Lua 时通过宿主 C ABI 的 `run_lua` 服务。
+- `RELOAD` 与当前业务请求串行执行；现有 Python 客户端、CLI 和 Aura 任务不需要改变。
+
+开发期常用命令：
+
+```powershell
+# 仅构建一个新的带时间戳负载（build.ps1 需要 Visual Studio 2022 x64 工具链）
+powershell -NoProfile -ExecutionPolicy Bypass -File native\tab_hook\build.ps1 `
+    -PayloadOut native\tab_hook\build\payloads\auratab_payload_dev_001.dll -PayloadTag dev_001
+
+# 查看宿主和当前负载
+python tools\silver_dev.py status
+
+# 在游戏进程内切换负载；不需要重新注入或重启
+python tools\silver_dev.py reload native\tab_hook\build\payloads\auratab_payload_dev_001.dll
+python tools\silver_dev.py reload native\tab_hook\build\payloads\auratab_payload_dev_001.dll --loader manual
+
+# 构建并切换（需要 MSVC build.ps1 可用）
+python tools\silver_dev.py build-reload --tag dev
+```
+
 ## 实现方式
 
 1. `tools/silver_tab.py` / Aura 动作通过 `plans/silver_city/src/services/tab_hook_backend.py`
    绑定目标进程。真实客户端使用 [guard 启动流程](../ace_guard/README.md)：先注入
    guard 并等待其日志确认 Hook 已安装，再通过普通 `LoadLibraryW` 在 ACE 加载前把
-   `auratab.dll` 注入进程。`tab_hook_backend.py` 只在管道不存在且允许注入时尝试运行期注入；
+   宿主 `auratab.dll` 注入进程。`tab_hook_backend.py` 只在管道不存在且允许注入时尝试运行期注入；
    已有早期桥接时直接连接。
-2. DLL 创建独立管道线程并等待第一次查询，Lua API 采用惰性初始化。优先读取模块导出，
-   找不到时按内置代码模式扫描可执行节；先确定唯一 `lua_pcallk` 所属模块，再在同模块内
-   解析 `luaL_loadbufferx`、`lua_tolstring`、`lua_settop`，避免第二个 Lua 副本造成
-   `lua_tolstring` 双重命中。匹配失败时管道仍然可用，但查询返回 `available: false` 和
+2. 宿主创建独立管道线程并等待第一次查询，从自身目录加载默认 payload。Lua API 采用惰性初始化，
+   优先读取模块导出，找不到时按内置代码模式扫描可执行节；先确定唯一 `lua_pcallk` 所属模块，
+   再在同模块内解析 `luaL_loadbufferx`、`lua_tolstring`、`lua_settop`，避免第二个 Lua 副本造成
+   `lua_tolstring` 双重命中。匹配失败时管道仍然可用，但业务请求返回 `available: false` 和
    `reason: "lua_runtime_unavailable"`。
-3. 在 `lua_pcallk` 入口安装 trampoline Hook。收到请求后，在游戏线程下一次进入该函数时
-   执行 Lua。`SimulateClickTab` 本身无返回值，工具另行读取 `TabSelectIndex` 和标签条目
-   判断选中状态。角色/镜头统一接口通过 `E` 探测通道发送生成的 Lua，只执行请求字段。
+3. 宿主在 `lua_pcallk` 入口安装 trampoline Hook。payload 通过 C ABI 提交 Lua 源码，
+   宿主在游戏线程下一次进入该函数时执行并把原始结果返回给 payload；`SimulateClickTab`
+   本身无返回值，payload 仍通过读取 `TabSelectIndex` 和标签条目判断选中状态。角色/镜头
+   统一接口通过 `E` 探测通道发送生成的 Lua，只执行请求字段。
 4. 控制器不发送系统键鼠消息，不调用 `SetForegroundWindow` / `SetCursorPos`，不激活
    窗口。请求通过 `\\.\pipe\aura_tab_bridge_<pid>` 同步返回；每次 `click-tab` 最多发出
    一次 Lua 调用，超时后不会重发。管道连接阶段的短暂失败会在客户端单独重试，请求内容
@@ -141,11 +186,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native\tab_hook\build.ps1
 
 产物：
 
-- `build/auratab.dll`：注入到目标进程的 Hook；
+- `build/auratab.dll`：常驻宿主，持有管道、Lua Hook 和负载加载器；
+- `build/auratab_payload.dll`：默认业务负载（tag `dev`）；
+- `build/auratab_payload_alt.dll`：热切换测试用的第二个负载（tag `alt`）；
 - `build/silver_tab_fixture.exe`：独立 Lua 5.4 夹具，带两个可见标签、可停用 Lua tick、
   可移除第 2 个条目，用于离线注入与超时验证；
 - `build/silver_tab_fixture_pattern.exe`：不导出 Lua API 的同一夹具，用于验证代码模式
   解析路径（与游戏内的解析方式一致）。
+
+宿主核心源码为 `src/auratab.cpp`（管道与控制命令）、`src/lua_bridge_core.cpp`（Lua
+解析、Hook 和线程队列）、`src/payload_loader.cpp`（LoadLibrary/手动映射加载器）；
+业务负载在 `src/auratab_payload.cpp`，共享 ABI 在 `src/payload_api.h`。
 
 ## 调用
 
@@ -236,6 +287,7 @@ $env:AURA_TAB_BACKEND = 'hook'       # 或 mock；也支持 AURA_TAB_PID / AURA_
 ```powershell
 & $python -m unittest discover -s tests -p 'test_silver_tab_tool.py' -v
 & $python -m unittest discover -s tests -p 'test_silver_tab_hook_native.py' -v
+& $python -m unittest discover -s tests -p 'test_silver_reload_native.py' -v
 ```
 
 已在独立夹具上验证：注入 `auratab.dll`、安装 Lua Hook、查询、从第 1 项切到第 2 项、

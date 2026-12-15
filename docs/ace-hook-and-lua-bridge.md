@@ -19,7 +19,7 @@
 1. 启动官方启动器。
 2. [`native/ace_guard/guarded_launch.ps1`](../native/ace_guard/guarded_launch.ps1) 等待 `SilverPalaceClient-Win64-Shipping.exe` 出现，发现进程后立即注入 `build/ace_guard.dll`。
 3. guard 的初始化线程安装 `kernelbase!LoadLibraryExW` 行内 Hook。请求文件名是 `ACE-Base64.dll` 时改加载 guard 同目录空壳；其他 DLL 原样放行。
-4. 启动脚本等待 guard 日志确认 `hook installed`，然后再注入 `native/tab_hook/build/auratab.dll`，这一步仍发生在 ACE 加载和后续模块加载保护生效之前。`-SkipTabHook` 可以跳过，`-TabHookDll` 可以指定其他路径。并发注入 tab bridge 曾使 guard 在暂停目标线程时失败，所以必须先确认 guard Hook。
+4. 启动脚本等待 guard 日志确认 `hook installed`，然后再注入 `native/tab_hook/build/auratab.dll`，这一步仍发生在 ACE 加载和后续模块加载保护生效之前。`-SkipTabHook` 可以跳过，`-TabHookDll` 可以指定其他路径。并发注入 tab bridge 曾使 guard 在暂停目标线程时失败，所以必须先确认 guard Hook。当前 `auratab.dll` 是常驻宿主，注入后会从同目录加载 `auratab_payload.dll` 作为默认业务负载。
 5. 游戏运行期请求加载原路径的 `ACE-Base64.dll` 时，请求被重定向到工作区空壳；真实 ACE 用户态模块不会进入进程。
 6. 空壳初始化后，游戏正常加载界面并进入主世界。guard 日志位于 `%PUBLIC%\aura_ace_guard.log`，空壳日志位于 `%PUBLIC%\aura_ace_stub.log`。
 
@@ -50,6 +50,26 @@
 `LOOK`、`MOVE`、`CLEAR` 是原始输入原语：轴向值必须是 `[-1, 1]` 内的有限数，`override` 只能是 `0` 或 `1`，`timeout_ms` 是等待游戏线程处理本请求的上限，不是输入保持时间。它们不计算目标、不保存时长、不自动清零，也不在失去客户端后补发；是否需要持续重发或停止由外部调用方决定。成功只表示游戏线程上的调用已经执行，是否产生真实移动或镜头变化由外部读取 pose 或画面确认。
 
 命名管道在同一时间进程只服务一个请求；每个请求都是同步返回。管道在每次请求后短暂断开重连，客户端只对“打开连接”阶段做 1 秒重试，请求内容、click 调用和原始输入调用本身不会重发。
+
+## 常驻宿主与热重载负载
+
+开发版将 `native/tab_hook` 分成两层：
+
+- `auratab.dll` 是常驻宿主，负责命名管道、唯一的 `lua_pcallk` Hook、游戏线程队列、超时控制和 payload 加载。管道名和控制命令 `PING` 保持兼容，另提供 `STATUS` 与 `RELOAD`。
+- `auratab_payload.dll` 负责 `Q`/`T`/`C`/`E`/`LOOK`/`MOVE`/`CLEAR` 的参数校验、Lua 模板和 JSON 回执。负载通过宿主的 C ABI `run_lua` 在游戏线程执行 Lua，不自行安装 Hook，也不创建常驻线程。
+
+`RELOAD [auto|loadlibrary|manual] <payload-path>` 会加载新文件、校验 ABI 和导出、调用其初始化；初始化成功后切换 active payload，失败则保留旧负载。默认 `auto` 先尝试 `LoadLibraryW`，失败后用宿主内置的手动 PE 映射回退（包含重定位、导入解析、TLS 和异常表注册）。旧负载为避免回调残留保持映射到进程退出，每次开发构建应使用唯一文件名。
+
+```powershell
+# 单独构建带时间戳的 payload（需要源码目录的 MSVC build.ps1）
+powershell -NoProfile -ExecutionPolicy Bypass -File native\tab_hook\build.ps1 `
+    -PayloadOut native\tab_hook\build\payloads\auratab_payload_dev_001.dll -PayloadTag dev_001
+python tools\silver_dev.py status
+python tools\silver_dev.py reload native\tab_hook\build\payloads\auratab_payload_dev_001.dll
+python tools\silver_dev.py build-reload --tag dev
+```
+
+默认负载从宿主 DLL 所在目录的 `auratab_payload.dll` 加载，可用环境变量 `AURA_TAB_PAYLOAD` 覆盖路径，用 `AURA_TAB_LOADER=auto|loadlibrary|manual` 指定初始加载器。现有 Python 客户端、CLI 和 Aura 任务仍连接同一个管道，切换 payload 不会改变调用协议。
 
 ## 角色与镜头信息接口
 
@@ -92,7 +112,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native\tab_hook\build.ps1
 .\.venv\Scripts\python.exe -m pip install -r requirements\runtime.txt
 ```
 
-构建需要 Visual Studio 2022 x64 C++ 工具链和 Windows SDK。之后运行
+构建需要 Visual Studio 2022 x64 C++ 工具链和 Windows SDK。构建产出包含宿主
+`build\auratab.dll`、默认负载 `build\auratab_payload.dll`、热切换测试负载
+`build\auratab_payload_alt.dll`，以及两个 Lua 夹具。之后运行
 `Start-SilverPalace-Guarded.cmd`，在启动器里点击“开始游戏”，进入主世界后用
 `tools\silver_info.py` 读取。运行测试：
 
@@ -108,7 +130,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native\tab_hook\build.ps1
 | [`native/ace_guard`](../native/ace_guard) | 早期注入 guard、重定向 ACE 加载、启动脚本 |
 | [`native/ace_stub`](../native/ace_stub) | 与 ACE 导出兼容的空壳 |
 | [`native/inject`](../native/inject) | 注入器和远程线程探针 |
-| [`native/tab_hook`](../native/tab_hook) | `auratab.dll`、Lua API 解析、Hook、命名管道和夹具 |
+| [`native/tab_hook`](../native/tab_hook) | `auratab.dll` 常驻宿主、`auratab_payload.cpp` 业务负载、Lua API 解析、Hook、命名管道、热切换加载器和夹具 |
+| [`tools/silver_dev.py`](../tools/silver_dev.py) | 宿主状态查询、payload 切换和构建后热重载 CLI |
 | [`plans/silver_city/src/services/info_controller.py`](../plans/silver_city/src/services/info_controller.py) | 统一信息接口、字段校验和模拟后端 |
 | [`plans/silver_city/src/services/info_hook_backend.py`](../plans/silver_city/src/services/info_hook_backend.py) | 通过桥接的 Lua 通道读取角色/镜头数据 |
 | [`tools/silver_info.py`](../tools/silver_info.py) | 统一 CLI |
