@@ -57,6 +57,18 @@ h2 { font-size: 1rem; letter-spacing: .02em; }
 .swatch { width: 11px; height: 11px; display: block; border-radius: 2px; }
 .swatch.gray { background: var(--gray); }
 .swatch.green { background: var(--green); }
+.swatch.vault { width: 14px; height: 8px; border: 2px solid #ff829d; border-bottom: none; border-radius: 10px 10px 0 0; }
+#vault-options { padding: 2px 0 9px 23px; }
+.vault-filters, .vault-search { display: flex; gap: 6px; }
+.vault-filters { margin-bottom: 6px; }
+#vault-options :is(select, input, button) { border: 1px solid #414e46; border-radius: 5px; font-size: .81rem; background: #151b17; padding: 5px 7px; min-width: 0; }
+#vault-options :is(select, input) { flex: 1; }
+#vault-options button { background: #2b352f; white-space: nowrap; }
+#vault-options button:hover { border-color: #cf8197; }
+#vault-options button:disabled { opacity: .45; }
+#vault-control .inspector-heading { color: #ffa1b6; }
+.vault-details { border-left: 2px solid #e67c95; padding: 4px 0 4px 12px; margin: 4px 0 10px; }
+.vault-details .section-heading { margin-bottom: 6px; }
 .swatch.mint { background: #91f4bc; border: 1px solid #61a579; }
 .swatch.orange { border: 1px solid #e79558; }
 .swatch.violet { border: 1px solid #d599fe; }

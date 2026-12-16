@@ -1,22 +1,22 @@
 import collections
 import csv
-import csv
 import functools
 import json
 import math
 import mmap
 import os
-import re
 import struct
 from pathlib import Path
 
-from export_collision import np, ROOT, OUT, zen, tags, resolve_object, import_names, substruct, field, matrix, body_shapes, enum, instance_matrices, chaos_triangle_mesh
+from export_collision import (
+    OUT, ROOT, body_shapes, chaos_triangle_mesh, enum, field, import_names,
+    np, resolve_object, substruct, tags, zen,
+)
+from fastgeo_components import read_components
+from mesh_mounts import asset_package
 
 
 RECOVERED = OUT / 'fastgeo-main'
-INSTANCE_MARKER = struct.pack('<f', .1)
-QUERY_PROFILES = {'QueryAndPhysics', 'QueryOnly', 'QueryAndProbe'}
-SKIP_PROFILE = re.compile(r'no.?collision|overlap|trigger', re.I)
 
 
 def build_mesh_context(data, names, objects, i, asset):
@@ -54,54 +54,6 @@ def load_geometry(data, names, objects, index):
     return output
 
 
-def native_component(tail, start, bounds):
-    if start < 12 or start + 272 > len(tail):
-        return None
-    transform = struct.unpack_from('<10d', tail, start)
-    if not all(math.isfinite(x) for x in transform) or abs(sum(x*x for x in transform[:4]) - 1) > 1e-5:
-        return None
-    if not all(0.00001 <= abs(scale) <= 200 for scale in transform[7:]):
-        return None
-    if max(abs(x) for x in transform[4:7]) > 2e6:
-        return None
-    world = matrix((transform[:4], transform[4:7], transform[7:]))
-    expected_center = world[:3, :3] @ bounds[:3] + world[:3, 3]
-    stored_center = struct.unpack_from('<3d', tail, start + 216)
-    if not np.allclose(expected_center, stored_center, atol=.8, rtol=0):
-        return None
-    return world
-
-
-def component_profile(tail, names, start, limit, collision_name):
-    begin = tail.find(collision_name, start + 272, min(start + 540, limit))
-    if begin < 0:
-        return None
-    try:
-        fields, end = tags.tagged(tail[:limit], names, begin)
-        enabled = enum(fields.get('CollisionEnabled'), names)
-        profile = field(fields, 'CollisionProfileName', names)
-    except (ValueError, struct.error):
-        return None
-    if not enabled or enabled.rsplit('::', 1)[-1] not in QUERY_PROFILES or (profile and SKIP_PROFILE.search(profile)):
-        return None
-    return profile, end
-
-
-def batched_instances(tail, start, limit):
-    offsets = []
-    for match in re.finditer(re.escape(INSTANCE_MARKER), tail[start:min(limit, start+1024)]):
-        offset = start + match.start()
-        if offset + 20 > limit:
-            continue
-        width, quantity = struct.unpack_from('<II', tail, offset + 12)
-        if width == 128 and 1 <= quantity < 800_000 and offset + 20 + width*quantity <= limit:
-            offsets.append((offset, offset + 20 + width*quantity))
-    if len(offsets) != 1:
-        return []
-    lookup, last = offsets[0]
-    return instance_matrices(tail[lookup:last])
-
-
 def raw_geom(geometry, world):
     determinant = np.linalg.det(world[:3, :3])
     if abs(determinant) < 1e-8:
@@ -123,7 +75,7 @@ def main():
     with (ROOT / 'asset-index.csv').open(encoding='utf-8-sig', newline='') as stream:
         assets = [row['asset'] for row in csv.DictReader(stream) if row['state'] == 'verified'
                   and row['asset'].lower().endswith('.uasset')]
-    packages = {('/game/' + asset.removeprefix('SilverPalace/Content/').removesuffix('.uasset')).casefold(): asset for asset in assets}
+    packages = {package: asset for asset in assets if (package := asset_package(asset))}
     counts = collections.Counter()
     missing_packages = collections.Counter()
     missing_collision = collections.Counter()
@@ -145,7 +97,13 @@ def main():
     total_vertices = total_faces = total_components = total_placements = 0
     all_bounds = np.array([[np.inf]*3,[-np.inf]*3]); sources = []; source_ids = {}; parts = []; profiles = []
     raw = RECOVERED / 'positions.f32'; tris = RECOVERED / 'indices.u32'
-    with raw.open('wb') as v_out, tris.open('wb') as f_out:
+    outcomes = collections.Counter()
+    profiles_seen = collections.defaultdict(collections.Counter)
+    audit_file = RECOVERED / 'components.csv'
+    with raw.open('wb') as v_out, tris.open('wb') as f_out, audit_file.open('w', encoding='utf-8', newline='') as stream:
+        audit = csv.writer(stream)
+        audit.writerow(('cell', 'component_offset', 'asset_index', 'profile', 'mesh', 'instances',
+                        'is_batch', 'status', 'first_placement', 'placements'))
         for k, (length, asset, name, offset) in enumerate(index, start=1):
             if length <= 17:
                 counts['empty_containers'] += 1
@@ -158,66 +116,69 @@ def main():
                 if 'Assets' not in props or 'CollisionEnabled' not in names:
                     counts['no_geometry_references_or_collision'] += 1
                     continue
-                collision = struct.pack('<II', names.index('CollisionEnabled'), 0)
                 tail = payload[end:]
                 imports = import_names(archive)
-                located = {}
-                for (key,) in struct.iter_unpack('<i', props['Assets'].data[4:]):
-                    ref = resolve_object(key, archive, imports, package, objects)
-                    if ref is None:
+                cell = Path(asset).stem
+                refs = [resolve_object(key, archive, imports, package, objects)
+                        for key, in struct.iter_unpack('<i', props['Assets'].data[4:])]
+
+                @functools.lru_cache(None)
+                def mesh(index):
+                    pkg, public, idx = refs[index]
+                    if idx is None:
+                        return external(pkg, public)
+                    context = build_mesh_context(archive, names, objects, idx, asset)
+                    return (context, load_geometry(archive, names, objects, idx)) if context else None
+
+                def record(status, obj_name, first):
+                    placed = total_placements - first
+                    outcomes[status] += 1
+                    summary = profiles_seen[str(component.profile)]
+                    summary[status] += component.quantity
+                    summary['placements'] += placed
+                    audit.writerow((cell, component.start, component.mesh_index, component.profile, obj_name,
+                                    component.quantity, int(component.instances is not None), status,
+                                    first if placed else '', placed))
+
+                for component in read_components(tail, names, counts):
+                    first = total_placements
+                    profile = component.profile
+                    index_id = component.mesh_index
+                    if component.instances is not None:
+                        counts['batch_records'] += 1
+                        counts['instance_transforms'] += component.quantity
+                    if not 0 <= index_id < len(refs) or refs[index_id] is None:
+                        record('invalid_geometry_reference', '', first)
                         continue
-                    pkg, public, idx = ref
+                    pkg, _, idx = refs[index_id]
+                    obj_name = objects[idx]['name'] if idx is not None else pkg.rsplit('/', 1)[-1]
+                    # Preserve the existing vehicle-only review layer. It is
+                    # explicitly subtracted before rasterizing the Pawn mesh.
+                    if component.exclusion and not (profile == 'BlockVehicle' and component.exclusion == 'pawn_nonblocking'):
+                        record(component.exclusion, obj_name, first)
+                        continue
                     try:
-                        ext = external(pkg, public) if idx is None else None
-                        outcome = ext[0] if ext else build_mesh_context(archive, names, objects, idx, asset) if idx is not None else None
-                        if outcome is None:
-                            continue
-                    except (OSError, ValueError, struct.error):
-                        counts['invalid_geometry_reference'] += 1
+                        decoded = mesh(index_id)
+                    except (OSError, ValueError, struct.error, OverflowError, IndexError):
+                        record('unsupported_body', obj_name, first)
                         continue
-                    target, obj_name, obj_number, bounds = outcome
-                    search = struct.pack('<7d', *bounds)
-                    found = tail.find(search)
-                    while found >= 0:
-                        start = found - 160
-                        world = native_component(tail, start, bounds)
-                        if world is not None:
-                            entry = located.get(start)
-                            if entry is None:
-                                located[start] = (outcome, world, ext)
-                            elif entry and entry[0][:3] != outcome[:3]:
-                                located[start] = False
-                                counts['ambiguous_mesh_bounds'] += 1
-                        found = tail.find(search, found + 56)
-                starts = sorted(located)
-                for start, limit in zip(starts, starts[1:] + [len(tail)]):
-                    if not located[start]:
+                    if decoded is None:
+                        record('missing_mesh_context', obj_name, first)
                         continue
-                    outcome, world, ext = located[start]
-                    floor = component_profile(tail, names, start, limit, collision)
-                    if floor is None:
-                        counts['no_valid_query_profile'] += 1
-                        continue
-                    profile, prop_end = floor
-                    target, obj_name, obj_number, bounds = outcome
-                    try:
-                        geometry = ext[1] if ext else load_geometry(archive, names, objects, obj_number)
-                    except (ValueError, struct.error, OverflowError):
-                        counts['unsupported_body'] += 1
+                    (target, obj_name, _, bounds), geometry = decoded
+                    if not component.matches(bounds):
+                        record('inconsistent_local_bounds', obj_name, first)
                         continue
                     if not geometry:
-                        counts['no_valid_triangle_or_convex_payload'] += 1
+                        record('no_valid_triangle_or_convex_payload', obj_name, first)
                         missing_collision[target + ':' + obj_name] += 1
                         continue
-                    total_components += 1
-                    instanced = batched_instances(tail, prop_end, limit)
-                    if instanced:
-                        worlds = [world @ np.asarray(instance) for instance in instanced]
-                        counts['instanced_fastgeo_components'] += 1
-                    else:
-                        worlds = [world]
-                    for num, pose in enumerate(worlds):
-                        profiles.append(profile)
+                    for path in (asset, target):
+                        if path not in source_ids:
+                            source_ids[path] = len(sources)
+                            sources.append(path)
+                    for num, pose in enumerate(component.poses()):
+                        before = total_faces
                         for kind, points, faces in raw_geom(geometry, pose):
                             v_out.write(points.tobytes())
                             f_out.write((faces + total_vertices).astype('<u4').tobytes())
@@ -225,23 +186,37 @@ def main():
                             all_bounds[1] = np.maximum(all_bounds[1], points.max(axis=0))
                             total_vertices += len(points)
                             total_faces += len(faces)
-                            for path in (asset, target):
-                                if path not in source_ids:
-                                    source_ids[path] = len(sources)
-                                    sources.append(path)
-                            parts.append([total_faces, total_placements, source_ids[asset], source_ids[target], obj_name, num, 'SPFastGeoContainer', kind]);
+                            parts.append([total_faces, total_placements, source_ids[asset], source_ids[target],
+                                          obj_name, num, 'SPFastGeoContainer', kind])
                             counts[kind] += 1
+                        if total_faces == before:
+                            counts['rejected_placements'] += 1
+                            continue
+                        profiles.append(profile)
                         total_placements += 1
-                if not located:
-                    counts['no_unique_mesh_transform_match'] += 1
-            if k % 1000 == 0:
-                print('Containers checked:', k, 'placed collision triangles:', total_faces, flush=True)
+                    if total_placements > first:
+                        total_components += 1
+                        if component.instances is not None:
+                            counts['instanced_fastgeo_components'] += 1
+                            counts['instanced_placements'] += total_placements - first
+                    record('recovered' if total_placements > first else 'no_usable_pose', obj_name, first)
+                mesh.cache_clear()
+            if k % 500 == 0:
+                print('Containers checked:', k, 'placed collision triangles:', total_faces, dict(outcomes), flush=True)
     assert v_out.closed and f_out.closed
     assert len(parts) and total_faces and all_bounds.shape == (2,3)
+    counts.update(outcomes)
     report = dict(bounds=all_bounds.tolist(), vertices=total_vertices, triangles=total_faces, placementCount=total_placements,
                   decodedComponents=total_components, scannedContainers=len(index), counts=counts, parts=parts, sources=sources, profiles=profiles,
-                  method='exact mesh extended bounds and checked world transform; query-enabled primitives or cooked Chaos triangles')
-    (RECOVERED / 'model.json').write_text(json.dumps(report, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+                  method='FastGeo asset index, local union and world bounds, per-instance poses and Pawn responses')
+    with (RECOVERED / 'model.json').open('w', encoding='utf-8') as stream:
+        json.dump(report, stream, ensure_ascii=False, separators=(',', ':'))
+    (RECOVERED / 'component-coverage.json').write_text(json.dumps({
+        'component_outcomes': outcomes, 'instances_by_profile': profiles_seen, 'counts': counts,
+        'offset_origin': 'first byte after container properties',
+        'units': 'Unreal XYZ centimetres, Z up',
+        'vehicle_only': 'BlockVehicle retained for review, excluded from Recast',
+    }, indent=2, sort_keys=True), encoding='utf-8')
     (RECOVERED / 'unresolved-shapes.json').write_text(json.dumps({'external_packages': missing_packages, 'collision_payloads': missing_collision}, indent=2), encoding='utf-8')
     print({key: val for key, val in report.items() if key not in {'parts','sources','profiles'}},flush=True)
 

@@ -1,0 +1,198 @@
+import { PortalSearch } from './navigation-search.mjs';
+import { assignLine, stablePath, unstableStep } from './navigation-stable.mjs';
+import { isDeepStrictEqual } from 'node:util';
+
+const validTolerance = v => Number.isFinite(v) && v >= 0;
+const isNames = v => Array.isArray(v) && v.every(s => typeof s === 'string');
+const zone = (surface, feet_cm, arrival, radius_xy_cm = 35, tolerance_z_cm = 20) =>
+  ({ surface, feet_cm, arrival, radius_xy_cm, tolerance_z_cm, require_grounded: true });
+
+function crossing(a, b, [c, d]) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const ex = d[0] - c[0], ey = d[1] - c[1];
+  const ax = c[0] - a[0], ay = c[1] - a[1];
+  const det = dx * ey - dy * ex;
+  if (Math.abs(det) < 1e-8) return null;
+  const u = (ax * dy - ay * dx) / det;
+  return u >= -1e-7 && u <= 1 + 1e-7 ? (ax * ey - ay * ex) / det : null;
+}
+
+// One planner owns one active route. The expensive, immutable mesh can be shared.
+export class NavigationPlanner {
+  constructor(mesh) {
+    this.mesh = mesh;
+    this.search = new PortalSearch(mesh);
+    this.revision = 0;
+    this.active = null;
+  }
+
+  result(status, extra = {}) {
+    return { ...this.mesh.meta, route_revision: this.revision, status, ...extra };
+  }
+
+  check(req) {
+    for (const key of ['map_id', 'map_version', 'mesh_revision']) {
+      if (req[key] !== undefined && req[key] !== this.mesh.meta[key]) return key + '_mismatch';
+    }
+    if (req.grounded === false) return 'airborne';
+    if (req.grounded !== undefined && req.grounded !== true) return 'grounding_unknown';
+    if (req.route_style !== undefined && !['stable', 'short'].includes(req.route_style)) return 'invalid_route_style';
+    if (!isNames(req.disabled ?? []) || !isNames(req.capabilities ?? [])) return 'invalid_request';
+    for (const [key, state] of Object.entries(req.link_states ?? {})) {
+      if ((!this.mesh.links.has(key) && !this.mesh.vaults.has(key)) || !state || !isNames(state.requires ?? [])) return 'invalid_link_state';
+    }
+    return null;
+  }
+
+  materialize(start, target, path, request, compact = false) {
+    const segments = [];
+    let leg = 0;
+    let seconds = 0, offset = 0, origin = start.feet_cm;
+    for (const move of [...path.moves, null]) {
+      const end = move ? zone(this.mesh.polys[move.from].ref, move.trigger_cm, 'trigger') : target;
+      const walk = this.mesh.walk(path.ids.slice(offset, move?.offset), origin, end, compact);
+      if (!walk) return this.result('coverage_unknown', { reason: 'incomplete_corridor' });
+      if (path.guides && !assignLine(walk, path.guides[leg], leg ? 0 : path.advance, origin, this.mesh.speed))
+        return this.result('coverage_unknown', { reason: 'invalid_stable_corridor' });
+      leg++;
+      segments.push(walk);
+      seconds += walk.estimated_seconds;
+      if (!move) break;
+      const wait = Math.max(0, move.ready - seconds);
+      const landing = zone(this.mesh.polys[move.to].ref, move.landing_cm, 'relocalize');
+      segments.push({ kind: move.kind, link_id: move.link_id, from_surface: end.surface,
+        geometry: move.geometry,
+        to_surface: landing.surface, trigger: end, end: landing, wait_seconds: wait,
+        estimated_seconds: wait + move.seconds, recheck_before_use: true });
+      seconds += wait + move.seconds;
+      origin = move.landing_cm;
+      offset = move.offset;
+    }
+    this.active = { request, start: structuredClone(start), target: structuredClone(target), path };
+    return this.result('ok', { compact, instance_id: request.instance_id ?? null, visit_id: request.visit_id ?? null,
+      start, target, segments, estimated_seconds: seconds, cost_model: 'estimated', walk_speed_cm_s: this.mesh.speed,
+      route_style: path.guides ? 'stable' : 'short' });
+  }
+
+  plan(request) {
+    this.active = null;
+    this.revision++;
+    const error = this.check(request);
+    if (error) return this.result(error);
+    const { feet_cm, goal_cm, surface, goal_surface, radius_xy_cm = 35, tolerance_z_cm = 20 } = request;
+    if (![radius_xy_cm, tolerance_z_cm].every(validTolerance)) return this.result('invalid_tolerance');
+    const start = this.mesh.locate(feet_cm, { surface });
+    if (start.status !== 'ok') return this.result(start.status, { endpoint: 'start', detail: start });
+    const goal = this.mesh.locate(goal_cm, { surface: goal_surface, xy: request.goal_snap_xy_cm ?? 0.5,
+      z: request.goal_snap_z_cm ?? 45 });
+    if (goal.status !== 'ok') return this.result(goal.status, { endpoint: 'goal', detail: goal });
+    const target = { ...zone(goal.surface, goal.feet_cm, 'settled', radius_xy_cm, tolerance_z_cm),
+      requested_cm: goal_cm, offset_cm: goal.offset_cm, region: goal.region };
+    const route = this.search.find(this.mesh.byRef.get(start.surface), this.mesh.byRef.get(goal.surface), request);
+    if (route.status !== 'ok') return this.result(route.status, route);
+    const style = request.route_style ?? this.mesh.defaultRouteStyle ?? 'short';
+    let chosen = route;
+    if (style === 'stable') {
+      const cached = this.stableCache;
+      if (cached?.route === route && isDeepStrictEqual(cached.origin, start.feet_cm) &&
+          isDeepStrictEqual(cached.destination, target.feet_cm)) {
+        chosen = cached.path;
+      } else {
+        const disabled = [...(request.disabled ?? [])];
+        let topology = route;
+        for (let retry = 0; ; retry++) {
+          chosen = stablePath(this.mesh, topology, start.feet_cm, target.feet_cm, disabled);
+          if (!chosen) break;
+          const fault = unstableStep(this.mesh, chosen);
+          if (!fault) {
+            if (retry) for (const guide of chosen.guides) guide.metrics.surface_retries = retry;
+            break;
+          }
+          if (retry >= 2 || !fault.gate || disabled.includes(fault.gate))
+            return this.result('coverage_unknown', { reason: 'unstable_surface', detail: fault });
+          disabled.push(fault.gate);
+          topology = this.search.find(this.mesh.byRef.get(start.surface), this.mesh.byRef.get(goal.surface),
+            { ...request, disabled });
+          if (topology.status !== 'ok')
+            return this.result('coverage_unknown', { reason: 'unstable_surface', detail: fault });
+        }
+        if (chosen) this.stableCache = { route, origin: [...start.feet_cm],
+          destination: [...target.feet_cm], path: chosen };
+      }
+    }
+    if (!chosen) return this.result('coverage_unknown', { reason: 'invalid_stable_corridor' });
+    return this.materialize(start, target, chosen, structuredClone(request));
+  }
+
+  cancel() {
+    this.active = null;
+    this.revision++;
+    return this.result('cancelled');
+  }
+
+  // Each Detour polygon is convex. A chord must cross every clipped portal
+  // in order and terminate on the specified layer before the first action.
+  probe({ route_revision, feet_cm, surface }) {
+    if (route_revision !== this.revision) return this.result('discard_stale');
+    if (!this.active) return this.result('no_active_route');
+    if (this.active.suspended) return this.result(this.active.suspended);
+    const { start, path } = this.active;
+    const hit = this.mesh.locate(feet_cm, { surface });
+    if (hit.status !== 'ok') return this.result(hit.status, { detail: hit });
+    const refs = [start.surface];
+    let last = 0;
+    // Detour stores metres as float32. At world coordinates near 2 km, a
+    // snapped start on a gate may round a fraction of a millimetre past it.
+    const tolerance = .03 / Math.max(1, Math.hypot(hit.feet_cm[0]-start.feet_cm[0], hit.feet_cm[1]-start.feet_cm[1]));
+    const limit = path.moves[0]?.offset ?? path.ids.length;
+    for (let i = 1; i < limit && refs.at(-1) !== hit.surface; i++) {
+      const p = this.mesh.polys[path.ids[i - 1]];
+      const edge = p.outgoing.find(e => e.to === path.ids[i]);
+      const t = crossing(start.feet_cm, hit.feet_cm, this.mesh.portal(edge).endpoints_cm);
+      if (t === null || t < last - tolerance || t > 1 + tolerance) break;
+      refs.push(this.mesh.polys[edge.to].ref);
+      last = Math.max(last, t);
+    }
+    if (refs.at(-1) !== hit.surface) return this.result('outside_corridor', { traversed: refs });
+    return this.result('ok', { traversed: refs, target: hit, evidence: 'static_walk_only' });
+  }
+
+  update(observation) {
+    if (observation.route_revision !== this.revision) return this.result('discard_stale');
+    if (!this.active) return this.result('no_active_route');
+    const { request, start, path, target } = this.active;
+    for (const key of ['map_id', 'map_version', 'mesh_revision', 'instance_id', 'visit_id']) {
+      const expected = this.mesh.meta[key] ?? request[key];
+      if (observation[key] !== undefined && observation[key] !== expected) {
+        this.cancel();
+        return this.result('relocalize', { reason: key + '_changed' });
+      }
+    }
+    if (observation.grounded !== true) {
+      this.active.suspended = observation.grounded === false ? 'airborne' : 'grounding_unknown';
+      return this.result(this.active.suspended,
+        { last_surface: start.surface, pending_link: path.moves[0]?.link_id });
+    }
+    const next = { ...request, ...structuredClone(observation), surface: observation.surface,
+      feet_cm: observation.feet_cm, link_states: observation.link_states ?? {} };
+    if ('goal_cm' in observation && !('goal_surface' in observation)) delete next.goal_surface;
+    // Availability and remaining cooldown are observations, never permanent grants.
+    if (this.active.suspended || observation.replan || !isDeepStrictEqual(request.link_states ?? {}, next.link_states) ||
+        ['disabled', 'capabilities', 'goal_cm', 'goal_surface', 'goal_snap_xy_cm', 'goal_snap_z_cm',
+          'radius_xy_cm', 'tolerance_z_cm', 'route_style'].some(k => !isDeepStrictEqual(request[k], next[k]))) return this.plan(next);
+    const current = this.mesh.locate(next.feet_cm, { surface: next.surface, previous: start.surface });
+    if (current.status !== 'ok') return this.plan(next);
+    const id = this.mesh.byRef.get(current.surface);
+    // Never jump across a hairpin or a pending off-mesh action on an XY match.
+    const advanced = path.ids.indexOf(id);
+    if (advanced < 0 || advanced >= (path.moves[0]?.offset ?? path.ids.length)) return this.plan(next);
+    // One input frame can traverse several short faces at a rounded corner.
+    // Only retain the version when the actual chord crosses all intervening gates.
+    if (advanced > 1 && (!path.guides || this.probe({ route_revision: this.revision,
+      feet_cm: current.feet_cm, surface: current.surface }).status !== 'ok')) return this.plan(next);
+    const tail = !advanced ? path : { ...path, ids: path.ids.slice(advanced), advance: (path.advance ?? 0) + advanced,
+      moves: path.moves.map(move => ({ ...move, offset: move.offset - advanced })) };
+    this.active = null;
+    return this.materialize(current, target, tail, next, observation.compact === true);
+  }
+}

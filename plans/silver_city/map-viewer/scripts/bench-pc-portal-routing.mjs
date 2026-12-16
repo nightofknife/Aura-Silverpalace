@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { init, importNavMesh, NavMeshQuery } from 'recast-navigation';
+import { Heap, partition } from './portal-graph.mjs';
 
 const source = process.env.GRAYBOX_NAV_SOURCE ?? fileURLToPath(new URL('../../data/extracted/pc-1.0.0.25/navigation/', import.meta.url));
 const walkSpeed = 4.5;
@@ -22,101 +23,11 @@ const stats = (values) => {
   return { n: sorted.length, p50: pick(.5), p95: pick(.95), max: pick(1) };
 };
 
-class Heap {
-  entries = [];
-
-  push(id, distance) {
-    const entry = { id, distance };
-    let i = this.entries.length;
-    this.entries.push(entry);
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (this.entries[parent].distance <= distance) break;
-      this.entries[i] = this.entries[parent];
-      i = parent;
-    }
-    this.entries[i] = entry;
-  }
-
-  pop() {
-    const first = this.entries[0];
-    const last = this.entries.pop();
-    if (this.entries.length === 0) return first;
-    let i = 0;
-    while (2 * i + 1 < this.entries.length) {
-      let child = 2 * i + 1;
-      if (child + 1 < this.entries.length && this.entries[child + 1].distance < this.entries[child].distance) child++;
-      if (this.entries[child].distance >= last.distance) break;
-      this.entries[i] = this.entries[child];
-      i = child;
-    }
-    this.entries[i] = last;
-    return first;
-  }
-}
-
 await init();
 const importedAt = performance.now();
 const { navMesh } = importNavMesh(new Uint8Array(readFileSync(`${source}/walk-main.detour`)));
 const query = new NavMeshQuery(navMesh, { maxNodes: 65535 });
-const polys = [];
-const byRef = new Map();
-for (let index = 0; index < navMesh.getMaxTiles(); index++) {
-  const tile = navMesh.getTile(index);
-  const header = tile.header();
-  if (!header) continue;
-  const base = navMesh.getPolyRefBase(tile);
-  const cell = `${Math.floor(header.x() / cellTiles)},${Math.floor(header.y() / cellTiles)}`;
-  for (let i = 0; i < header.polyCount(); i++) {
-    const polygon = tile.polys(i);
-    if (polygon.getType() !== 0 || !polygon.flags()) continue;
-    const ref = (base + i) >>> 0;
-    const point = { x: 0, y: 0, z: 0 };
-    const count = polygon.vertCount();
-    for (let j = 0; j < count; j++) {
-      const v = polygon.verts(j) * 3;
-      point.x += tile.verts(v) / count;
-      point.y += tile.verts(v + 1) / count;
-      point.z += tile.verts(v + 2) / count;
-    }
-    const refs = [];
-    for (let at = polygon.firstLink() >>> 0; at !== 0xffffffff;) {
-      const link = tile.links(at);
-      refs.push(link.ref() >>> 0);
-      at = link.next() >>> 0;
-    }
-    byRef.set(ref, polys.length);
-    polys.push({ ref, point, cell, refs, outgoing: [], incoming: [], portal: -1 });
-  }
-}
-const parent = Int32Array.from(polys, (_, i) => i);
-function root(i) {
-  while (parent[i] !== i) {
-    parent[i] = parent[parent[i]];
-    i = parent[i];
-  }
-  return i;
-}
-for (const [from, polygon] of polys.entries()) {
-  for (const ref of polygon.refs) {
-    const to = byRef.get(ref);
-    if (to === undefined || to === from) continue;
-    const next = polys[to];
-    const edge = { from, to, cost: Math.max(.001, dist(polygon.point, next.point) / walkSpeed), movement: null };
-    polygon.outgoing.push(edge);
-    next.incoming.push(edge);
-    if (polygon.cell === next.cell) parent[root(from)] = root(to);
-  }
-  delete polygon.refs;
-}
-const regions = new Map();
-for (const [id, polygon] of polys.entries()) {
-  const group = root(id);
-  if (!regions.has(group)) regions.set(group, { members: [], portals: [] });
-  polygon.region = regions.get(group);
-  polygon.local = polygon.region.members.length;
-  polygon.region.members.push(id);
-}
+const { polys, byRef, regions, localTree } = partition(navMesh, cellTiles, walkSpeed);
 
 const anchors = getJson('movement-walk-anchors');
 const anchorById = new Map(anchors.nodes.map((node) => [node.id, node]));
@@ -151,32 +62,6 @@ for (const polygon of polys) {
     register(edge.from);
     register(edge.to);
   }
-}
-
-function localTree(goal, reversed = true) {
-  const destination = polys[goal];
-  const region = destination.region;
-  const cost = new Float64Array(region.members.length).fill(Infinity);
-  const next = new Int32Array(region.members.length).fill(-1);
-  const work = new Heap();
-  cost[destination.local] = 0;
-  work.push(goal, 0);
-  while (work.entries.length) {
-    const { id, distance } = work.pop();
-    const at = polys[id];
-    if (cost[at.local] !== distance) continue;
-    for (const edge of reversed ? at.incoming : at.outgoing) {
-      const nextId = reversed ? edge.from : edge.to;
-      const p = polys[nextId];
-      if (edge.movement || p.region !== region) continue;
-      const proposal = distance + edge.cost;
-      if (proposal >= cost[p.local]) continue;
-      cost[p.local] = proposal;
-      next[p.local] = id;
-      work.push(nextId, proposal);
-    }
-  }
-  return { cost, next };
 }
 
 for (const id of portals) polys[id].entryTable = localTree(id);

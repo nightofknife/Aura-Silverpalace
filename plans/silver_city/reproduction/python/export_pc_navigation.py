@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
 
 from iostore import mounted_files, unpack_directory
+from mesh_mounts import asset_package
 from pak_compat import compatible_pak_copy
 
 
@@ -71,6 +72,12 @@ def classify(asset):
         return None
     if lower.startswith('silverpalace/content/maps/wp/sp_ow_main/') or lower.endswith('/maps/wp/sp_ow_main.umap'):
         return 'map'
+    if lower in {
+        'silverpalace/content/logicres/configs/data/dt_destructableobjecttemplatetable.uasset',
+        'silverpalace/content/tabledata/binary/client/c_doinstancesheetname.data',
+        'silverpalace/content/tabledata/binary/client/c_dogroupsheet.data',
+    }:
+        return 'destructible'
     if lower.startswith(('silverpalace/content/scenemanagement/static/100/',
                          'silverpalace/content/scenemanagement/staticmobile/100/',
                          'silverpalace/content/scenemanagement/visibility/pvs/100/')):
@@ -107,7 +114,9 @@ def archive_items(toc, key, classify_asset=classify):
     tail = len(toc) - count * 33
     for name, index in mounted_files(directory):
         asset = PurePosixPath(name.replace('\\', '/'))
-        if index >= count or not asset.is_relative_to(CONTENT) or any(p == '..' or ':' in p for p in asset.parts):
+        if index >= count or any(p == '..' or ':' in p for p in asset.parts):
+            continue
+        if not asset.is_relative_to(CONTENT) and not asset_package(asset.as_posix()):
             continue
         role = classify_asset(asset)
         if role is None:
@@ -233,7 +242,7 @@ def index_pak(entry):
         asset = PurePosixPath(name.replace('\\', '/'))
         if not asset.is_relative_to(CONTENT) or any(p == '..' or ':' in p for p in asset.parts):
             continue
-        if classify(asset) in {'movement', 'scene_logic'}:
+        if classify(asset) in {'movement', 'scene_logic', 'destructible'}:
             assets.append(asset)
     return relative, key, assets, compatible
 
@@ -251,6 +260,17 @@ def extract_pak(relative, key, assets, source_pak):
         outcome = run_reader(REPAK, key, args)
         for asset in assets:
             source = Path(windows_path(output / asset))
+            if asset.suffix.lower() == '.json' and (not source.is_file() or not source.stat().st_size):
+                # A failed prefix unpack can still contain individually readable scene partitions.
+                retry = run_reader(REPAK, key, ('get', source_pak, asset.as_posix()))
+                if not retry.returncode and retry.stdout:
+                    try:
+                        json.loads(retry.stdout)
+                    except (UnicodeError, ValueError):
+                        pass
+                    else:
+                        source.parent.mkdir(parents=True, exist_ok=True)
+                        source.write_bytes(retry.stdout)
             if not source.is_file() or not (size := source.stat().st_size):
                 warnings.append({'archive': relative, 'asset': asset.as_posix(), 'status': 'read_failed' if outcome.returncode else 'no_output'})
                 continue

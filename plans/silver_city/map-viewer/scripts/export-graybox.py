@@ -1,7 +1,9 @@
 import array
 import bisect
+import hashlib
 import json
 import math
+import os
 import sqlite3
 import sys
 import zlib
@@ -36,6 +38,62 @@ def write_little_endian(values, output):
         values.byteswap()
     with output.open('wb') as stream:
         values.tofile(stream)
+
+
+def append_destructibles(points, faces, parts, placements, sources, source_ids):
+    root = DATABASE.parent
+    build = json.loads((root / 'walk-main-build.json').read_text(encoding='utf-8'))
+    expected = build['geometry'].get('destructibles')
+    if not expected:
+        return None
+    stage = Path(os.environ.get('GRAYBOX_RECAST_STAGE', root / '.work/recast'))
+    if json.loads((stage / 'geometry-info.json').read_text(encoding='utf-8')) != build['geometry']:
+        raise ValueError('Destructible display stage does not match walk mesh')
+    data = (root / 'destructible-obstacles.json').read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected['sha256']:
+        raise ValueError('Destructible source mismatch')
+    model = json.loads(data)
+    rows = [r for r in model['instances'] if 'first_triangle' in r]
+    if len(rows) != expected['included'] or not rows:
+        raise ValueError('Empty or incomplete destructible geometry')
+    files = {Path(path).stem: path for path in model['sha256']}
+
+    def source(name):
+        path = files[name]
+        if path not in source_ids:
+            source_ids[path] = len(sources)
+            sources.append(path)
+        return source_ids[path]
+
+    def read_slice(name, code, start, count):
+        result = array.array(code)
+        with (stage / name).open('rb') as stream:
+            stream.seek(start * 3 * result.itemsize)
+            result.fromfile(stream, count * 3)
+        if sys.byteorder != 'little':
+            result.byteswap()
+        return result
+
+    # Display real mesh geometry. The low-object raster reserve only exists
+    # in the in-memory bake, and is deliberately absent in this source.
+    first = rows[0]['first_triangle']
+    count = rows[-1]['end_triangle'] - first
+    ids = read_slice('triangle-indices.u32', 'I', first, count)
+    low, high = min(ids), max(ids)
+    offset = len(points) // 3 - low
+    base = len(faces) // 3 - first
+    points.extend(read_slice('positions.f32', 'f', low, high - low + 1))
+    faces.extend(index + offset for index in ids)
+    scene = source('c_doinstancesheetname')
+    for row in rows:
+        template = model['templates'][str(row['template'])]
+        if row['id'] in placements or row['first_triangle'] != first:
+            raise ValueError('Overlapping destructible geometry')
+        first = row['end_triangle']
+        placements.add(row['id'])
+        parts.append([base + first, row['id'], scene, source(template['mesh']), template['mesh'],
+                      row['id'], 'Destructible / BodySetup', ', '.join(template['primitives'])])
+    return dict(placementCount=len(rows), triangles=count, state=expected['state'], sha256=expected['sha256'])
 
 
 def main():
@@ -144,6 +202,7 @@ def main():
         provenance.update(trianglesShown=len(faces) // 3 - base_face, placementCount=len(fastgeo_placements))
         bounds = [[min(a, b) for a, b in zip(bounds[0], fastgeo['bounds'][0])],
                   [max(a, b) for a, b in zip(bounds[1], fastgeo['bounds'][1])]]
+    destructibles = append_destructibles(points, faces, parts, placements, sources, source_ids)
     assert points and faces and parts[-1][0] * 3 == len(faces)
     assert all(a < b for a, b in zip([0] + [p[0] for p in parts[:-1]], [p[0] for p in parts]))
     assert max(faces) < len(points) // 3
@@ -152,6 +211,8 @@ def main():
     write_little_endian(faces, OUTPUT / 'collision-indices.bin')
     meta = {'bounds': bounds, 'triangles': len(faces) // 3, 'vertices': len(points) // 3,
             'placementCount': len(placements), 'skippedShapes': skipped, 'parts': parts, 'sources': sources, 'fastgeo': provenance}
+    if destructibles:
+        meta['destructibles'] = destructibles
     (OUTPUT / 'collision.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     db.close()
 

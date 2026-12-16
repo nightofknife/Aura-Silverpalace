@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { readVaults } from './navigation-mesh.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const pc = process.argv.includes('--pc');
@@ -113,8 +114,20 @@ try {
   delete collision.sources;
   const packReviewLayer = (layer) => ({ count: layer.count, wires: pack(new Float32Array(layer.wire_positions)) });
   const reviewLayers = review?.layers ?? (review ? { slab: review } : {});
+  const indexPath = join(source, 'navigation-index.json');
+  const index = pc && existsSync(indexPath) ? json(indexPath) : null;
+  const showVaults = pc && existsSync(join(source, 'navigation-vaults.json'));
+  if (showVaults && !index?.mesh_revision) throw Error('Build the navigation index before displaying vaults');
+  const vaults = showVaults ? readVaults(source, index.mesh_revision) : null;
+  // The standalone graybox can be built before navigation_coverage.py.
+  if (collision.destructibles?.sha256 !== buildData.geometry.destructibles?.sha256 ||
+      (index && collision.destructibles?.sha256 !== index.destructibles?.sha256))
+    throw Error('Destructible display data does not match this PC navigation revision');
+  const version = index?.map_version ?? source.match(/pc-(\d+\.\d+\.\d+\.\d+)(?:[/\\]|$)/i)?.[1];
   const model = {
-    map: 'SP_OW_Main', sourceLabel: pc ? 'PC 1.0.0.25 数据' : '安卓开服数据', collision, meshLookup,
+    vaults: vaults && pack(Buffer.from(JSON.stringify(vaults.crossings))),
+    map: 'SP_OW_Main', sourceLabel: pc ? `PC ${version ?? '版本未标记'} 数据` : '安卓开服数据', collision, meshLookup,
+    mesh_revision: index?.mesh_revision,
     collisionPositions: pack(readFileSync(join(temp, 'collision-vertices.bin'))),
     collisionIndices: pack(readFileSync(join(temp, 'collision-indices.bin'))),
     navPositions: pack(displayPositions), navIndices: pack(displayIndices),
@@ -125,14 +138,15 @@ try {
     legalComments: 'inline', minify: true, target: 'es2022', write: false });
   const html = readFileSync(join(project, 'src/index.html'), 'utf8');
   const css = readFileSync(join(project, 'src/style.css'), 'utf8');
-  const output = pc ? join(project, 'dist', 'pc') : join(project, 'dist');
+  const output = process.env.GRAYBOX_VIEWER_OUTPUT ? resolve(process.env.GRAYBOX_VIEWER_OUTPUT)
+    : pc ? join(project, 'dist', 'pc') : join(project, 'dist');
   mkdirSync(output, { recursive: true });
   const escaped = JSON.stringify(model).replaceAll('<', '\\u003c');
   const page = html.replace('<!-- STYLE -->', () => `<style>${css}</style>`)
     .replace('<!-- MODEL -->', () => `<script type="application/json" id="model-data">${escaped}</script>`)
     .replace('<!-- VIEWER -->', () => `<script>${outputFiles[0].text.replaceAll('</script', '<\\/script')}</script>`);
   writeFileSync(join(output, 'index.html'), page);
-  console.log(`${pc ? 'dist/pc' : 'dist'}/index.html — ${model.collision.triangles} collision triangles, ${indices.length / 3} walk triangles, ${model.movement.markers.length} device markers`);
+  console.log(`${join(output, 'index.html')} — ${model.collision.triangles} collision triangles, ${indices.length / 3} walk triangles, ${model.movement.markers.length} device markers`);
 } finally {
   if (dirname(resolve(temp)) === tempRoot) rmSync(temp, { recursive: true, force: true });
 }

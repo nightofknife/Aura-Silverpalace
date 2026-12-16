@@ -18,9 +18,11 @@ from scipy.spatial import ConvexHull, QhullError
 import read_tagged_properties as tags
 import scan_navigation_objects as zen
 from export_movement import IDENTITY, OUT, field, substruct, transform
+from mesh_mounts import asset_package
 
 
 ROOT = zen.ROOT
+QUERY_MODES = {'QueryAndPhysics', 'QueryOnly', 'QueryAndProbe'}
 NULL = (1 << 64) - 1
 DB_PATH = OUT / 'collision-and-walk.sqlite3'
 STAGE_DB = OUT / 'collision-and-walk.build.sqlite3'
@@ -102,7 +104,7 @@ def body_shapes(props, names):
             continue
         for elem in tags.struct_array(aggregate[kind], names):
             enabled = enum(elem.get('CollisionEnabled'), names)
-            if enabled in ('NoCollision', 'PhysicsOnly', 'ECollisionEnabled::NoCollision', 'ECollisionEnabled::PhysicsOnly'):
+            if enabled and enabled.rsplit('::', 1)[-1] not in QUERY_MODES:
                 continue
             if kind == 'ConvexElems':
                 if 'VertexData' not in elem:
@@ -150,6 +152,29 @@ def body_shapes(props, names):
 
 def enum(prop, names):
     return tags.fname(prop.data, 0, names) if prop and len(prop.data) == 8 else None
+
+
+def pawn_exclusion(body, names, profile, *, require_enabled=False):
+    """Return the reason to omit a shape from character collision, if explicit.
+
+    Map components may inherit their body settings. FastGeo records contain a
+    complete tagged body. A query by itself can report overlaps and ignores.
+    """
+    enabled = enum(body.get('CollisionEnabled'), names)
+    if (require_enabled and not enabled) or (enabled and enabled.rsplit('::', 1)[-1] not in QUERY_MODES):
+        return 'no_query'
+    if profile and any(x in profile.casefold() for x in ('nocollision', 'overlap', 'trigger')):
+        return 'nonblocking_profile'
+    if 'CollisionResponses' in body:
+        responses = substruct(body['CollisionResponses'], names)
+        if 'ResponseArray' in responses:
+            for row in tags.struct_array(responses['ResponseArray'], names):
+                if field(row, 'Channel', names) != 'Pawn':
+                    continue
+                response = enum(row.get('Response'), names)
+                if response and response.rsplit('::', 1)[-1] in ('ECR_Ignore', 'ECR_Overlap'):
+                    return 'pawn_nonblocking'
+    return None
 
 
 def chaos_triangle_mesh(tail, names):
@@ -251,9 +276,11 @@ def scan(db):
     errors = collections.Counter()
     counts = collections.Counter()
     manifest = ROOT / 'asset-index.csv'
+    mesh_index = Path(os.environ['GRAYBOX_WORK']) / 'regular-mesh-packages.json'
+    referenced_meshes = set(json.loads(mesh_index.read_text(encoding='utf-8'))) if mesh_index.exists() else set()
     with manifest.open(encoding='utf-8-sig', newline='') as stream:
         rows = [row for row in csv.DictReader(stream) if row.get('state', 'verified') == 'verified'
-                and row.get('role', 'map') in ('map', 'static_mesh')]
+                and (row.get('role', 'map') in ('map', 'static_mesh') or asset_package(row['asset']) in referenced_meshes)]
     for row in rows:
         path = PurePosixPath(row['asset'])
         if path.suffix not in ('.umap', '.uasset'):
@@ -329,10 +356,14 @@ def scan(db):
                                 continue
                             body = substruct(props['BodyInstance'], names) if 'BodyInstance' in props else {}
                             profile = field(body, 'CollisionProfileName', names)
-                            enabled = enum(body.get('CollisionEnabled'), names)
-                            if (profile and any(x in profile.lower() for x in ('nocollision','overlap','trigger'))) or enabled in ('NoCollision', 'PhysicsOnly', 'ECollisionEnabled::NoCollision', 'ECollisionEnabled::PhysicsOnly'):
+                            excluded = pawn_exclusion(body, names, profile)
+                            if excluded:
                                 counts['excluded_nonblocking_profiles'] += 1
+                                counts['excluded_' + excluded] += 1
                                 continue
+                            if instance_data is not None:
+                                counts['instanced_components'] += 1
+                                counts['instance_transforms'] += len(instance_data)
                             referenced.append((i, item['name'], ref, profile, instance_data))
                     except (ValueError, struct.error, OverflowError, IndexError) as error:
                         errors[kind, str(error)] += 1

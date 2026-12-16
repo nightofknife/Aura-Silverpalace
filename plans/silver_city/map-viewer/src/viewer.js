@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { gunzipSync, strFromU8 } from 'fflate';
+import * as vault from './vaults.js';
 
 const get = (id) => document.getElementById(id);
 const modelTag = get('model-data');
@@ -54,6 +55,9 @@ Object.assign(model.collision, JSON.parse(strFromU8(expand(model.meshLookup))));
 for (const key of ['collisionPositions', 'collisionIndices', 'navPositions', 'navIndices', 'meshLookup']) delete model[key];
 
 const anchors = model.movement.anchors;
+const crossings = model.vaults ? JSON.parse(strFromU8(expand(model.vaults))) : [];
+delete model.vaults;
+let filteredVaults = crossings;
 const markers = model.movement.markers;
 const nodes = model.movement.nodes;
 const byId = new Map(markers.map((point) => [point.id, point]));
@@ -66,6 +70,7 @@ for (const link of links) {
 const entryColor = '#ffda76';
 const arrivalColor = '#71effe';
 const layers = { gray: true, walk: true, devices: true, destinations: true, routes: false, unverified: false, ramps: false };
+layers.vaults = crossings.length > 0;
 for (const { key } of reviewLayers) layers[key] = false;
 const viewport = get('viewport');
 const state = { isTop: false, selection: null, options: [], map: null };
@@ -127,6 +132,7 @@ const focus = initialFocus();
 const bounds = new THREE.Box3(...model.collision.bounds.map((values) => new THREE.Vector3(...values)));
 
 function setDetailRows(title, entries) {
+  placeInspector(state.selection?.type === 'vault');
   const target = get('inspect');
   const heading = document.createElement('p');
   heading.className = 'inspector-heading';
@@ -275,6 +281,7 @@ function inspectSurface(pick) {
 
 function clearSelection() {
   state.selection = null;
+  placeInspector(false);
   const hint = document.createElement('p');
   hint.className = 'hint';
   hint.textContent = '点选黄色互动点或青色终点，查看两端坐标、移动方向和数据来源。';
@@ -350,10 +357,80 @@ function chosen(point, recenter) {
 }
 
 function choosePick(value) {
-  if (value?.endpoint === 'arrival') selectTarget(value.point, false, value.link, 'arrival');
+  if (value?.type === 'vault') selectVault(value.row, false);
+  else if (value?.endpoint === 'arrival') selectTarget(value.point, false, value.link, 'arrival');
   else if (value?.type === 'device') chosen(value.point, false);
   else if (value) inspectSurface(value);
   else clearSelection();
+}
+
+function placeInspector(showVault) {
+  const inspector = get('inspect').closest('.inspector');
+  inspector.classList.toggle('vault-details', showVault);
+  if (showVault) get('vault-control').append(inspector);
+  else document.querySelector('.coverage').before(inspector);
+}
+
+function selectVault(row, center) {
+  if (!row) return;
+  const position = vault.midpoint(row);
+  state.selection = { type: 'vault', row, position };
+  const upTo = (v, max) => (v >= max ? '≥ ' : '') + v + ' cm';
+  setDetailRows(vault.names[row.category] + ' · ' + row.id, [
+    ['几何判断', vault.profile(row) + ' · 双向均待实测'],
+    ['高出低侧', row.height_cm + ' cm'],
+    ['障碍厚度', row.thickness_cm === null ? '台面边缘' : row.thickness_cm + ' cm'],
+    ['水平跨度', row.span_cm + ' cm'],
+    ['上方净空', upTo(row.clearance_cm, 400)],
+    ['A 侧余量', upTo(row.a.room_cm, 500)], ['B 侧余量', upTo(row.b.room_cm, 500)],
+    ['A 端脚底', gameString(row.a.feet_cm), 'measure entry-value'],
+    ['B 端脚底', gameString(row.b.feet_cm), 'measure arrival-value'],
+    ['导航面', row.a.surface + ' ↔ ' + row.b.surface, 'measure'],
+    ['方向编号', row.ab + ' / ' + row.ba, 'measure'],
+    ['碰撞模型', row.source, 'measure'],
+    ['说明', '粉色弧线为示意。尺寸按碰撞估算，实际动作和通行方向未知。'],
+  ]);
+  state.map.showSelection(state.selection);
+  if (center) state.map.lookAt(position, Math.max(8, row.span_cm * .027), state.isTop);
+  renderList();
+}
+
+function installVaults() {
+  if (!crossings.length) return;
+  get('vault-control').hidden = false;
+  const category = get('vault-category'), profile = get('vault-profile'), search = get('vault-search');
+  const update = () => {
+    const term = search.value.trim().toLowerCase();
+    filteredVaults = crossings.filter(row =>
+      (category.value === 'all' || row.category === category.value) &&
+      (profile.value === 'all' || row.profile === profile.value) &&
+      (!term || [row.ab, row.ba, row.source, vault.names[row.category]].some(s => s.toLowerCase().includes(term))));
+    get('vault-count').textContent = nf.format(filteredVaults.length) + ' 处';
+    get('vault-focus').disabled = get('vault-next').disabled = !filteredVaults.length;
+    get('vault-options').hidden = !layers.vaults;
+    if (state.selection?.type === 'vault' && (!layers.vaults || !filteredVaults.includes(state.selection.row))) clearSelection();
+    state.map.updateLayers(layers, state.options);
+  };
+  get('layer-vaults').addEventListener('change', event => { layers.vaults = event.target.checked; update(); });
+  category.addEventListener('change', update);
+  profile.addEventListener('change', update);
+  search.addEventListener('input', update);
+  const nearest = () => {
+    const origin = state.map.center();
+    let found, best = Infinity;
+    for (const row of filteredVaults) {
+      const d = vault.midpoint(row).distanceToSquared(origin);
+      if (d < best) { found = row; best = d; }
+    }
+    selectVault(found, true);
+  };
+  search.addEventListener('keydown', e => { if (e.key === 'Enter') nearest(); });
+  get('vault-focus').addEventListener('click', nearest);
+  get('vault-next').addEventListener('click', () => {
+    const index = filteredVaults.indexOf(state.selection?.row);
+    selectVault(filteredVaults[(index + 1) % filteredVaults.length], true);
+  });
+  update();
 }
 
 function splinePositions(link) {
@@ -514,6 +591,7 @@ class WorldMap {
     this.ring.visible = false;
     this.ring.renderOrder = 9;
     this.paths = new THREE.Group();
+    this.vaults = new vault.VaultLines(this.scene);
     this.scene.add(this.markers, this.destinations, this.allPaths, this.ring, this.paths);
     this.dummy = new THREE.Object3D();
     this.points = [];
@@ -577,7 +655,8 @@ class WorldMap {
     for (const [key, edges] of this.review) edges.visible = next[key];
     this.markers.visible = next.devices;
     this.destinations.visible = next.destinations;
-    this.paths.visible = next.devices || next.destinations || next.routes;
+    this.vaults.set(filteredVaults, next.vaults);
+    this.paths.visible = this.selection?.type === 'vault' ? next.vaults : next.devices || next.destinations || next.routes;
     this.allPaths.visible = next.routes;
     if (next.routes) {
       this.allPaths.geometry.dispose();
@@ -640,6 +719,8 @@ class WorldMap {
       return { type: 'device', point: this.points[device.instanceId], position: device.point };
     }
     if (markerOnly) return null;
+    const crossing = this.vaults.pick(this.ray, this.zoomDistance(), collision);
+    if (crossing) return crossing;
     const walkable = this.layerState.walk ? this.walk : this.layerState.ramps ? this.ramps : null;
     const walk = walkable ? this.ray.intersectObject(walkable, false)[0] : null;
     if (walk && (!collision || walk.distance <= collision.distance + .26)) {
@@ -650,7 +731,8 @@ class WorldMap {
 
   showSelection(selection) {
     this.selection = selection;
-    this.ring.visible = Boolean(selection);
+    this.ring.visible = Boolean(selection) && selection.type !== 'vault';
+    this.paths.visible = selection?.type === 'vault' ? layers.vaults : layers.devices || layers.destinations || layers.routes;
     if (selection) this.ring.position.copy(selection.position).add(new THREE.Vector3(0, .11, 0));
     this.ring.material.color.set(selection?.type === 'walk' ? '#9cf4b7' : selection?.endpoint === 'arrival' ? arrivalColor : entryColor);
     for (const child of [...this.paths.children]) {
@@ -658,6 +740,7 @@ class WorldMap {
       child.geometry.dispose();
       child.material.dispose();
     }
+    if (selection?.type === 'vault') return vault.highlight(this.paths, selection.row);
     if (!selection?.link) return;
     const steps = routePositions(selection.link, true);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(steps),
@@ -714,7 +797,7 @@ class WorldMap {
       const pick = this.pick(this.hover);
       if (pick) get('pointer-position').textContent = `${gameString(pick.type === 'device' ? pick.point.xyz_cm : toGame(pick.position))} cm`;
       else get('pointer-position').textContent = '';
-      this.renderer.domElement.style.cursor = pick?.type === 'device' ? 'pointer' : 'grab';
+      this.renderer.domElement.style.cursor = ['device', 'vault'].includes(pick?.type) ? 'pointer' : 'grab';
       this.lastPointer = time;
     }
   }
@@ -893,6 +976,7 @@ class PlanMap {
       ctx.strokeStyle = color;
       ctx.stroke();
     }
+    if (this.layerState.vaults) vault.drawPlan(this, filteredVaults, this.selection?.row);
     if (this.layerState.routes) this.drawRoutes(this.points.flatMap((point) => point.links), false);
     const selectedLink = this.selection?.link;
     if (selectedLink && (this.layerState.devices || this.layerState.destinations || this.layerState.routes)) this.drawRoutes([selectedLink], true);
@@ -940,6 +1024,10 @@ class PlanMap {
       }
     }
     if (hitDevice) return hitDevice;
+    if (this.layerState.vaults) {
+      const crossing = vault.pickPlan(this, filteredVaults, px, py);
+      if (crossing) return crossing;
+    }
     const x = this.target.x + (px - this.width / 2) / this.zoom();
     const z = this.target.z + (py - this.height / 2) / this.zoom();
     let highest = -Infinity;
@@ -1018,6 +1106,7 @@ function install() {
   for (const [key, id] of Object.entries(checkboxes)) {
     get(id).addEventListener('change', () => { layers[key] = get(id).checked; updateFilter(); });
   }
+  installVaults();
   updateFilter();
 }
 

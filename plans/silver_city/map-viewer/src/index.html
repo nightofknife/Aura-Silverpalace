@@ -42,6 +42,25 @@
         <label class="layer"><input type="checkbox" id="layer-collision" checked><i class="swatch gray"></i><span>碰撞灰盒</span><small id="collision-count"></small></label>
         <label class="layer"><input type="checkbox" id="layer-walk" checked><i class="swatch green"></i><span>可步行区域</span><small id="walk-count"></small></label>
         <label class="layer secondary-layer"><input type="checkbox" id="layer-ramps"><i class="swatch mint"></i><span>高亮步行斜面</span><small id="ramp-count"></small></label>
+        <div id="vault-control" hidden>
+          <label class="layer"><input type="checkbox" id="layer-vaults" checked><i class="swatch vault"></i><span>翻越候选 · 待实测</span><small id="vault-count"></small></label>
+          <div id="vault-options">
+            <div class="vault-filters">
+              <select id="vault-category" aria-label="障碍类型">
+                <option value="all">全部障碍</option><option value="planter">花坛</option><option value="pot">花盆</option>
+                <option value="fence">围栏</option><option value="wall">墙体</option><option value="other">其他碰撞</option>
+              </select>
+              <select id="vault-profile" aria-label="跨越方式">
+                <option value="all">全部方式</option><option value="over">越过障碍</option><option value="ledge">上下台面</option>
+              </select>
+            </div>
+            <div class="vault-search">
+              <input type="search" id="vault-search" placeholder="编号或模型名" aria-label="搜索翻越候选">
+              <button type="button" id="vault-focus">定位附近</button>
+              <button type="button" id="vault-next">下一个</button>
+            </div>
+          </div>
+        </div>
         <label class="layer"><input type="checkbox" id="layer-devices" checked><i class="swatch yellow"></i><span>互动点与上车点</span><small id="device-count"></small></label>
         <label class="layer"><input type="checkbox" id="layer-destinations" checked><i class="swatch cyan"></i><span>移动后位置</span><small id="destination-count"></small></label>
         <label class="layer secondary-layer"><input type="checkbox" id="layer-routes"><i class="swatch direction"></i><span>显示所有方向线</span><small id="route-count"></small></label>

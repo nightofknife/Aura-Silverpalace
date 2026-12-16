@@ -24,8 +24,19 @@ const samples = [
   const part = review.parts.find(row => row.category === category && row.map_cell.endsWith(cell));
   assert(part, `${category} PC asset is missing`);
   const [x, y, z] = part.representative_top_m;
-  const nearbyAtCap = Boolean(query.findNearestPoly({ x, y, z }, { halfExtents: { x: .5, y: .5, z: .5 } }).nearestRef);
-  return { category, cell, sampled_cap_m: [x, y, z], nearby_walk_face: nearbyAtCap };
+  // Detour's bounding-volume search also returns neighbouring floors. Check
+  // the actual closest point on every candidate against the same 50 cm box.
+  const { success, polyRefs } = query.queryPolygons({ x, y, z }, { x: .5, y: .5, z: .5 });
+  assert(success && polyRefs.length < 256);
+  const offsets = polyRefs.map(ref => {
+    const hit = query.closestPointOnPoly(ref, { x, y, z });
+    assert(hit.success);
+    const p = hit.closestPoint;
+    return [p.x - x, p.y - y, p.z - z];
+  });
+  const nearbyAtCap = offsets.some(delta => delta.every(v => Math.abs(v) <= .5));
+  return { category, cell, sampled_cap_m: [x, y, z], nearby_walk_face: nearbyAtCap,
+    candidate_offsets_m: offsets };
 });
 for (const item of samples) assert(!item.nearby_walk_face, JSON.stringify(item));
 const verified = { volume_caps: samples, connected_walk_anchors: anchors.links.length,

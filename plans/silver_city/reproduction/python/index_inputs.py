@@ -39,9 +39,12 @@ if sys.argv[1] == 'movement':
     assert len(sources) >= 18
     print('PC movement tables', len(sources), flush=True)
 else:
+    from export_collision import field, import_names, pawn_exclusion, resolve_object, substruct, tags
+
     script = script_classes()
     assert any(name == 'SPFastGeoContainer' for name, _ in script.values())
     found = collections.defaultdict(list)
+    mesh_packages = set()
     errors = []
     scanned = 0
     for row in manifest:
@@ -50,15 +53,34 @@ else:
             continue
         try:
             with open(win_path(assets / relative), 'rb') as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as archive:
-                _, objects = load_exports(archive)
-            scanned += 1
-            for item in objects:
-                kind = class_path(item['class_index'], objects, script).rsplit('.', 1)[-1]
-                if kind == 'SPFastGeoContainer':
-                    found[kind].append((item['size'], relative, item['name'], item['offset']))
+                names, objects = load_exports(archive)
+                imports = import_names(archive)
+                package = tags.fname(archive, 8, names).casefold()
+                scanned += 1
+                for item in objects:
+                    kind = class_path(item['class_index'], objects, script).rsplit('.', 1)[-1]
+                    if kind == 'SPFastGeoContainer':
+                        found[kind].append((item['size'], relative, item['name'], item['offset']))
+                    if not item['size'] or not kind.endswith('Component') or 'StaticMesh' not in names:
+                        continue
+                    try:
+                        pos = item['offset']
+                        props, _ = tags.from_object(archive[pos:pos + item['size']], names)
+                        key = field(props, 'StaticMesh', names, 0)
+                        if key >= 0:
+                            continue
+                        body = substruct(props['BodyInstance'], names) if 'BodyInstance' in props else {}
+                        if pawn_exclusion(body, names, field(body, 'CollisionProfileName', names)):
+                            continue
+                        ref = resolve_object(key, archive, imports, package, objects)
+                        if ref:
+                            mesh_packages.add(ref[0])
+                    except (ValueError, struct.error, OverflowError, IndexError) as error:
+                        errors.append({'asset': relative, 'component': item['name'], 'reason': str(error)})
         except (OSError, ValueError, struct.error, UnicodeError) as error:
             errors.append({'asset': relative, 'reason': str(error)})
     assert found['SPFastGeoContainer'], 'No PC FastGeo exports found'
     (work / 'fastgeo-export-index.json').write_text(json.dumps(found, ensure_ascii=False), encoding='utf-8')
+    (work / 'regular-mesh-packages.json').write_text(json.dumps(sorted(mesh_packages)), encoding='utf-8')
     (work / 'map-scan-report.json').write_text(json.dumps({'maps_scanned': scanned, 'errors': errors}, indent=2), encoding='utf-8')
     print('PC map packages', scanned, 'FastGeo containers', len(found['SPFastGeoContainer']), 'scan failures', len(errors), flush=True)

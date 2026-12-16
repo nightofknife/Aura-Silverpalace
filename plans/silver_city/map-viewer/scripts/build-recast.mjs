@@ -1,7 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { init, exportNavMesh, importNavMesh, getNavMeshPositionsAndIndices, NavMeshQuery } from 'recast-navigation';
-import { generateTiledNavMesh } from 'recast-navigation/generators';
+import { buildCheckedTiles } from './recast-tiles.mjs';
+import { fillConvexSolids, reserveLowProps } from './recast-solids.mjs';
+import { readDestructibles } from './destructible-sources.mjs';
 
 const stage = resolve(process.env.GRAYBOX_RECAST_STAGE);
 const out = resolve(process.env.GRAYBOX_NAV_SOURCE);
@@ -28,9 +31,20 @@ const config = {
 };
 await init();
 console.log(`Building Recast from ${geometry.triangles} collision triangles`);
-const result = generateTiledNavMesh(vertices, indices, config);
-if (!result.success) throw new Error(result.error);
-const mesh = result.navMesh;
+if (vertices.length !== 3 * geometry.vertices || indices.length !== 3 * geometry.triangles)
+  throw Error('Truncated collision geometry');
+let raster = { vertices, indices, audit: null };
+if (geometry.solid_ranges_hash) {
+  const bytes = readFileSync(resolve(stage, 'solid-ranges.u32'));
+  if (createHash('sha256').update(bytes).digest('hex') !== geometry.solid_ranges_hash ||
+      bytes.length !== geometry.convex_parts * 8) throw Error('Solid primitive index mismatch');
+  const ranges = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
+  const props = readDestructibles(out, geometry);
+  const reserve = props.length ? reserveLowProps(vertices, indices, ranges, props, config) : null;
+  raster = fillConvexSolids(vertices, indices, ranges, config);
+  if (reserve) raster.audit.destructible_reserve = reserve;
+}
+const { mesh, audit: tileAudit } = buildCheckedTiles(raster.vertices, raster.indices, config);
 const [walkVertices, walkIndices] = getNavMeshPositionsAndIndices(mesh);
 if (!walkIndices.length) throw new Error('No navigable triangles were produced');
 const binary = exportNavMesh(mesh);
@@ -60,7 +74,8 @@ const statistics = {
   coordinates: 'Recast (x,y,z) metres maps from Unreal centimetres as (X,Z,-Y) / 100',
   configured_agent: gameAgent,
   agent_assumptions: { height_m: config.walkableHeight * config.ch, radius_m: config.walkableRadius * config.cs, max_step_m: config.walkableClimb * config.ch, slope_degrees: config.walkableSlopeAngle },
-  config, geometry, navmesh_vertices: walkVertices.length / 3, navmesh_triangles: walkIndices.length / 3,
+  config, geometry, solid_fill: raster.audit, tile_audit: tileAudit,
+  navmesh_vertices: walkVertices.length / 3, navmesh_triangles: walkIndices.length / 3,
   movement_nodes_snapped: links.size, movement_links_with_both_anchors: both.length,
   coverage: 'SP_OW_Main decoded and placed collision shapes, including verified FastGeo meshes where available. Missing collision and dynamic state are unresolved.',
 };
