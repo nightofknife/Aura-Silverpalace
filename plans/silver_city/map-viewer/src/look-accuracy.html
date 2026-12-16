@@ -1,0 +1,905 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>双轴镜头标定 · PC 1.0.0.28</title>
+    <style>
+      :root {
+        font:
+          15px/1.65 'Segoe UI',
+          'Microsoft YaHei',
+          sans-serif;
+        background: #f5f8f8;
+        color: #142f3d;
+        font-variant-numeric: tabular-nums;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        max-width: 1160px;
+        margin: auto;
+        padding: 22px 4% 68px;
+      }
+      header,
+      .tools,
+      nav,
+      .legend,
+      .strip,
+      .slider {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header,
+      .tools,
+      .slider {
+        justify-content: space-between;
+      }
+      header {
+        border-bottom: 1px solid #c2d3d7;
+        padding-bottom: 13px;
+        font-size: 14px;
+        letter-spacing: 0.6px;
+      }
+      a {
+        color: #006960;
+        text-underline-offset: 4px;
+      }
+      h1 {
+        font-size: 30px;
+        letter-spacing: 0.5px;
+        margin: 21px 0 3px;
+      }
+      h2 {
+        font-size: 20px;
+        margin: 26px 0 4px;
+      }
+      p {
+        margin: 4px 0 12px;
+        color: #476170;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        accent-color: #008372;
+      }
+      button,
+      select {
+        border: 1px solid #c1d1d7;
+        border-radius: 5px;
+        background: white;
+        padding: 6px 12px;
+      }
+      button[aria-pressed='true'] {
+        background: #163a44;
+        color: white;
+        border-color: #163a44;
+      }
+      button:hover {
+        border-color: #007d73;
+      }
+      select {
+        max-width: 100%;
+      }
+      .tools {
+        margin: 20px 0 8px;
+      }
+      nav {
+        gap: 6px;
+        font-size: 14px;
+      }
+      .strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0;
+        border-block: 1px solid #c5d6d8;
+        padding: 13px 0;
+        margin: 19px 0 20px;
+      }
+      .strip section {
+        padding: 0 20px;
+        border-left: 1px solid #c5d6d8;
+      }
+      .strip section:first-child {
+        padding-left: 0;
+        border: 0;
+      }
+      .strip b {
+        font-size: 28px;
+        color: #006c60;
+      }
+      small {
+        display: block;
+        color: #4e6976;
+        font-size: 13px;
+      }
+      .legend {
+        font-size: 13px;
+      }
+      .legend span:before {
+        display: inline-block;
+        background: currentColor;
+        width: 16px;
+        vertical-align: middle;
+        content: '';
+        height: 3px;
+        margin-right: 6px;
+      }
+      .legend span:nth-child(2) {
+        color: #b64f2f;
+      }
+      .legend span:nth-child(3) {
+        color: #007867;
+      }
+      #plot {
+        width: 100%;
+        height: 298px;
+        display: block;
+        background: #ebf1f2;
+        border-radius: 5px;
+        margin-top: 7px;
+        cursor: crosshair;
+        touch-action: none;
+      }
+      .slider {
+        margin-top: 13px;
+        font-size: 14px;
+      }
+      .slider input {
+        min-width: 120px;
+        flex: 1;
+      }
+      #at {
+        min-width: 68px;
+      }
+      #now {
+        font-size: 14px;
+        line-height: 1.75;
+        margin: 8px 0;
+        min-height: 25px;
+      }
+      table {
+        border-collapse: collapse;
+        min-width: 630px;
+        width: 100%;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border-bottom: 1px solid #cddadd;
+        padding: 8px;
+        text-align: right;
+        white-space: nowrap;
+      }
+      th {
+        text-align: right;
+        color: #53717a;
+        font-weight: 500;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+        padding-left: 0;
+      }
+      .current {
+        background: #d9ece9;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      details {
+        padding-top: 8px;
+      }
+      summary {
+        cursor: pointer;
+        color: #136863;
+      }
+      @media (max-width: 760px) {
+        .strip {
+          grid-template-columns: repeat(2, 1fr);
+          gap: 11px 0;
+        }
+        .strip section:nth-child(3) {
+          padding-left: 0;
+          border: none;
+        }
+        .strip section {
+          padding: 0 0 0 13px;
+        }
+        .strip b {
+          font-size: 24px;
+        }
+        body {
+          padding-top: 12px;
+        }
+        header {
+          font-size: 12px;
+          gap: 7px;
+        }
+        h1 {
+          font-size: 24px;
+        }
+        h2 {
+          font-size: 18px;
+        }
+        .tools {
+          align-items: stretch;
+          flex-direction: column;
+        }
+        .slider {
+          gap: 7px;
+        }
+        .slider button {
+          padding: 5px 7px;
+        }
+        button {
+          font-size: 13px;
+          padding: 6px 8px;
+        }
+        #plot {
+          height: 250px;
+        }
+        #now {
+          min-height: 44px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>SILVER CITY · PC 1.0.0.28</b>
+      <nav>
+        <a href="accuracy.html">移动盲验</a>
+        <a href="world.html#look">打开镜头与 W ↗</a>
+      </nav>
+    </header>
+    <h1>双轴镜头标定</h1>
+    <p id="offline"></p>
+    <section id="stationary" hidden>
+      <h2>v2 原地实测 · 四向转速</h2>
+      <div class="strip" id="v2Rates"></div>
+      <p id="v2Note"></p>
+      <details>
+        <summary>查看六段输入、归零和停稳转角</summary>
+        <p>
+          同一条记录先后输入六段指令。点选动作可定位到该段最后一个非零决策后的观测。角度列按水平 /
+          俯仰排列，单位为度。归零时剩余量取停稳角度减去当时的实测角度。
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>动作</th>
+                <th>输入</th>
+                <th>次数</th>
+                <th>用时</th>
+                <th>归零时剩余</th>
+                <th>停稳总转角</th>
+              </tr>
+            </thead>
+            <tbody id="v2Rows"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+    <div class="tools">
+      <select id="example" aria-label="选择实测记录"></select>
+      <nav id="variable" aria-label="显示量">
+        <button>水平偏差</button>
+        <button>水平转角</button>
+        <button>俯仰变化</button>
+        <button>位置误差</button>
+      </nav>
+    </div>
+    <div class="tools">
+      <div class="legend" id="legend">
+        <span>实测</span>
+        <span>即时</span>
+        <span>带延迟</span>
+      </div>
+      <nav id="window" aria-label="查看时间范围">
+        <button>全程</button>
+        <button>起始 0.8 秒</button>
+        <button>末次归零</button>
+      </nav>
+    </div>
+    <canvas id="plot" aria-label="实测与两种响应的时间序列"></canvas>
+    <div class="slider">
+      <output id="at"></output>
+      <input type="range" step="1" min="0" max="1" id="cursor" aria-label="移动采样游标" />
+      <button id="release">指令末帧</button>
+      <button id="zero" hidden>镜头归零</button>
+      <button id="end">停稳</button>
+    </div>
+    <p id="now"></p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>当前记录</th>
+            <th id="meanHeading">水平平均绝对误差</th>
+            <th id="p95Heading">水平 P95</th>
+            <th id="frameHeading">指令末帧误差</th>
+            <th id="settledHeading">停稳水平误差</th>
+            <th id="xyHeading">末帧 XY 偏差</th>
+          </tr>
+        </thead>
+        <tbody id="measures"></tbody>
+      </table>
+    </div>
+    <small id="frameInfo"></small>
+    <section id="field" hidden>
+      <h2 id="fieldTitle">W 转向与换档</h2>
+      <p id="fieldDesc"></p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>片段</th>
+              <th>即时水平误差</th>
+              <th>延迟水平误差</th>
+              <th>松 W 偏差</th>
+              <th>停点偏差</th>
+              <th>实测滑行</th>
+              <th>预测滑行</th>
+            </tr>
+          </thead>
+          <tbody id="fieldRows"></tbody>
+        </table>
+      </div>
+      <small>
+        角度按持续 W 期间的有效帧计算平均绝对误差。距离采用带延迟模式，按厘米计。点击片段可回看原始指令。
+      </small>
+      <details>
+        <summary>查看换档与步行制动诊断</summary>
+        <p>
+          从发出档位请求起算。首次确认是首个读到目标档位的采样。接近巡航要求连续两次采样都在目标档位和速度上限
+          ±10% 以内。下次切档前未达到的样本单列。
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>档位</th>
+                <th>次数</th>
+                <th>首确认实测</th>
+                <th>首确认预测</th>
+                <th>巡航实测</th>
+                <th>巡航预测</th>
+                <th>巡航样本</th>
+              </tr>
+            </thead>
+            <tbody id="times"></tbody>
+          </table>
+        </div>
+        <small>表中为毫秒中位数，首确认受采样周期和输入时刻影响。</small>
+        <p id="latchNote"></p>
+        <p>
+          步行制动诊断按数值表的输入持续时长 0.1 秒保留原速度，在两条停止曲线上按 1/60
+          秒搜索进入时刻。使用松键后的速度反查，只能解释已发生的动作，未参与仿真评分。
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>片段</th>
+                <th>模型分支</th>
+                <th>最接近的曲线</th>
+                <th>反查入口 (s)</th>
+                <th>速度 RMSE (cm/s)</th>
+              </tr>
+            </thead>
+            <tbody id="foot"></tbody>
+          </table>
+        </div>
+        <p>
+          <a href="look-field.csv">下载逐段 CSV</a>
+          　
+          <a href="look-field.json">完整诊断数据</a>
+        </p>
+      </details>
+    </section>
+    <h2>实机对照 · v1 和无倍率头</h2>
+    <p>
+      20 Hz 下，v1 每次满幅水平转 3°、俯仰转 1.6°。实测均速含决策间隔波动，跨越 ±180° 的转角按连续方向累加。
+    </p>
+    <div class="strip" id="stats"></div>
+    <p>
+      计时从第一次非零转镜请求到最后一次明确归零。镜头收到归零后还会补完先前的角度，最终转角以停稳帧为准。
+    </p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>倍率</th>
+            <th>决策数</th>
+            <th>请求时长</th>
+            <th>实测总转角</th>
+            <th>实测平均速度</th>
+            <th>理想速度</th>
+          </tr>
+        </thead>
+        <tbody id="rates"></tbody>
+      </table>
+    </div>
+    <h2>两轴标定与旧版兼容</h2>
+    <p id="gains"></p>
+    <details>
+      <summary>展开分轴与同时输入的测量值</summary>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>同帧次数</th>
+              <th>水平输入</th>
+              <th>俯仰输入</th>
+              <th>实测水平</th>
+              <th>计算水平</th>
+              <th>实测俯仰</th>
+              <th>计算俯仰</th>
+            </tr>
+          </thead>
+          <tbody id="paired"></tbody>
+        </table>
+      </div>
+    </details>
+    <p id="legacy"></p>
+    <p id="forward"></p>
+    <h2>如何解释误差</h2>
+    <p>
+      即时模式在本次决策区间均匀施加角增量。带延迟模式分开记录控制方向和观察到的镜头方向。v1 和 v2 暂按 25 ms
+      输入延迟，无倍率头按约 16.7 ms 估计，剩余角度按时间指数衰减。实际延迟随采样和输入生效时刻变化。
+    </p>
+    <p>
+      两条原地整圈记录参与响应校准。分轴测量验证了俯仰的最终角度，无法由此推断所有动作下的逐帧俯仰响应。镜头角更贴近实测也不保证位置更准。页面的数据和正式路线盲验分别统计。
+    </p>
+    <script type="application/json" id="evidence">
+      /*CAMERA_DATA*/
+    </script>
+    <script>
+      const $ = (x) => document.getElementById(x);
+      const { info, runs } = JSON.parse($('evidence').textContent);
+      const d = (v, n = 2) => v.toFixed(n);
+      const tr = (row, style = '') =>
+        '<tr class="' + style + '">' + row.map((x) => '<td>' + x + '</td>').join('') + '</tr>';
+      const freq = runs.filter((t) => t.issued_seconds),
+        old = freq.find((t) => t.profile === 'legacy'),
+        fast = freq.find((t) => t.profile === 'pc_look_rate.v1'),
+        a = info.legacy,
+        k = info.gain_check;
+      const check = info.offline_check;
+      $('offline').textContent =
+        'v2 离线校验通过，共测试 ' +
+        check.input_pairs.toLocaleString('zh-CN') +
+        ' 种双轴组合。' +
+        check.hz +
+        ' Hz 下满幅水平 ' +
+        check.full_dps[0] +
+        '°/s、俯仰 ' +
+        check.full_dps[1] +
+        '°/s。每轴 ' +
+        check.levels +
+        ' 档，步长 ' +
+        check.increment +
+        '。单次最小转角分别为 ' +
+        check.detent_degrees[0] +
+        '° 和 ' +
+        check.detent_degrees[1] +
+        '°。v2 延迟沿用 v1 标定。' +
+        (runs.some((t) => t.profile === check.profile) ? '' : '本页暂未包含 v2 实机样本。');
+      $('stats').innerHTML = [
+        ['无倍率头实测', d(old.observed_deg_s) + '°/s'],
+        ['v1 实测', d(fast.observed_deg_s) + '°/s'],
+        ['实测速率比', d(fast.observed_deg_s / old.observed_deg_s) + '×'],
+        ['v1 归零时剩余', d(fast.terminal_deg[0]) + '°'],
+      ]
+        .map(([x, v]) => '<section><small>' + x + '</small><b>' + v + '</b></section>')
+        .join('');
+      $('legacy').textContent =
+        a.count +
+        ' 条旧记录共 ' +
+        a.decisions.toLocaleString() +
+        ' 次决策。即时模式与冻结版 0.2.3 在 ' +
+        a.frames.toLocaleString() +
+        ' 帧上的物理状态、动作和阶段一致。其中 ' +
+        a.manual.count +
+        ' 条有主动水平输入，按段等权的平均绝对角误差从即时的 ' +
+        d(a.manual.mean_abs_yaw_deg[0], 3) +
+        '° 变为带延迟的 ' +
+        d(a.manual.mean_abs_yaw_deg[1], 3) +
+        '°，两者的松键位置误差中位数分别为 ' +
+        d(a.manual.median_end_cm[0]) +
+        ' 和 ' +
+        d(a.manual.median_end_cm[1]) +
+        ' 厘米。';
+      $('forward').textContent =
+        '选择框中的旧版 W 样本没有倍率头，只含前进或松键，共 ' +
+        a.forward_only.count +
+        ' 条。两种响应的平均水平角误差分别为 ' +
+        d(a.forward_only.mean_abs_yaw_deg[0], 3) +
+        '° 和 ' +
+        d(a.forward_only.mean_abs_yaw_deg[1], 3) +
+        '°。这些记录按 1 倍回放。';
+      $('gains').textContent =
+        k.count +
+        ' 次独立角度检查含 ' +
+        k.paired +
+        ' 次双轴同时输入。按旧基准和实际重复次数计算，水平最大残差 ' +
+        d(k.max_yaw_error, 5) +
+        '°，俯仰最大残差 ' +
+        d(k.max_pitch_error, 5) +
+        '°。';
+      $('rates').innerHTML = freq
+        .map((t) =>
+          tr(
+            [
+              t.gain + '×',
+              t.release,
+              d(t.issued_seconds, 3) + ' s',
+              d(t.unwrapped_yaw) + '°',
+              d(t.observed_deg_s) + '°/s',
+              d(t.gain * t.hz * 0.75, 1) + '°/s',
+            ],
+            t.gain === 4 ? 'current' : '',
+          ),
+        )
+        .join('');
+      $('paired').innerHTML = k.samples
+        .map((r) => tr([r[0], r[1], r[2], d(r[3], 5), d(r[5], 5), d(r[4], 5), d(r[6], 5)]))
+        .join('');
+      const points = [
+        ['实测', '#122f43'],
+        ['即时', '#b64f2f'],
+        ['带延迟', '#00816e'],
+      ];
+      const v2 = runs.find((r) => r.stationary);
+      let item = v2 ?? fast,
+        mode = 0,
+        range = v2 ? 0 : 2,
+        lo = 0,
+        hi = 0,
+        idx = v2 ? v2.stationary[2].zero : item.release;
+      function get(x) {
+        if (mode === 0) return [0, x[2] - x[1], x[3] - x[1]];
+        if (mode === 1) return x.slice(1, 4);
+        if (mode === 2) return x.slice(4, 7);
+        return [0, x[9], x[10]];
+      }
+      function draw() {
+        const rows = item.frames,
+          canvas = $('plot'),
+          w = canvas.clientWidth,
+          h = canvas.clientHeight,
+          ctx = canvas.getContext('2d');
+        const set = rows.slice(lo, hi + 1).flatMap(get);
+        const unit = mode === 3 ? ' cm' : '°';
+        let low = Math.min(0, ...set),
+          high = Math.max(0, ...set);
+        if (high - low < 0.002) {
+          low -= 0.1;
+          high += 0.1;
+        }
+        const pad = (high - low) * 0.1;
+        low -= pad;
+        high += pad;
+        const L = w < 550 ? 55 : 75,
+          R = w - 23,
+          top = 24,
+          bottom = h - 30,
+          x0 = rows[lo][0],
+          x1 = rows[hi][0];
+        const X = (t) => L + ((R - L) * (t - x0)) / Math.max(0.00001, x1 - x0),
+          Y = (x) => bottom - ((bottom - top) * (x - low)) / (high - low);
+        canvas.width = w * 2;
+        canvas.height = h * 2;
+        ctx.scale(2, 2);
+        ctx.font = '12px Segoe UI, sans-serif';
+        ctx.fillStyle = '#536f77';
+        ctx.lineWidth = 1;
+        ctx.textAlign = 'right';
+        for (let i = 0; i <= 4; i++) {
+          const v = low + (i * (high - low)) / 4,
+            y = Y(v);
+          ctx.strokeStyle = '#cfdcdf';
+          ctx.beginPath();
+          ctx.moveTo(L, y);
+          ctx.lineTo(R, y);
+          ctx.stroke();
+          ctx.fillText(d(v, high - low > 30 ? 0 : 2) + unit, L - 7, y + 4);
+        }
+        ctx.textAlign = 'center';
+        const step = w < 550 ? 3 : 6;
+        for (let i = 0; i <= step; i++) {
+          const t = x0 + ((x1 - x0) * i) / step;
+          ctx.fillText(d(t, 2) + 's', X(t), h - 9);
+        }
+        if (item.release >= lo && item.release <= hi) {
+          const x = X(rows[item.release][0]);
+          ctx.fillStyle = '#c4d7cb77';
+          ctx.fillRect(x, top, R - x, bottom - top);
+          ctx.fillStyle = '#335951';
+          ctx.fillText(item.w_down === undefined ? '末帧' : '松 W', x, 15);
+        }
+        for (const j of [0, 1, 2]) {
+          const c = points[j][1];
+          ctx.strokeStyle = c;
+          ctx.lineWidth = j === 0 ? 2.7 : 1.8;
+          ctx.setLineDash(j === 1 ? [7, 4] : []);
+          ctx.beginPath();
+          for (let k = lo; k <= hi; k++) ctx.lineTo(X(rows[k][0]), Y(get(rows[k])[j]));
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        const r = rows[idx],
+          v = get(r);
+        ctx.strokeStyle = '#384f58';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(X(r[0]), top);
+        ctx.lineTo(X(r[0]), bottom);
+        ctx.stroke();
+        v.forEach((a, j) => {
+          ctx.fillStyle = points[j][1];
+          ctx.beginPath();
+          ctx.arc(X(r[0]), Y(a), 3.5, 0, 2 * Math.PI);
+          ctx.fill();
+        });
+        $('at').textContent = d(r[0], 3) + ' s';
+        $('cursor').value = idx;
+        $('now').textContent =
+          (item.w_down !== undefined
+            ? idx > item.release
+              ? '松 W 后'
+              : idx === item.release
+                ? '松 W'
+                : idx <= item.w_down
+                  ? '前进之前'
+                  : '持续 W'
+            : idx > item.release
+              ? '归零后'
+              : idx === item.release
+                ? '指令末帧'
+                : '活动采样') +
+          '　' +
+          v
+            .map((x, i) => ((mode === 0 || mode === 3) && !i ? '基准' : points[i][0]) + ' ' + d(x, 3) + unit)
+            .join('　') +
+          '　水平 ' +
+          d(r[7]) +
+          ' / 俯仰 ' +
+          d(r[8]);
+        canvas.onclick = (e) => {
+          const t = x0 + ((x1 - x0) * (e.offsetX - L)) / (R - L);
+          idx = lo;
+          for (let k = lo + 1; k <= hi; k++)
+            if (Math.abs(rows[k][0] - t) < Math.abs(rows[idx][0] - t)) idx = k;
+          draw();
+        };
+      }
+      function refresh() {
+        const rows = item.frames;
+        const w = item.w_down !== undefined;
+        $('release').textContent = w ? '松 W' : '指令末帧';
+        $('zero').hidden = !w;
+        $('window').lastElementChild.textContent = w ? '松 W 前后' : '末次归零';
+        const axis = mode === 2 ? 'pitch' : 'yaw';
+        const title = mode === 2 ? '俯仰' : '水平';
+        $('meanHeading').textContent = title + '平均绝对误差';
+        $('p95Heading').textContent = title + ' P95';
+        $('frameHeading').textContent = (w ? '松 W ' : '末帧') + title + '误差';
+        $('settledHeading').textContent = '停稳' + title + '误差';
+        const angleError = (r, i) => Math.abs(r[5 + i] - r[4]);
+        $('xyHeading').textContent = w ? '松 W 位置偏差' : '末帧 XY 偏差';
+        $('frameInfo').textContent = w
+          ? '平均值与 P95 仅统计持续 W 的有效帧。每个片段都保留松键后的活动采样。'
+          : item.stationary
+            ? '本表统计整条记录的有效活动帧，包含归零后等待的帧。上方的满幅误差只统计对应轴满幅时的有效帧。'
+            : '平均值与 P95 统计有效活动帧。';
+        lo =
+          range === 2
+            ? Math.max(
+                0,
+                rows.findIndex((r) => r[0] >= item.active_s - 0.65),
+              )
+            : 0;
+        hi = range === 1 ? rows.findIndex((r) => r[0] >= 0.8) : rows.length - 1;
+        if (hi < 1) hi = rows.length - 1;
+        idx = Math.min(hi, Math.max(lo, idx));
+        $('cursor').min = lo;
+        $('cursor').max = hi;
+        for (const [key, n] of [
+          ['variable', mode],
+          ['window', range],
+        ])
+          Array.from($(key).children).forEach((b, i) => b.setAttribute('aria-pressed', i === n));
+        $('legend').firstElementChild.textContent = mode === 0 || mode === 3 ? '误差零线' : '实测';
+        $('measures').innerHTML = item.summary
+          .map((m, i) =>
+            tr(
+              [
+                points[i + 1][0],
+                d(m[axis].mean, 3) + '°',
+                d(m[axis].p95, 3) + '°',
+                d(mode === 2 ? angleError(rows[item.release], i) : item.terminal_deg[i], 3) + '°',
+                d(mode === 2 ? angleError(rows.at(-1), i) : item.settled_deg[i], 3) + '°',
+                d(item.release_xy[i]) + ' cm',
+              ],
+              i ? 'current' : '',
+            ),
+          )
+          .join('');
+        draw();
+      }
+      if (v2) {
+        $('stationary').hidden = false;
+        const parts = v2.stationary;
+        const labels = ['正向一格', '反向一格', '左转', '右转', '下看', '上看'];
+        $('v2Rates').innerHTML = [2, 3, 5, 4]
+          .map(
+            (n) =>
+              '<section><small>' +
+              labels[n] +
+              ' · ' +
+              parts[n].calls +
+              ' 次</small><b>' +
+              d(Math.abs(parts[n].dps[n < 4 ? 0 : 1])) +
+              '°/s</b></section>',
+          )
+          .join('');
+        const mae = (axis) => v2.full_axis_errors[axis].map((e) => d(e.mean, 3) + '°').join(' → ');
+        $('v2Note').textContent =
+          '这条原地记录的脚底最大位移为 ' +
+          d(v2.max_feet_cm) +
+          ' cm。按各轴满幅输入后的有效帧计算，即时和带延迟的平均绝对误差分别为水平 ' +
+          mae('yaw') +
+          '，俯仰 ' +
+          mae('pitch') +
+          '。行进转向仍需单独验证。';
+        const pair = (v) => v.map((x) => d(x, 3)).join(' / ');
+        parts.forEach((p, n) => {
+          const row = $('v2Rows').insertRow();
+          const link = document.createElement('button');
+          link.textContent = labels[n];
+          link.onclick = () => {
+            item = v2;
+            $('example').value = runs.indexOf(item);
+            idx = p.zero;
+            range = n < 2 ? 1 : 0;
+            mode = n >= 4 ? 2 : 1;
+            refresh();
+            $('example').scrollIntoView({ block: 'start' });
+          };
+          row.insertCell().append(link);
+          for (const val of [
+            p.axes.join(' / '),
+            p.calls,
+            d(p.seconds, 6) + ' s',
+            pair(p.remaining_deg),
+            pair(p.degrees),
+          ])
+            row.insertCell().textContent = val;
+        });
+      }
+      if (info.field) {
+        const { runs: field, summary, timings } = info.field;
+        $('field').hidden = false;
+        $('fieldTitle').textContent =
+          'W 转向与换档 · ' + info.field.profile.split('.').pop() + ' · ' + info.field.model;
+        $('fieldDesc').textContent =
+          '共 ' +
+          field.length +
+          ' 条公开校准记录。按段等权，行进时的水平角平均绝对误差从 ' +
+          d(summary.instant.w_yaw_mean_deg, 3) +
+          '° 变为 ' +
+          d(summary.lagged.w_yaw_mean_deg, 3) +
+          '°，停点中位误差从 ' +
+          d(summary.instant.stop_median_cm) +
+          ' 变为 ' +
+          d(summary.lagged.stop_median_cm) +
+          ' cm。';
+        function add(id, key, cols) {
+          const row = $(id).insertRow();
+          row.insertCell().textContent = key;
+          for (const val of cols) row.insertCell().textContent = val;
+          return row;
+        }
+        const notes = [];
+        for (const s of field) {
+          const { instant, lagged } = s.movement,
+            fit = s.walk_curve_diagnostic;
+          const row = add('fieldRows', s.case, [
+            d(instant.w.yaw_deg.mean, 3) + '°',
+            d(lagged.w.yaw_deg.mean, 3) + '°',
+            d(lagged.release_xy_cm),
+            d(lagged.end_xy_cm),
+            d(s.real_coast_cm),
+            d(lagged.predicted_coast_cm),
+          ]);
+          const link = document.createElement('button');
+          link.textContent = s.case;
+          link.onclick = () => {
+            $('example').value = runs.findIndex((r) => r.sha256 === s.sha256);
+            range = 0;
+            mode = 3;
+            $('example').onchange();
+            $('example').scrollIntoView({ block: 'start' });
+          };
+          row.cells[0].replaceChildren(link);
+          add('foot', s.case, [s.walk_clip, fit.clip, d(fit.entry_s, 3), d(fit.rmse)]);
+          if (s.sprint_latch)
+            notes.push(
+              s.case +
+                ' 的 Shift 持续 ' +
+                d(s.sprint_latch.held_s) +
+                ' 秒，松开后经过 ' +
+                d(s.sprint_latch.until_next_obs_ms, 0) +
+                ' ms 才首次读到其他档位。',
+            );
+        }
+        $('latchNote').textContent = notes.join('') + '这些记录不能确定锁定冲刺的临界时长。';
+        for (const [name, m] of Object.entries(timings)) {
+          add('times', name, [
+            m.count,
+            ...['real_first_ms', 'sim_first_ms', 'real_cruise_ms', 'sim_cruise_ms'].map((k) =>
+              m[k].median === null ? '—' : d(m[k].median, 1),
+            ),
+            m.real_cruise_ms.count + ' / ' + m.count,
+          ]);
+        }
+      }
+      $('example').replaceChildren(
+        ...runs.map(
+          (r, i) =>
+            new Option(r.name + ' · ' + r.gain + '× · ' + (r.total_actions ?? r.release) + ' 次决策', i),
+        ),
+      );
+      $('example').value = runs.indexOf(item);
+      $('example').onchange = () => {
+        item = runs[+$('example').value];
+        idx = item.release;
+        refresh();
+      };
+      $('cursor').oninput = () => {
+        idx = +$('cursor').value;
+        draw();
+      };
+      $('zero').onclick = () => {
+        idx = item.zero;
+        if (idx < lo || idx > hi) range = 0;
+        refresh();
+      };
+      $('release').onclick = () => {
+        idx = item.release;
+        if (idx > hi) range = 2;
+        refresh();
+      };
+      $('end').onclick = () => {
+        idx = item.frames.length - 1;
+        if (idx > hi) range = 2;
+        refresh();
+      };
+      Array.from($('variable').children).forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            mode = i;
+            refresh();
+          }),
+      );
+      Array.from($('window').children).forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            range = i;
+            refresh();
+          }),
+      );
+      window.addEventListener('resize', draw);
+      refresh();
+    </script>
+  </body>
+</html>

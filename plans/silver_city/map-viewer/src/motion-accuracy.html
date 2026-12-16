@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>移动精度对照 · 白银之城 PC</title>
+  <style>
+    :root {
+      font:
+        15px/1.65 system-ui,
+        'Microsoft YaHei',
+        sans-serif;
+      color: #172f3c;
+      background: #f5f7f7;
+      font-variant-numeric: tabular-nums;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      max-width: 1170px;
+      margin: auto;
+      padding: 26px 3.6% 60px;
+    }
+    header,
+    nav,
+    .row,
+    .controls,
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    header {
+      justify-content: space-between;
+      letter-spacing: 1px;
+      border-bottom: 1px solid #c1d1d6;
+      padding-bottom: 14px;
+      font-size: 14px;
+    }
+    a {
+      color: #066c65;
+      text-underline-offset: 4px;
+    }
+    h1 {
+      font-size: 31px;
+      letter-spacing: 1px;
+      margin: 22px 0 4px;
+    }
+    h2 {
+      font-size: 21px;
+      margin: 28px 0 6px;
+    }
+    p {
+      margin: 5px 0 13px;
+      color: #496373;
+    }
+    small {
+      color: #546b75;
+    }
+    nav {
+      border-bottom: 1px solid #c8d6d8;
+      flex-wrap: wrap;
+      gap: 0 18px;
+      margin: 12px 0 16px;
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 8px 0;
+    }
+    button:hover {
+      color: #007565;
+    }
+    nav button {
+      border-bottom: 3px solid transparent;
+    }
+    button[aria-pressed='true'] {
+      font-weight: 650;
+      color: #007565;
+      border-color: #00897c;
+    }
+    #plot {
+      height: 336px;
+      width: 100%;
+      background: #e9eff0;
+      display: block;
+    }
+    #play {
+      background: #123a42;
+      color: white;
+      border-radius: 5px;
+      padding: 6px 14px;
+    }
+    #play:hover {
+      background: #15525c;
+    }
+    .two {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 278px;
+      gap: 28px;
+    }
+    select {
+      border: 1px solid #b2c8d0;
+      border-radius: 5px;
+      padding: 7px;
+      width: 100%;
+      max-width: 380px;
+      font-size: 14px;
+    }
+    .row {
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .controls {
+      margin-top: 10px;
+      font-size: 14px;
+    }
+    input {
+      accent-color: #047669;
+      min-width: 60px;
+      flex: 1;
+    }
+    aside {
+      border-left: 1px solid #cad8db;
+      padding-left: 20px;
+    }
+    aside section {
+      border-bottom: 1px solid #cbd9da;
+      padding: 9px 0;
+    }
+    aside b {
+      font-size: 25px;
+      font-weight: 650;
+    }
+    aside span {
+      font-size: 14px;
+    }
+    aside p {
+      font-size: 13px;
+      margin: 12px 0;
+    }
+    .legend {
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .legend span:before {
+      content: '';
+      display: inline-block;
+      width: 14px;
+      height: 3px;
+      vertical-align: middle;
+      margin-right: 5px;
+      background: currentColor;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 14px;
+    }
+    th,
+    td {
+      text-align: right;
+      padding: 9px 5px;
+      border-bottom: 1px solid #d1dddf;
+    }
+    th {
+      font-weight: 500;
+      color: #526c76;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+      padding-left: 0;
+    }
+    td:nth-child(4) {
+      color: #006657;
+      font-weight: 650;
+    }
+    details {
+      margin-top: 20px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+    }
+    #lines {
+      overflow-x: auto;
+    }
+    @media (max-width: 810px) {
+      .two {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      aside {
+        padding: 0;
+        border: 0;
+      }
+      #plot {
+        height: 288px;
+      }
+      .row {
+        display: grid;
+        gap: 7px;
+      }
+      .legend {
+        gap: 8px;
+      }
+      header {
+        letter-spacing: 0;
+        font-size: 12px;
+      }
+      h1 {
+        font-size: 25px;
+      }
+      nav {
+        font-size: 14px;
+      }
+      table {
+        min-width: 555px;
+      }
+      body {
+        padding-top: 14px;
+      }
+      #play {
+        min-width: 55px;
+      }
+    }
+
+    :root {
+      background: #f4f7f7;
+    }
+    html {
+      scrollbar-gutter: stable;
+    }
+    body {
+      padding-top: 22px;
+    }
+    .headerlinks {
+      display: flex;
+      gap: 19px;
+      flex-wrap: wrap;
+      justify-content: end;
+      letter-spacing: 0;
+    }
+    header b {
+      white-space: nowrap;
+    }
+    #tabs {
+      margin-bottom: 10px;
+    }
+    #tabs button {
+      padding-bottom: 9px;
+    }
+    #devnote {
+      color: #72481a;
+      font-size: 14px;
+      border-left: 3px solid #bd7d34;
+      padding: 7px 12px;
+      margin: 0 0 15px;
+      background: #fff5e5;
+    }
+    #tabs button[data-use='dev'] {
+      color: #885324;
+    }
+    #tabs button[data-use='dev'][aria-pressed='true'] {
+      border-color: #b47421;
+    }
+    .intro {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+    #title {
+      font-size: 18px;
+      line-height: 1.4;
+      color: #213f49;
+      margin: 8px 0 12px;
+    }
+    #scope {
+      font-size: 13px;
+      min-width: 180px;
+      text-align: right;
+    }
+    .kpis {
+      border-top: 1px solid #cad8db;
+      border-bottom: 1px solid #cad8db;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      margin: 3px 0 20px;
+      padding: 13px 0;
+    }
+    .kpis section {
+      padding: 0 17px;
+      border-left: 1px solid #c5d4d7;
+    }
+    .kpis section:first-child {
+      padding-left: 0;
+      border: none;
+    }
+    .kpis strong {
+      display: block;
+      font-size: 29px;
+      color: #00685d;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+    .kpis .unit {
+      font-size: 15px;
+      font-weight: 500;
+    }
+    .kpis .label {
+      font-size: 13px;
+      color: #516976;
+    }
+    .kpis small {
+      font-size: 12px;
+      display: block;
+    }
+    #numbers b {
+      font-size: 23px;
+    }
+    #at {
+      white-space: nowrap;
+    }
+    #facts {
+      font-size: 13px;
+      overflow-wrap: anywhere;
+      line-height: 1.65;
+      margin: 9px 0;
+      color: #234550;
+    }
+    #facts strong {
+      font-size: 15px;
+      color: #203743;
+    }
+    #plot {
+      border-radius: 4px;
+      height: 290px;
+    }
+    #cases {
+      background: white;
+      max-width: 425px;
+    }
+    #toRelease,
+    #toEnd {
+      color: #106c69;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+    #toRelease:hover,
+    #toEnd:hover {
+      text-decoration: underline;
+    }
+    #detailwrap,
+    #lines {
+      overflow-x: auto;
+    }
+    #worst thead th {
+      white-space: nowrap;
+    }
+    #worst button {
+      color: #086a66;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      text-align: left;
+    }
+    #worst button:hover {
+      color: #173e44;
+    }
+    tr.selected {
+      background: #d8ece8;
+    }
+    #blurb {
+      font-size: 14px;
+    }
+    table td:nth-child(4) {
+      color: inherit;
+      font-weight: inherit;
+    }
+    table td:last-child {
+      font-weight: 600;
+      color: #086d61;
+    }
+    #numbers section:first-child {
+      padding-top: 2px;
+    }
+    #readout {
+      font-size: 13px;
+      color: #536f78;
+    }
+    @media (max-width: 810px) {
+      .kpis {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px 0;
+      }
+      .kpis section {
+        padding: 0 10px;
+      }
+      .kpis section:nth-child(3) {
+        padding-left: 0;
+        border: 0;
+      }
+      .kpis strong {
+        font-size: 25px;
+      }
+      .controls {
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .controls input {
+        min-width: 105px;
+      }
+      .intro {
+        display: block;
+      }
+      #scope {
+        text-align: left;
+        display: block;
+        margin-bottom: 10px;
+      }
+      .headerlinks {
+        gap: 2px 12px;
+      }
+      #numbers {
+        display: flex;
+        gap: 26px;
+      }
+      #numbers section {
+        padding: 0 !important;
+        border: none;
+      }
+      #title {
+        margin-bottom: 5px;
+      }
+      .row {
+        display: block;
+      }
+      .legend {
+        margin-top: 6px;
+      }
+      .kpis small {
+        font-size: 11px;
+      }
+      #at {
+        font-size: 12px;
+      }
+      #play {
+        padding: 6px 9px;
+      }
+      header {
+        gap: 10px;
+      }
+      #plot {
+        height: 275px;
+      }
+      nav {
+        gap: 0 11px;
+      }
+      .headerlinks a {
+        white-space: nowrap;
+      }
+    }
+  </style>
+  <header>
+    <b>SILVER CITY · PC 1.0.0.28</b>
+    <div class="headerlinks">
+      <a href="development.html">开发记录</a>
+      <a href="reference/pc-curves.html">原始曲线</a>
+      <a href="world.html">进入主世界 ↗</a>
+    </div>
+  </header>
+  <h1>实机与模拟器对照</h1>
+  <p>
+    每轮盲验在模型冻结后采集。只用首帧初始化角色，之后按实测间隔输入指令，一直模拟到停稳。开发复测使用已公开的校准数据。
+  </p>
+  <nav id="tabs" aria-label="选择盲验轮次或开发复测"></nav>
+  <div class="intro">
+    <h2 id="title"></h2>
+    <small id="scope"></small>
+  </div>
+  <div id="devnote" hidden></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="row">
+    <select id="cases" aria-label="选择单段实机记录"></select>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="two">
+    <div>
+      <canvas id="plot" role="img" aria-label="实机与模拟器相对轨迹"></canvas>
+      <div class="controls">
+        <button id="play">重播</button>
+        <input id="time" type="range" min="0" max="100" step="1" aria-label="轨迹时间" />
+        <output id="at"></output>
+        <button id="toRelease">松键</button>
+        <button id="toEnd">停稳</button>
+      </div>
+    </div>
+    <aside>
+      <b style="font-size: 16px">当前位置误差</b>
+      <div id="numbers"></div>
+      <div id="facts"></div>
+      <a href="world.html" id="toMap">在主世界查看本段 ↗</a>
+      <p id="method"></p>
+    </aside>
+  </div>
+  <section id="sensitivity">
+    <h2>松键早晚一帧的影响</h2>
+    <p id="releaseTest"></p>
+    <small>
+      只改变最后一次输入的持续时间，前后各试 1 帧，约 16.7
+      毫秒。下表是滑行距离，单位为厘米。统计分数始终采用原时刻。
+    </small>
+    <div style="overflow-x: auto">
+      <table>
+        <thead>
+          <tr>
+            <th>本段模型</th>
+            <th>提前一帧</th>
+            <th>原时刻</th>
+            <th>延后一帧</th>
+            <th>实测距离</th>
+          </tr>
+        </thead>
+        <tbody id="trial"></tbody>
+      </table>
+    </div>
+  </section>
+  <h2>同批输入对照</h2>
+  <p id="blurb"></p>
+  <div id="lines">
+    <table>
+      <thead>
+        <tr>
+          <th>模型版本</th>
+          <th>松键中位</th>
+          <th>松键 P95</th>
+          <th>滑行中位</th>
+          <th>停点中位</th>
+          <th>停点 P95</th>
+          <th>停点最大</th>
+          <th>停点 ≤ 35</th>
+        </tr>
+      </thead>
+      <tbody id="results"></tbody>
+    </table>
+  </div>
+  <small>
+    误差单位为厘米。滑行比较的是最后一个活动帧到停点的位移增量。P95 按误差由低到高排序后取第 ⌈0.95 × n⌉
+    项，小样本时可能等于最大值。
+  </small>
+  <h2>逐段误差</h2>
+  <p>按停点误差从高到低排列。点击片段名称可回看对应轨迹。峰值只统计有效活动帧。</p>
+  <div id="detailwrap">
+    <table id="worst">
+      <thead>
+        <tr>
+          <th>片段</th>
+          <th>活动秒数</th>
+          <th>松键</th>
+          <th>峰值</th>
+          <th>滑行</th>
+          <th>停点</th>
+        </tr>
+      </thead>
+      <tbody id="details"></tbody>
+    </table>
+  </div>
+  <h2>精度边界</h2>
+  <p>
+    使用 Munin
+    的速度参数作为代理，日志没有确认实际角色。起步、松键与转身采用本地数值曲线。步相、动作打断、换档延时和先前的镜头空闲时间无法从首帧完整恢复。自动跟随和连续反向输入仍可能显著放大误差。
+  </p>
+  <p>
+    测量来自实机的局部地面。大地图的路线演练单独使用离线步行面。未实测跨城路线、动态障碍或特殊通行。各轮的动作构成不同，不能直接把不同轮次的数字相减来衡量改进。
+  </p>
+  <details>
+    <summary>回放约定与本轮数据</summary>
+    <p>
+      20 Hz 的活动指令按相邻有效决策的实测秒差输入，保留完整动作时钟。每次镜头输入为归一化水平量乘 0.75
+      度。松键后继续用模型的预测步态运行 3.5 秒。图中滑行轨迹按最近的 60 Hz
+      仿真帧对照。最后一点单独比较双方停稳后的坐标，不把它当作同一时刻的速度采样。
+    </p>
+    <p>
+      已跳过重复读数。不可用帧仍按原时间推进，位置误差显示为「—」。中断样本不进入误差汇总。已公开的前序批次可能用于下一版校准。
+    </p>
+    <p id="hash" style="overflow-wrap: anywhere"></p>
+  </details>
+  <script id="auditRows" type="application/json">
+    /*REPORT*/
+  </script>
+  <script>
+    const data = JSON.parse(document.getElementById('auditRows').textContent);
+    const $ = (id) => document.getElementById(id);
+    let tab = 0,
+      items,
+      selected,
+      frame = 0,
+      token = 0,
+      colors,
+      labels;
+    const fmt = (v) => (Math.round((v + 1e-9) * 100) / 100).toFixed(2);
+    const error = (q, i) => Math.hypot(q[i * 2 + 1] - q[1], q[i * 2 + 2] - q[2]);
+    function pause() {
+      cancelAnimationFrame(token);
+      token = 0;
+      $('play').textContent = frame === selected.points.length - 1 ? '重播' : '播放';
+    }
+    function paint() {
+      const c = $('plot'),
+        w = c.clientWidth,
+        h = c.clientHeight,
+        g = c.getContext('2d'),
+        pts = selected.points;
+      c.width = w * 2;
+      c.height = h * 2;
+      g.scale(2, 2);
+      const n = labels.length,
+        xy = pts.flatMap((q) => Array.from({ length: n }, (_, i) => q.slice(1 + 2 * i, 3 + 2 * i)));
+      const bounds = [0, 1].map((i) => {
+        const axis = xy.map((r) => r[i]);
+        return [Math.min(...axis), Math.max(...axis)];
+      });
+      const [[x0, x1], [y0, y1]] = bounds;
+      const k = Math.min((w - 54) / Math.max(x1 - x0, 50), (h - 84) / Math.max(y1 - y0, 50));
+      const X = (x) => w / 2 + (x - (x0 + x1) / 2) * k,
+        Y = (y) => h / 2 + ((y0 + y1) / 2 - y) * k;
+      const unit = k < 0.095 ? 500 : k < 0.2 ? 200 : k < 0.8 ? 100 : 25;
+      g.strokeStyle = '#d5e1e5';
+      g.lineWidth = 1;
+      for (let x = X(0) % (k * unit); x < w; x += k * unit) {
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.lineTo(x, h);
+        g.stroke();
+      }
+      for (let y = Y(0) % (k * unit); y < h; y += k * unit) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.lineTo(w, y);
+        g.stroke();
+      }
+      g.fillStyle = '#3d5a69';
+      g.font = '12px system-ui';
+      g.fillText('相对轨迹    /    每格 ' + unit + ' cm', 14, 22);
+      g.fillText('右为初始前向，向上为初始右侧', 14, h - 13);
+      const now = pts[frame];
+      let html = '';
+      for (let i = 0; i < n; i++) {
+        const a = i * 2 + 1,
+          b = a + 1;
+        g.strokeStyle = colors[i];
+        g.fillStyle = colors[i];
+        g.lineWidth = i ? 2 : 5;
+        g.lineJoin = 'round';
+        g.setLineDash(i === 1 ? [7, 4] : []);
+        for (const [start, end, alpha] of [
+          [frame, pts.length - 1, 0.18],
+          [0, frame, 1],
+        ]) {
+          g.beginPath();
+          g.globalAlpha = alpha;
+          for (let j = start; j <= end; j++) g.lineTo(X(pts[j][a]), Y(pts[j][b]));
+          g.stroke();
+        }
+        g.beginPath();
+        g.arc(X(now[a]), Y(now[b]), i ? 4 : 6, 0, Math.PI * 2);
+        g.fill();
+        if (i)
+          html +=
+            '<section style="color:' +
+            colors[i] +
+            '"><span>' +
+            labels[i] +
+            '</span>　<b>' +
+            (selected.valid && !selected.valid[frame] ? '—' : fmt(error(now, i))) +
+            '</b> cm</section>';
+      }
+      $('numbers').innerHTML = html;
+      const last = frame === pts.length - 1;
+      $('at').textContent = last ? '双方停稳' : fmt(now[0]) + ' s';
+      $('time').value = frame;
+      const state = last
+        ? '停点对照'
+        : frame === selected.release
+          ? '松键位置'
+          : frame > selected.release
+            ? '自然滑行'
+            : '活动阶段';
+      const f = selected.controls[frame] || '松键';
+      $('facts').replaceChildren();
+      const b = document.createElement('strong');
+      b.textContent = state;
+      $('facts').append(b, document.createElement('br'), f, document.createElement('br'));
+      if (!last)
+        $('facts').append(
+          selected.clips[frame],
+          document.createElement('br'),
+          '速度 · 实测 ' +
+            Math.round(selected.observed[frame]) +
+            ' / 预测 ' +
+            Math.round(selected.velocities[frame]) +
+            ' cm/s',
+        );
+      else $('facts').append('松键后保留完整历史');
+      $('method').textContent = selected.camera_drift
+        ? '本段无主动转镜，镜头仍偏移超过 1°。'
+        : '动作与速度读数来自本轮验证的模型。';
+    }
+    function select() {
+      selected = items[+$('cases').value];
+      document
+        .querySelectorAll('#details tr')
+        .forEach((tr, i) => tr.classList.toggle('selected', i === +$('cases').value));
+      $('toMap').href = 'world.html#trace=' + encodeURIComponent(selected.trace);
+      const vals = [-1, 0, 1].map((n) => selected.sensitivity[n]),
+        valid = vals.filter(Number.isFinite);
+      const spread = Math.max(...valid) - Math.min(...valid);
+      $('releaseTest').textContent =
+        selected.case + ' 的预测滑行距离在这组试算中相差 ' + fmt(spread) + ' cm。';
+      $('trial').innerHTML =
+        '<tr><td>' +
+        data[tab].labels.at(-1) +
+        '</td>' +
+        [...vals, selected.real_coast]
+          .map((x) => '<td>' + (Number.isFinite(x) ? fmt(x) : '—') + '</td>')
+          .join('') +
+        '</tr>';
+      frame = selected.points.length - 1;
+      $('time').max = frame;
+      pause();
+      paint();
+    }
+    function headers() {
+      data.forEach((d, i) => {
+        const b = document.createElement('button');
+        b.dataset.use = d.development ? 'dev' : 'blind';
+        b.textContent = d.labels.at(-1) + (d.development ? ' · 开发复测' : ' · 盲验 ' + d.count + ' 段');
+        b.onclick = () => group(i);
+        $('tabs').append(b);
+      });
+    }
+    function group(n) {
+      tab = n;
+      [...$('tabs').children].forEach((b, i) => b.setAttribute('aria-pressed', i === n));
+      const r = data[n],
+        s = r.scores.at(-1),
+        k = s.settled_full_cm;
+      const base = r.labels.length > 1;
+      labels = ['实测', ...r.labels];
+      colors = base ? ['#102c43', '#b74a25', '#008372'] : ['#102c43', '#008372'];
+      $('title').textContent =
+        r.labels.at(-1) + (r.development ? ' 版开发复测' : ' 版独立盲验') + ' · ' + r.count + ' 条完整轨迹';
+      $('devnote').hidden = !r.development;
+      $('devnote').textContent = '这些记录已用于模型调整。请用独立盲验判断新路线上的精度。';
+      const missed = Number.isInteger(r.planned) ? Math.max(0, r.planned - r.attempts) : 0;
+      $('scope').textContent =
+        (Number.isInteger(r.planned) && !r.development ? '计划 ' + r.planned + ' 条　' : '') +
+        '中断或排除 ' +
+        r.excluded +
+        ' 条' +
+        (missed ? '　未执行 ' + missed + ' 条' : '') +
+        '　位置误差单位为厘米';
+      $('hash').textContent =
+        '本轮冻结前已公开 ' +
+        r.inputs +
+        ' 条记录。' +
+        (r.development ? '冻结清单' : '本轮输入索引') +
+        '的 SHA-256 为 ' +
+        r.index_sha256 +
+        '。';
+      const score = (a, b, c) =>
+        '<section><span class="label">' +
+        a +
+        '</span><strong>' +
+        b +
+        '</strong><small>' +
+        c +
+        '</small></section>';
+      $('kpis').innerHTML =
+        score('松键误差中位数', fmt(s.final_cm.median), 'P95　' + fmt(s.final_cm.p95)) +
+        score('滑行误差中位数', fmt(s.coast_history_cm.median), 'P95　' + fmt(s.coast_history_cm.p95)) +
+        score('停点误差中位数', fmt(k.median), 'P95　' + fmt(k.p95)) +
+        score(
+          '停点误差 ≤ 35 cm',
+          k.within + ' <span class="unit">/ ' + r.count + '</span>',
+          '松键时 ' + s.final_cm.within + ' / ' + r.count,
+        );
+      $('legend').innerHTML = labels
+        .map((x, i) => '<span style="color:' + colors[i] + '">' + x + '</span>')
+        .join('');
+      items = [...r.series].sort((a, b) => b.errors.at(-1).settled_full_cm - a.errors.at(-1).settled_full_cm);
+      $('cases').replaceChildren(
+        ...items.map(
+          (q, i) =>
+            new Option(
+              q.case + ' · ' + fmt(q.seconds) + ' s · 停点 ' + fmt(q.errors.at(-1).settled_full_cm) + ' cm',
+              i,
+            ),
+        ),
+      );
+      $('results').innerHTML = r.scores
+        .map(
+          (m, i) =>
+            '<tr><td>' +
+            r.labels[i] +
+            '</td>' +
+            [
+              m.final_cm.median,
+              m.final_cm.p95,
+              m.coast_history_cm.median,
+              m.settled_full_cm.median,
+              m.settled_full_cm.p95,
+              m.settled_full_cm.peak,
+            ]
+              .map((v) => '<td>' + fmt(v) + '</td>')
+              .join('') +
+            '<td>' +
+            m.settled_full_cm.within +
+            ' / ' +
+            r.count +
+            '</td></tr>',
+        )
+        .join('');
+      const improved = items.filter(
+        (x) => x.errors.at(-1).settled_full_cm < x.errors[0].settled_full_cm,
+      ).length;
+      $('blurb').textContent = base
+        ? '相同的 ' +
+          r.count +
+          ' 条指令中，' +
+          improved +
+          ' 条的停点误差比 ' +
+          r.labels[0] +
+          ' 版小。请同时关注 P95 和最大误差。'
+        : '首轮只包含一个冻结版本。';
+      const body = $('details');
+      body.replaceChildren();
+      items.forEach((q, i) => {
+        const tr = body.insertRow(),
+          b = document.createElement('button'),
+          d = q.errors.at(-1);
+        b.textContent = q.case + (q.camera_drift ? ' · 自动偏航' : '');
+        b.onclick = () => {
+          $('cases').value = i;
+          select();
+          $('cases').scrollIntoView({ block: 'start' });
+          $('cases').focus({ preventScroll: true });
+        };
+        tr.insertCell().append(b);
+        for (const v of [q.seconds, d.final_cm, d.peak_cm, d.coast_history_cm, d.settled_full_cm])
+          tr.insertCell().textContent = fmt(v);
+      });
+      select();
+    }
+    function jump(n) {
+      frame = n;
+      pause();
+      paint();
+    }
+    $('cases').onchange = select;
+    $('time').oninput = (e) => jump(+e.target.value);
+    $('toRelease').onclick = () => jump(selected.release);
+    $('toEnd').onclick = () => jump(selected.points.length - 1);
+    $('play').onclick = () => {
+      if (token) return pause();
+      if (frame === selected.points.length - 1) frame = 0;
+      const start = performance.now() - selected.points[frame][0] * 1000;
+      $('play').textContent = '暂停';
+      function tick(t) {
+        const pts = selected.points;
+        const nextTime = Math.min(pts.at(-1)[0], pts.at(-2)[0] + 0.35);
+        while (frame < pts.length - 1 && Math.min(pts[frame + 1][0], nextTime) <= (t - start) / 1000) frame++;
+        paint();
+        if (frame === pts.length - 1) pause();
+        else token = requestAnimationFrame(tick);
+      }
+      token = requestAnimationFrame(tick);
+    };
+    window.addEventListener('resize', paint);
+    headers();
+    const verified = data.findLastIndex((d) => !d.development && d.version === data.at(-1).version);
+    function route() {
+      const id = new URLSearchParams(location.hash.slice(1)).get('trace');
+      const n = data.findIndex((d) => d.series.some((s) => s.trace === id));
+      if (n < 0) return group(verified === -1 ? data.length - 1 : verified);
+      group(n);
+      $('cases').value = items.findIndex((s) => s.trace === id);
+      select();
+    }
+    window.addEventListener('hashchange', route);
+    route();
+  </script>
+</html>

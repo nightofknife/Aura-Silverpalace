@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>白银之城 · 主世界移动实验室</title>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M2 22 15 29 30 21 17 14Z M2 15 15 22 30 14 17 7Z" />
+          <path d="M2 8 15 15 30 7 17 1Z" fill="currentColor" stroke="none" />
+        </svg>
+        <h1>主世界移动实验室</h1>
+      </div>
+      <div id="build">读取本地数据…</div>
+      <div class="right">
+        白银之城 &nbsp; / &nbsp; PC 1.0.0.28　
+        <a style="color: #8ce5cb; text-underline-offset: 3px" href="accuracy.html">实测对照 ↗</a>
+      </div>
+    </header>
+    <main>
+      <section class="scene">
+        <div id="view" tabindex="0" aria-label="主世界步行网格，可拖动、旋转和选点">
+          <div id="tools">
+            <button id="all">全图</button>
+            <button id="fit">路线</button>
+            <button id="follow">跟随</button>
+            <button id="flat">俯视</button>
+          </div>
+          <div id="banner" role="status">准备离线地图</div>
+          <div id="lookHUD" hidden>
+            <svg width="64" height="64" viewBox="0 0 64 64" aria-label="相对初始朝向的镜头角度">
+              <circle cx="32" cy="32" r="27" stroke="#51818b" fill="none" />
+              <path d="M32 3v6M32 55v6M3 32h6M55 32h6" stroke="#7ca8b1" stroke-width="1.5" />
+              <path id="lookFan" d="M32 32 L16 11 Q32 -1 48 11 Z" fill="#ffb86e" fill-opacity=".33" />
+              <path
+                id="lookHand"
+                d="M32 32 V7 M28 12L32 7 36 12"
+                stroke="#ffbf74"
+                stroke-width="2"
+                stroke-linejoin="round"
+                fill="none"
+              />
+              <path id="lookBody" d="M32 18L26 40 32 37 38 40Z" fill="#84efcf" />
+            </svg>
+            <div>
+              <b id="lookNow"></b>
+              <span id="lookAngle"></span>
+              <span id="lookMotion"></span>
+            </div>
+          </div>
+          <div id="key">
+            <span>规划</span>
+            <span>模拟</span>
+            <span>目标</span>
+          </div>
+          <div id="scale"><span></span></div>
+          <div id="loading">
+            <b>加载主世界</b>
+            <p id="progress">载入本地导航网格与动作曲线</p>
+          </div>
+        </div>
+        <section id="transport">
+          <div class="flex">
+            <button id="play" class="primary">播放</button>
+            <button id="back" title="前一帧">‹</button>
+            <button id="next" title="下一帧">›</button>
+            <input type="range" id="time" min="0" max="1" value="0" step="1" aria-label="回放进度" />
+            <output id="timeText">0.00 s</output>
+            <select id="rate" aria-label="回放倍速">
+              <option value=".25">¼ ×</option>
+              <option value=".5">½ ×</option>
+              <option selected>1 ×</option>
+              <option>2 ×</option>
+              <option>5 ×</option>
+              <option>20 ×</option>
+            </select>
+          </div>
+          <canvas id="plot" height="48" title="速度曲线，点击跳转"></canvas>
+          <div class="flex" id="tele">
+            <b id="phase">静止</b>
+            <span id="speed">0 cm/s</span>
+            <span id="heading">0°</span>
+            <span id="xy">脚底 XYZ</span>
+          </div>
+        </section>
+      </section>
+      <aside>
+        <h2>试验路线</h2>
+        <select id="preset" aria-label="试验路线">
+          <option value="street">街区穿行</option>
+          <option value="look">镜头与 W · PC 0.3.1</option>
+          <option value="plaza">广场起停</option>
+          <option value="reversal">动作演示 · 转身折返</option>
+          <option value="levels">同 XY 换层</option>
+          <option value="long">跨城长线</option>
+          <option value="island">孤岛检查</option>
+          <option value="custom" disabled>自定义路线</option>
+        </select>
+        <section id="lookPanel" hidden>
+          <label>
+            指令序列
+            <select id="turnDemo">
+              <option value="bend">W 稳跑 · 右弯后直行</option>
+              <option value="spin">原地左转 · 6 秒</option>
+              <option value="pulse">短弯 · 两轴先后归零</option>
+              <option value="pace">走跑切换 · 左弯接冲刺</option>
+              <option value="custom" disabled>自定义指令</option>
+            </select>
+          </label>
+          <div class="pair">
+            <label>
+              转速
+              <select id="lookGain">
+                <option value="fast">v2 · 8 倍</option>
+                <option value="v1">v1 · 4 倍</option>
+                <option value="slow">无倍率头 · 1 倍</option>
+              </select>
+            </label>
+            <label>
+              镜头响应
+              <select id="lookResponse">
+                <option value="instant">即时</option>
+                <option value="lagged">带延迟</option>
+              </select>
+            </label>
+          </div>
+          <button id="lookManual">手动试跑 · W + 镜头</button>
+          <div id="liveSettings" hidden>
+            <p>
+              按住 W 前进，松开 W 停步。按住 Shift 冲刺，松开后模拟器切回跑步。Q / E 左右转，↑ / ↓ 上下看，Esc
+              结束并保留轨迹。
+            </p>
+            <label>
+              前进步态
+              <select id="liveGait">
+                <option value="run">跑步</option>
+                <option value="walk">步行</option>
+              </select>
+            </label>
+            <label class="look-axis">
+              <span>水平幅度</span>
+              <output id="liveYawVal" for="liveYaw"></output>
+              <input id="liveYaw" type="range" min="0" max="100" step="1" value="100" />
+            </label>
+            <label class="look-axis">
+              <span>俯仰幅度</span>
+              <output id="livePitchVal" for="livePitch"></output>
+              <input id="livePitch" type="range" min="0" max="100" step="1" value="100" />
+            </label>
+            <p>仅作用于本页。每 50 ms 接受一次输入，最长 120 秒。单独转动镜头时不需要按 W。</p>
+          </div>
+          <div id="lookScript">
+            <div class="look-sub">
+              <b>编辑动作</b>
+              <span>20 Hz · 每格 0.01</span>
+            </div>
+            <select id="lookPart" aria-label="切换要编辑的动作"></select>
+            <div class="pair">
+              <label>
+                步态
+                <select id="lookMode">
+                  <option value="stop">停住</option>
+                  <option value="walk">步行 · W</option>
+                  <option value="run">跑步 · W</option>
+                  <option value="sprint">冲刺 · W</option>
+                </select>
+              </label>
+              <label>
+                时长 (s)
+                <input id="lookDuration" type="number" min=".05" max="60" step=".05" value="1" />
+              </label>
+            </div>
+            <label class="look-axis">
+              <span>水平　左 − / 右 +</span>
+              <output id="lookYval" for="lookY"></output>
+              <input id="lookY" type="range" min="-100" max="100" value="50" step="1" />
+            </label>
+            <label class="look-axis">
+              <span>俯仰　下 − / 上 +</span>
+              <output id="lookPval" for="lookP"></output>
+              <input id="lookP" type="range" min="-100" max="100" value="0" step="1" />
+            </label>
+            <div class="flex lookEdit">
+              <button id="lookClear">双轴归零</button>
+              <button id="lookAdd">添加一段</button>
+              <button id="lookDelete">删除</button>
+            </div>
+            <div class="flex actions">
+              <button class="primary" id="lookPlay">从头播放</button>
+              <button id="lookEnd">指令末帧</button>
+            </div>
+            <p>
+              Munin 代理。每段保持同一输入，结束后松开 W，镜头两轴归零并继续模拟 3.5
+              秒。速度图亮线标记指令末帧。v2 的延迟沿用 v1 标定。
+            </p>
+          </div>
+          <p>
+            <a href="look-accuracy.html" style="color: #8ce5cb; text-underline-offset: 3px">
+              查看镜头标定和实测 ↗
+            </a>
+          </p>
+        </section>
+
+        <section id="tracePanel" hidden>
+          <label>
+            实测轨迹
+            <select id="traceCases" aria-label="选取实测与模拟轨迹对照"></select>
+          </label>
+          <p id="traceCaption"></p>
+          <div class="flex actions">
+            <button id="traceRelease">松键位置</button>
+            <button id="traceEnd">最终停点</button>
+          </div>
+          <p id="caseProgress" aria-live="off"></p>
+          <p>橙线连接实机采样，绿色为模型轨迹。橙色标记在采样间插值，仅用于显示。没有沿导航面修正轨迹。</p>
+          <p>
+            <a id="backCompare" style="color: #8ce5cb; text-underline-offset: 3px" href="accuracy.html">
+              查看同批误差 ↗
+            </a>
+          </p>
+        </section>
+        <div id="labConfig">
+          <div id="positions">
+            <div>
+              <button id="a" title="在地图点选起点">起点</button>
+              <input id="start" aria-label="起点厘米坐标" />
+            </div>
+            <div>
+              <button id="b" title="在地图点选终点">终点</button>
+              <input id="goal" aria-label="终点厘米坐标" />
+            </div>
+          </div>
+          <p>点起点或终点后在地图选面，也可填写 XYZ 厘米坐标。左键平移，右键旋转，滚轮缩放。</p>
+          <div class="pair">
+            <label>
+              角色
+              <select id="role"></select>
+            </label>
+            <label>
+              步态
+              <select id="gait">
+                <option value="0">步行</option>
+                <option value="1" selected>跑步</option>
+                <option value="2">冲刺</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            运动模型
+            <select id="mode">
+              <option value="markers">PC 0.2.3 · 换步与反打</option>
+              <option value="continuity">PC 0.2.2 · 连续转向与再起步</option>
+              <option value="cadence">PC 0.2.1 · 步相与换档</option>
+              <option value="command">PC 0.2.0 · 换档延时</option>
+              <option value="posture">动作曲线 · 键盘</option>
+              <option value="axis">动作曲线 · 自定义轴</option>
+              <option value="classic">原版 v0.1</option>
+            </select>
+          </label>
+          <div class="flex checks">
+            <label title="首次停在圈外时，试算一次松键再按下。可取消勾选查看首次结果。">
+              <input id="regain" type="checkbox" checked />
+              停在圈外时试算二次按键
+            </label>
+          </div>
+          <div class="flex checks">
+            <label title="默认从镜头空闲 0 秒开始。勾选后初始化为 8 秒，比较自动跟随的影响。">
+              <input id="warm" type="checkbox" />
+              起步前镜头已空闲 8 秒
+            </label>
+          </div>
+          <div class="flex actions">
+            <button id="go" class="primary">模拟路线</button>
+            <button id="manual">手动移动</button>
+          </div>
+          <p id="manualHelp">
+            手动模式可直接切换步态。WASD 移动，Q / E 转向，Esc 结束。步行时按 Shift 冲刺，松开后恢复跑步。
+          </p>
+        </div>
+        <section class="stats">
+          <div class="flex">
+            <h2>模拟结果</h2>
+            <button id="save">导出 CSV</button>
+          </div>
+          <dl>
+            <dt id="measureTitle">规划距离</dt>
+            <dd id="planned">—</dd>
+            <dt>行进距离</dt>
+            <dd id="actual">—</dd>
+            <dt id="errorTitle">停点误差</dt>
+            <dd id="error">—</dd>
+            <dt id="contactTitle">边界接触帧</dt>
+            <dd id="contacts">—</dd>
+          </dl>
+        </section>
+        <div class="flex checks">
+          <label>
+            <input id="walls" type="checkbox" checked />
+            碰撞灰盒
+          </label>
+          <label>
+            <input id="slice" type="checkbox" />
+            隐藏上层
+          </label>
+        </div>
+        <p>
+          静态重建地图，碰撞灰盒在近景显示。导航面有缺口，未模拟动态障碍、特殊通行或坡度对速度的影响。近景人形的四肢为程序示意，橙色短线标出镜头朝向。
+        </p>
+      </aside>
+    </main>
+    <script type="application/json" id="data">
+      /*BLOCKS*/
+    </script>
+    <script>
+      /*APP*/
+    </script>
+  </body>
+</html>

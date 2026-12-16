@@ -1,8 +1,22 @@
 # Windows 1.0.0.28 移动数据核对
 
+本目录包含离线模拟器、回放与验证代码。文中的 `dist/` 链接指向本地生成的页面，首次检出仓库时需先准备同版本的数值表并构建 FlatMotion。运行主世界模拟还需要导航与碰撞数据。详见[主世界构建和验证](../../../docs/research/pc-motion28.md#本机复现)。
+
+## 可选高速镜头
+
+[镜头与 W](../../../dist/silver_city/motion28-research/world.html#look) 提供 20 Hz 双轴指令编辑，支持即时和带延迟两种响应。[实测对照](../../../dist/silver_city/motion28-research/look-accuracy.html) 可按时间查看偏差。Python 通过 `from plans.silver_city.pc_motion.look import CommandEnv` 使用 0.3.1。默认 v2 满幅水平 120°/s、俯仰 64°/s，双轴各 201 档，步长 0.01。旧模型可用 `CommandEnv(profile="pc_look_rate.v1")`。重放原始决策时调用 `CommandEnv.from_header(header)`，20 Hz 的 v2、v1 和无倍率头分别为 8、4 和 1 倍。v2 的延迟沿用 v1 实测标定。详见[双轴镜头与输入单位](../../../docs/research/pc-motion-look.md)。
+
+## 主世界与实测回放
+
+本机重建了 21 个角色的数值曲线和 SP_OW_Main 步行面。打开[主世界移动实验室](../../../dist/silver_city/motion28-research/world.html)可选角色、步态、路线和动作模型。[实机与模拟器对照](../../../dist/silver_city/motion28-research/accuracy.html)可按轮次回放实测与预测，包括松键位置、滑行和停稳误差。
+
+使用 `from plans.silver_city.pc_motion.markers import CommandEnv` 加载 0.2.3。每个决策用 `env.advance(command, dt)` 推进，`dt` 使用实测秒差。用 `snapshot()` 和 `restore()` 比较同一起点的候选动作。最新冻结版本在独立采集的 9 段换档与再起步测试中，松键及停点误差中位数分别为 8.56 cm、20.32 cm。试验使用 Munin 代理，动作种类和地形覆盖有限。详见[使用、数据来源、模型边界和复现方法](../../../docs/research/pc-motion28.md)。
+
+## 原版平地模型与采集工具
+
 本目录提供源代码。验证机可以先编译、采集或检查 CSV，再用同版本的本地数值表进行对比。生成报告后，在 `dist/silver_city/pc-validation/` 打开 `pc-curves.html` 查看动作曲线，打开 `index.html` 运行平地模拟。两个页面均可离线使用。
 
-**当前没有来自该版本 PC 客户端的逐帧输入和位姿对照。** 移动、镜头回正的计算仍采用 V0.1 候选模型。参数表来自本机 WindowsClient，部分数值算法参考了另一份版本未确认的安卓库。两端运行时的精度、更新顺序和时间步长仍需核实。核对版没有修改已发布的 V0.1，也没有将未验证的曲线或渲染滞后接入训练。
+以下核对工具仍采用 V0.1 候选模型。参数表来自本机 WindowsClient，部分数值算法参考了另一份版本未确认的安卓库。新增的 PC 指令回放按约 20 Hz 决策采样，仍缺少客户端每个内部物理帧的输入和动作状态。核对版没有修改已发布的 V0.1，也没有将未验证的曲线或渲染滞后接入训练。
 
 ## 验证机从源码构建
 

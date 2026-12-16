@@ -1,0 +1,7 @@
+# Frozen movement and camera manifests use SHA-256 of the source bytes.
+posture.py text eol=lf
+command.py text eol=lf
+cadence.py text eol=lf
+continuity.py text eol=lf
+markers.py text eol=lf
+look.py text eol=lf
