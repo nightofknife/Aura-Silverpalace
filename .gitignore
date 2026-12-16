@@ -22,6 +22,8 @@ fmodel-aes.json
 /native/ace_stub/backup/
 /tools/pak/node/node_modules/
 /dist/silver_city/
+/captures/
+/pc-comparisons/
 /KeyBundle-*/
 /ace-test/
 /docs/research/null

@@ -30,6 +30,7 @@ const buffers = [0, 1, 2].map(
 );
 const [config, state, action] = buffers;
 const opt = {
+  view: DATA.pc?.view ?? "explore",
   hz: 60,
   assist: true,
   friction: 2,
@@ -39,6 +40,14 @@ const opt = {
   initialIdle: 0,
   sensitivity: 0.1,
 };
+const cameraBounds = (id, view = opt.view) => DATA.pc?.limits[id][view] ?? [-60, 50];
+let pcWalking = false;
+if (DATA.pc) {
+  document.querySelector(".version").textContent = "PC 参数核对";
+  document.title = "移动实验室 · PC 参数核对";
+  $("metric").add(new Option("镜头俯仰 · °", "camera_pitch"));
+  $("hint").textContent = "WASD 移动 · 左 Ctrl 切换步行 · Shift 冲刺 · 拖动转镜头 · Esc 结束";
+}
 const defaults = [1001, 1504, 1006, 1507].filter((id) => profile(id));
 let ids = defaults.length ? defaults : DATA.profiles.slice(0, 4).map((p) => p.id),
   focus = ids[0],
@@ -104,6 +113,7 @@ function makeTimeline() {
 }
 function loadConfig(p) {
   config.set(p.cfg);
+  if (DATA.pc) [config[K.pitch_min], config[K.pitch_max]] = cameraBounds(p.id);
   config[K.assist] = Number(opt.assist);
   config[K.friction_factor] = opt.friction;
 }
@@ -154,6 +164,10 @@ function calculate() {
   if ($("case").value === "follow") cursor = Math.round(10.85 * opt.hz);
   if ($("case").value === "straight") cursor = Math.round(2 * opt.hz);
   if ($("case").value === "interrupt") cursor = Math.round(18.75 * opt.hz);
+  if ($("case").value === "pitch-limit") {
+    cursor = Math.round(opt.hz);
+    $("metric").value = "camera_pitch";
+  }
   cursor = clamp(cursor, 0, total);
   renderRoster();
   home();
@@ -219,6 +233,7 @@ function home() {
   dirty = true;
 }
 function loadCase() {
+  if ($("case").value !== "pitch-limit" && $("metric").value === "camera_pitch") $("metric").value = "speed";
   const entry = DATA.cases.find((c) => c.id === $("case").value);
   segments = entry.segments.map((s) => s.slice());
   overlay = null;
@@ -698,7 +713,9 @@ function render() {
     (opt.assist ? (active ? 100 : clamp((s[I.yaw_timer] / limit) * 100, 0, 100)) : 0) + "%";
   $("yawStep").textContent = fmt(s[I.yaw_step], 3) + "°/帧";
   $("model").textContent =
-    "PC 1.0.0.28 配置 · 安卓候选模型 · " + (timeline[0].initial ? "原始采样间隔" : opt.hz + " Hz");
+    (DATA.pc
+      ? "PC " + DATA.pc.names[opt.view] + " · 俯仰 " + cameraBounds(focus).join("° 到 ") + "° · "
+      : "PC 1.0.0.28 配置 · 安卓候选模型 · ") + (timeline[0].initial ? "原始采样间隔" : opt.hz + " Hz");
   $("tilt").title =
     "预览胶囊体半径 " +
     r.p.capsule[0] +
@@ -770,7 +787,7 @@ $("settings").onclick = () => {
   const options = [
     ["initialBody", "初始角色朝向 (°)", -180, 180],
     ["initialCam", "初始镜头朝向 (°)", -180, 180],
-    ["initialPitch", "初始俯仰 (°)", -60, 50],
+    ["initialPitch", "初始俯仰 (°)", ...cameraBounds(focus)],
     ["initialIdle", "初始未操作时长 (s)", 0, 120],
     ["friction", "制动摩擦倍率", 0, 10],
     ["sensitivity", "拖动灵敏度 (°/px)", 0.01, 2],
@@ -804,10 +821,20 @@ $("settings").onclick = () => {
       '<label class="setting">启用自动回正<input type="checkbox" id="assist" ' +
       (opt.assist ? "checked" : "") +
       "></label>" +
+      (DATA.pc
+        ? '<label class="setting">PC 镜头限位<select id="pcCam"></select></label><p id="pcHint"></p>'
+        : "") +
       controls,
     () => {
       if (runtimeMode && Number($("hz").value) !== opt.hz)
         throw Error("录制回放保留原始帧率，请先切回预设序列");
+      if (DATA.pc) {
+        const view = $("pcCam").value;
+        const [a, b] = cameraBounds(focus, view);
+        const current = timeline[0].initial?.camera_pitch ?? Number($("cfg-initialPitch").value);
+        if (current < a || current > b) throw Error("初始俯仰超出所选镜头范围");
+        opt.view = view;
+      }
       opt.hz = Number($("hz").value);
       opt.assist = $("assist").checked;
       for (const [k] of options) opt[k] = Number($("cfg-" + k).value);
@@ -816,6 +843,30 @@ $("settings").onclick = () => {
     },
     "重新模拟",
   );
+  if (DATA.pc) {
+    for (const [k, v] of Object.entries(DATA.pc.names)) $("pcCam").add(new Option(v, k));
+    $("pcCam").value = opt.view;
+    $("pcCam").onchange = () => {
+      const name = $("pcCam").value,
+        [lo, hi] = cameraBounds(focus, name),
+        [base, mobile] = DATA.pc.lags[focus][name];
+      const input = $("cfg-initialPitch");
+      input.min = lo;
+      input.max = hi;
+      if (!timeline[0].initial) input.value = clamp(Number(input.value), lo, hi);
+      $("pcHint").textContent =
+        "俯仰 " +
+        lo +
+        "° 到 " +
+        hi +
+        "°。旋转滞后参数为 PC " +
+        base +
+        "，移动端 " +
+        mobile +
+        "。本页仅应用限位，不推断渲染滞后公式或自动切换镜头。";
+    };
+    $("pcCam").onchange();
+  }
   if (runtimeMode) $("hz").disabled = true;
   if (timeline[0].initial)
     for (const k of ["initialBody", "initialCam", "initialPitch", "initialIdle"])
@@ -885,7 +936,9 @@ $("help").onclick = () =>
     [
       "<b>看轨迹</b>　实线表示已走过的路径，虚线是余下轨迹。角色箭头表示身体朝向，浅色扇形表示镜头方向，蓝灰箭头表示速度方向。斜视模式的胶囊体用于示意，绘制设有最小可见尺寸。",
       "<b>回放</b>　拖动下方曲线可定位到任意帧，空格播放或暂停，左右键逐帧检查。鼠标滚轮缩放地图，拖动平移。点击角色行切换数据。",
-      "<b>手动操作</b>　点击手动操作后用 WASD 或手柄左摇杆移动，Shift 冲刺，Alt 步行，拖动或右摇杆转动镜头。所有角色接收相同指令，Esc 结束并保留最多 60 秒回放。",
+      "<b>手动操作</b>　点击手动操作后用 WASD 或手柄左摇杆移动，Shift 冲刺，" +
+        (DATA.pc ? "左 Ctrl 切换步行" : "Alt 步行") +
+        "，拖动或右摇杆转动镜头。所有角色接收相同指令，Esc 结束并保留最多 60 秒回放。",
       "<b>对照</b>　可导入含 time、x、y 的 CSV，单位为秒和厘米。白色虚线为平移至原点的参考轨迹，按时间插值，坐标轴不旋转。导入包含完整输入和朝向的单角色文件后，可点「按输入重放」，仅用首帧初始化，逐帧应用输入与采样间隔。",
       "<b>边界</b>　平地无碰撞，+X 向上，+Y 向右。系统读取 PC 1.0.0.28 的配置和曲线，采用安卓数值参考与候选运动模型。起步、转身、输入响应和制动参数尚待实机校准。",
     ]
@@ -897,6 +950,7 @@ $("help").onclick = () =>
 $("download").onclick = () => {
   const r = selected(),
     header = [
+      ...(DATA.pc ? ["source", "build", "view"] : []),
       "character",
       "keys",
       "forward",
@@ -910,7 +964,17 @@ $("download").onclick = () => {
     const t = timeline[i],
       a = Array.from(s);
     a[I.gait] = DATA.gaits[a[I.gait]];
-    return [r.p.name, t.keys, t.f, t.r, t.yaw, t.pitch, t.look, ...a].join(",");
+    return [
+      ...(DATA.pc ? ["simulation", DATA.pc.version, opt.view] : []),
+      r.p.name,
+      t.keys,
+      t.f,
+      t.r,
+      t.yaw,
+      t.pitch,
+      t.look,
+      ...a,
+    ].join(",");
   });
   const file = new Blob(["\ufeff" + header.join(",") + "\r\n" + rows.join("\r\n")], {
     type: "text/csv;charset=utf-8",
@@ -957,8 +1021,16 @@ function importControls(cols, lines, points) {
   const p = DATA.profiles.find((q) => String(q.id) === role || q.name.toLowerCase() === role.toLowerCase());
   if (!p) throw Error("找不到对照角色，请检查 character 列");
   const cmds = lines.map((line, i) => {
-    const r = line.split(","),
-      gait = DATA.gaits.indexOf(cell(r, "gait"));
+    const r = line.split(",");
+    // The first PC observation is an initial condition with no preceding input.
+    if (DATA.pc && i === 0) {
+      const initialGait = DATA.gaits.indexOf(cell(r, "gait") || cell(lines[1].split(","), "gait"));
+      if (initialGait < 0) throw Error("缺少初始步态");
+      return { ...cue("", 0, 0, 0, 0, initialGait, 0), at: points[0].time, dt: 0 };
+    }
+    const gait = DATA.gaits.indexOf(cell(r, "gait"));
+    if (DATA.pc && byKey.view !== undefined && cell(r, "view") !== cell(first, "view"))
+      throw Error("请按镜头状态拆分实测文件");
     if (cell(r, "character") !== role || gait < 0) throw Error("请使用同一角色，步态为 Walk / Run / Sprint");
     const f = num(r, "forward", 1),
       right = num(r, "right", 1);
@@ -978,8 +1050,12 @@ function importControls(cols, lines, points) {
   const initial = {};
   for (const k of ["character_yaw", "camera_yaw", "camera_pitch"]) initial[k] = num(first, k, 360);
   for (const k of ["vx", "vy", "yaw_idle"]) initial[k] = num(first, k, 1e6, true);
-  if (initial.camera_pitch > 50 || initial.camera_pitch < -60 || initial.yaw_idle < 0)
+  const view = DATA.pc && byKey.view !== undefined ? cell(first, "view") || opt.view : opt.view;
+  if (DATA.pc && !Object.hasOwn(DATA.pc.names, view)) throw Error("未识别的镜头状态");
+  const [lo, hi] = cameraBounds(p.id, view);
+  if (initial.camera_pitch > hi || initial.camera_pitch < lo || initial.yaw_idle < 0)
     throw Error("初始俯仰或空闲时长无效");
+  opt.view = view;
   cmds[0].initial = initial;
   if (!ids.includes(p.id)) ids = [p.id, ...ids].slice(0, 6);
   focus = p.id;
@@ -1069,7 +1145,8 @@ $("csv").onchange = async (e) => {
 function liveInput() {
   let f = +held.has("KeyW") - held.has("KeyS"),
     r = +held.has("KeyD") - held.has("KeyA");
-  let gait = held.has("ShiftLeft") || held.has("ShiftRight") ? 2 : held.has("AltLeft") ? 0 : 1;
+  let gait =
+    held.has("ShiftLeft") || held.has("ShiftRight") ? 2 : (DATA.pc ? pcWalking : held.has("AltLeft")) ? 0 : 1;
   let k = ["W", "S", "A", "D"].filter((c) => held.has("Key" + c)).join("+");
   let yaw = dx * opt.sensitivity,
     pitch = -dy * opt.sensitivity;
@@ -1106,6 +1183,7 @@ function manualTick() {
 }
 function manual(on) {
   live = on;
+  pcWalking = false;
   held.clear();
   drag = null;
   dx = dy = 0;
@@ -1154,6 +1232,11 @@ $("manual").onclick = () => {
   $("manual").blur();
 };
 window.addEventListener("keydown", (e) => {
+  if (live && DATA.pc && !dialog.open && e.code === "ControlLeft") {
+    e.preventDefault();
+    if (!e.repeat) pcWalking = !pcWalking;
+    return;
+  }
   if (dialog.open || e.ctrlKey || e.metaKey) return;
   if (live) {
     if (e.code === "Escape") {

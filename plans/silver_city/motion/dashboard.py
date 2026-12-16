@@ -10,7 +10,7 @@ from .catalog import get_catalog
 from .trajectory import SCENARIOS
 
 
-def export_html(path, catalog=None):
+def export_html(path, catalog=None, *, pc_reference=None):
     catalog = catalog or get_catalog()
     wasm = (BUILD / "flat_motion.wasm").read_bytes()
 
@@ -28,6 +28,22 @@ def export_html(path, catalog=None):
         "gaits": GAITS,
         "cases": list(SCENARIOS.values()),
     }
+    if pc_reference is not None:
+        if pc_reference.catalog.fingerprint != catalog.fingerprint:
+            raise ValueError("PC 角色与基准不匹配")
+        data["pc"] = pc_reference.viewer_options()
+        data["cases"].append(
+            {
+                "id": "pitch-limit",
+                "title": "PC 俯仰限位",
+                "segments": [
+                    ["", 0.8, "Run", 0, 70],
+                    ["", 0.4, "Run", 0, 0],
+                    ["", 1.5, "Run", 0, -140],
+                    ["", 0.4, "Run", 0, 0],
+                ],
+            }
+        )
     for pid, name in catalog.names.items():
         c = catalog.config(pid)
         data["profiles"].append(

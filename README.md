@@ -200,6 +200,12 @@ UE 无障碍支持为实验性功能。1.0.0.17 客户端曾在批量读取控�
 
 `invoked: true` 表示调用已返回，`queued: true` 表示按键已投递。两者都不能证明业务结果。收到 `bridge_button_ambiguous` 时未执行操作，收到 `input_result_unknown` 时先回读画面，切勿重复点击。
 
+## PC 移动实机核对
+
+[从源码编译、采集与对照](plans/silver_city/pc_motion/README.md) · [采集器源码](plans/silver_city/pc_motion/capture.py)
+
+在仓库根目录安装 `ziglang==0.14.1` 后，执行 `python -m plans.silver_city.motion.build --web` 编译。记录实机输入和位姿只需 Python 标准库。生成报告或重放对照时还需本地 PC 1.0.0.28 数值表，详见核对说明。模型尚未通过该版本 PC 实机校准。
+
 ## 平地移动实验室 v0.1
 
 [下载离线调试器](https://github.com/nightofknife/Aura-Silverpalace/releases/download/flat-motion-v0.1/index.html) · [Windows x64 便携包](https://github.com/nightofknife/Aura-Silverpalace/releases/download/flat-motion-v0.1/FlatMotion-v0.1-win64.zip) · [使用与验证说明](plans/silver_city/motion/README.md)
