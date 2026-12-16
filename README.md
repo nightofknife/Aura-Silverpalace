@@ -10,6 +10,7 @@
 | `packages/aura_game` | 在进程内或子进程中运行任务，读取目标状态和画面 |
 | `plans/aura_base` | 输入映射、截图接口、OpenCV 模板匹配、ONNX OCR、识别结果与输入的同步 |
 | `plans/silver_city` | 白银之城配置、桥接状态入口，以及后续该游戏的适配和任务 |
+| [平地移动实验室](plans/silver_city/motion/README.md) | 独立的 C++ 运动和镜头模型、Python 批量接口、Gymnasium 到点任务及离线轨迹对照。支持 21 个角色，尚未做 PC 实机校准。 |
 | [`native/silver_city`](native/silver_city/README.md) | Windows x64 C++ DLL、C 接口和原生示例程序，支持后台截图、设置页操作和限时移动输入。带回执的 XY 点击和拖动需要游戏侧接收端 |
 
 原生应用可直接使用 [AuraSilverPalace 的头文件和导入库](native/silver_city/README.md#原生调用)，整个调用过程无需 Python。支持范围见[原生实机记录](docs/research/native-dll.md)。已有 Aura 任务仍使用下方的适配器。
@@ -198,6 +199,14 @@ UE 无障碍支持为实验性功能。1.0.0.17 客户端曾在批量读取控�
 ```
 
 `invoked: true` 表示调用已返回，`queued: true` 表示按键已投递。两者都不能证明业务结果。收到 `bridge_button_ambiguous` 时未执行操作，收到 `input_result_unknown` 时先回读画面，切勿重复点击。
+
+## 平地移动实验室 v0.1
+
+[下载离线调试器](https://github.com/nightofknife/Aura-Silverpalace/releases/download/flat-motion-v0.1/index.html) · [Windows x64 便携包](https://github.com/nightofknife/Aura-Silverpalace/releases/download/flat-motion-v0.1/FlatMotion-v0.1-win64.zip) · [使用与验证说明](plans/silver_city/motion/README.md)
+
+用浏览器打开下载的 `index.html` 即可比较 21 个角色的平地移动。选「侧移与回正」观察镜头对轨迹的影响，或点「手动操作」录制自己的输入。模拟采用 PC 1.0.0.28 数值配置和安卓端验证过的部分计算规律，尚未接入地图碰撞或完成 PC 实机校准。
+
+源码构建需要三份精简数值表。将便携包解压到独立目录，从解压后的 `FlatMotion/plans/silver_city/data/extracted/pc-1.0.0.28/motion/parsed/` 复制 `characters.json`、`curves.json` 和 `camera-assist.json` 到仓库的相同相对路径。已有本地完整导出时可直接使用，无需覆盖。构建和测试命令见[复核和构建](plans/silver_city/motion/README.md#复核和构建)。
 
 ## PC 地图与寻路复现
 

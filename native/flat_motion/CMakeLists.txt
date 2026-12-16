@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.18)
+project(FlatMotion LANGUAGES CXX)
+add_library(flat_motion SHARED motion.cpp)
+target_compile_features(flat_motion PUBLIC cxx_std_17)
+target_include_directories(flat_motion PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+set_target_properties(flat_motion PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<0:>")
+if(MSVC)
+    target_compile_options(flat_motion PRIVATE /fp:strict /W4)
+else()
+    target_compile_options(flat_motion PRIVATE -ffp-contract=off -Wall -Wextra)
+endif()

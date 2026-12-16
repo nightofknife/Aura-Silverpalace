@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>移动实验室 · 平地轨迹对照</title>
+<style>/*STYLES*/</style>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3.9a1 1 0 0 1 1.52-.85l13.1 8.1a1 1 0 0 1 0 1.7l-13.1 8.1A1 1 0 0 1 6 20.1z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4.5" d="M7.5 5v14M16.5 5v14"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7z"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-remove" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+  <symbol id="i-setup" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 5 4 4m-16 12 1-5L17 3a2.8 2.8 0 0 1 4 4L8 20z"/></symbol>
+  <symbol id="i-game" viewBox="0 0 24 24"><path d="M7 6h10c3 0 4 6 5 10 1 4-3 5-6 0H8c-3 5-7 4-6 0C3 12 4 6 7 6zm-2 5h5m-2.5-2.5v5M15 12h.5M18 10h.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.3"/></symbol>
+</svg>
+
+<header>
+  <div class="brand"><svg viewBox="0 0 42 42" width="37" height="37" fill="none" aria-hidden="true">
+    <rect x="1" y="1" width="40" height="40" rx="12" fill="#b1fbda"/>
+    <path d="m8 26 11-14 3.5 7-8 10zm10 3L30 12l3 15-5.5-3L24 29z" fill="#0a221e"/>
+  </svg><h1>移动实验室</h1><span class="version">v0.1</span></div>
+  <div class="tools">
+    <span class="tag"><i></i>本地仿真</span>
+    <button id="settings"><svg><use href="#i-setup"/></svg>参数</button>
+    <button id="download"><svg><use href="#i-down"/></svg>导出 CSV</button>
+    <button id="help" class="icon" title="使用说明" aria-label="使用说明"><svg><use href="#i-info"/></svg></button>
+  </div>
+</header>
+
+<main>
+  <section class="work">
+    <div class="bar">
+      <div class="inline">
+        <label for="case" class="subtle">操作序列</label>
+        <select id="case" aria-label="操作序列"></select>
+        <button id="edit" class="icon" aria-label="编辑操作" title="编辑操作"><svg><use href="#i-edit"/></svg></button>
+      </div>
+      <div class="inline">
+        <button id="upload" title="叠加外部轨迹 CSV"><svg><use href="#i-up"/></svg>导入对照</button>
+        <input id="csv" type="file" accept=".csv,text/csv" hidden>
+        <button id="manual"><svg><use href="#i-game"/></svg><span>手动操作</span></button>
+      </div>
+    </div>
+    <div class="scene">
+      <canvas id="map" aria-label="多角色平地移动轨迹图，滚轮缩放，拖动平移"></canvas>
+      <div class="overlay top-left">
+        <span class="scene-label" id="status">轨迹回放</span><span id="counter"></span>
+      </div>
+      <div class="overlay top-right"><div class="pair">
+        <button id="plan" aria-pressed="true">俯视</button>
+        <button id="tilt" aria-pressed="false">斜视</button>
+      </div></div>
+      <div class="overlay zoom">
+        <button class="icon" id="plus" title="放大" aria-label="放大"><svg><use href="#i-add"/></svg></button>
+        <button class="icon" id="minus" title="缩小" aria-label="缩小"><svg><use href="#i-remove"/></svg></button>
+        <button class="icon" id="fit" title="适应全部轨迹" aria-label="适应全部轨迹"><svg><use href="#i-fit"/></svg></button>
+      </div>
+      <div class="overlay hud"><div id="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>
+        <div id="input">无输入</div><div id="gait"></div></div>
+      </div>
+      <div id="refInfo" hidden></div>
+      <div class="overlay live-tip" hidden id="hint">WASD 移动 · Shift 冲刺 · Alt 步行 · 拖动转动镜头 · Esc 结束</div>
+    </div>
+    <div class="timeline">
+      <div class="transport">
+        <div class="inline">
+          <button id="rewind" class="icon" aria-label="回到起点" title="回到起点"><svg><use href="#i-reset"/></svg></button>
+          <button id="prev" class="icon" aria-label="上一帧" title="上一帧 (←)"><svg><use href="#i-prev"/></svg></button>
+          <button id="play" class="primary icon" aria-label="播放" title="播放 / 暂停 (空格)"><svg><use href="#i-play"/></svg></button>
+          <button id="next" class="icon" aria-label="下一帧" title="下一帧 (→)"><svg><use href="#i-next"/></svg></button>
+          <span class="readout" id="time"></span>
+        </div>
+        <div class="inline">
+          <select id="metric" aria-label="曲线量"><option value="speed">速度 · m/s</option><option value="camera_yaw">镜头方向 · °</option><option value="character_yaw">角色朝向 · °</option><option value="distance">路程 · m</option><option value="yaw_step">回正量 · °/帧</option></select>
+          <select id="rate" aria-label="回放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        </div>
+      </div>
+      <div class="chart-holder">
+       <canvas id="plot" aria-label="角色数据随时间变化的曲线"></canvas>
+       <input id="scrub" type="range" min="0" step="1" aria-label="时间轴，拖动查看每一帧">
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <section class="roster">
+      <div class="between"><h2>角色对照</h2><button id="pick" class="quiet"><svg><use href="#i-setup"/></svg>选择角色</button></div>
+      <div class="labels"><span>角色</span><span>速度 m/s</span><span>路程 m</span></div>
+      <div id="runners"></div>
+    </section>
+    <section class="detail">
+      <div class="between"><h2 id="focus"></h2><span id="movement"></span></div>
+      <div class="numbers">
+        <div><small>瞬时速度 · m/s</small><strong id="v"></strong></div>
+        <div><small>起点位移 · m</small><strong id="dr"></strong></div>
+      </div>
+      <div class="pose">
+        <canvas id="dial" aria-label="运动方向及镜头方向"></canvas>
+        <dl>
+          <div><dt>角色朝向</dt><dd id="yaw"></dd></div>
+          <div><dt>镜头朝向</dt><dd id="look"></dd></div>
+          <div><dt>镜头俯仰</dt><dd id="pitch"></dd></div>
+          <div><dt>速度方向</dt><dd id="velangle"></dd></div>
+        </dl>
+      </div>
+      <div class="auto">
+        <div class="between"><b>镜头自动回正</b><span id="autoState"></span></div>
+        <div class="progress"><i id="fill"></i></div>
+        <div class="between"><span id="timer"></span><span id="yawStep"></span></div>
+      </div>
+      <dl class="extra">
+        <div><dt>位置 X / Y · m</dt><dd id="position"></dd></div>
+        <div><dt>速度 X / Y · m/s</dt><dd id="velocity"></dd></div>
+        <div><dt>加速度 · m/s²</dt><dd id="acc"></dd></div>
+        <div><dt>当前限速 · m/s</dt><dd id="cap"></dd></div>
+      </dl>
+    </section>
+  </aside>
+</main>
+<footer><span id="model">PC 1.0.0.28 配置 · 安卓端候选算法</span><span>平地模拟 · 无碰撞 · 未经 PC 实机校准</span></footer>
+
+<dialog id="dialog">
+ <form method="dialog" id="dialogForm">
+  <div class="between"><h2 id="dialogTitle"></h2><button type="button" id="close" class="icon" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <div id="body"></div>
+  <p id="alert" role="alert"></p>
+  <div class="dialogBottom"><button type="button" id="cancel">取消</button><button type="submit" class="primary" id="confirm">应用</button></div>
+ </form>
+</dialog>
+<div id="toast" hidden role="status"></div>
+<script>
+"use strict";
+const DATA = /*PAYLOAD*/;
+/*VIEWER*/
+</script>
+</body>
+</html>
