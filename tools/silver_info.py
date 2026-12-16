@@ -4,6 +4,7 @@
 命令：
   status
   pose [--fields character_location,camera_rotation] [--field ...]
+  motion [--hz 20] [--duration-ms 1000] [--stream | --follow]
   request --json '{"command":"pose","fields":["camera_rotation"]}'
 
 默认连接已提前注入的 aura_tab_bridge，不在运行期重新注入 DLL。
@@ -125,6 +126,41 @@ def pose_command(ctx: click.Context, fields: str | None, field_items: tuple[str,
     payload = _make_service(ctx).pose(_combine_fields(fields, field_items))
     _emit(payload, ctx.obj["compact"])
     if not payload.get("ok"):
+        raise click.exceptions.Exit(1)
+
+
+@cli.command("motion")
+@click.option("--hz", type=click.IntRange(1, 60), default=20, show_default=True, help="目标采样频率。")
+@click.option("--duration-ms", type=click.IntRange(100, 60000), default=1000, show_default=True)
+@click.option("--read-timeout-ms", type=click.IntRange(100, 2000), default=250, show_default=True,
+              help="移动状态的单次读取时限，单位毫秒。")
+@click.option("--samples", is_flag=True, help="在汇总 JSON 中保留逐次观测。")
+@click.option("--stream", is_flag=True, help="每次观测立即输出一行 JSON。")
+@click.option("--follow", is_flag=True, help="持续逐行输出，按 Ctrl+C 结束。")
+@click.pass_context
+def motion_command(ctx, hz, duration_ms, read_timeout_ms, samples, stream, follow):
+    """实时移动状态。仅读取现有桥接，不发送游戏输入。"""
+    from plans.aura_base.src.platform.contracts import TargetRuntimeError
+    from plans.silver_city.src.actions.motion_actions import build_motion_sampler
+
+    if samples and (stream or follow):
+        raise click.UsageError("--samples is for summary output only.")
+    mock = _make_service(ctx).backend if ctx.obj["backend"] == "mock" else None
+    try:
+        sampler = build_motion_sampler(pid=ctx.obj["pid"], mock=mock, timeout_ms=read_timeout_ms)
+        if stream or follow:
+            ok = False
+            for state in sampler.stream(hz=hz, duration_ms=None if follow else duration_ms):
+                _emit(state, True)
+                ok = state["quality"] != "invalid"
+        else:
+            result = sampler.collect(hz=hz, duration_ms=duration_ms, include_samples=samples)
+            _emit(result, ctx.obj["compact"])
+            ok = result["ok"]
+    except TargetRuntimeError as exc:
+        _emit({"ok": False, **exc.to_dict()}, True)
+        raise click.exceptions.Exit(1) from exc
+    if not ok:
         raise click.exceptions.Exit(1)
 
 

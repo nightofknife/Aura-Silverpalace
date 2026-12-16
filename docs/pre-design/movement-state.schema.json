@@ -1,0 +1,203 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Silver City movement observation v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "sample", "pose", "command", "velocity", "stationary", "vertical_trend",
+               "support", "control", "stamina", "world", "progress", "quality"],
+  "properties": {
+    "schema": {"const": "silver_motion.v1"},
+    "quality": {"enum": ["invalid", "partial", "ready"]},
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "seq", "epoch", "ms", "read_ms", "coordinate_frame", "game_tick", "reset"],
+      "properties": {
+        "source": {"enum": ["live", "replay", "mock"]},
+        "seq": {"type": "integer", "minimum": 0},
+        "epoch": {"type": "integer", "minimum": 0},
+        "ms": {"type": "number"},
+        "read_ms": {"type": "number", "minimum": 0},
+        "coordinate_frame": {"enum": ["world", "relative_world_axes"]},
+        "game_tick": {"type": ["integer", "null"], "minimum": 0},
+        "game_time_s": {"type": ["number", "null"], "minimum": 0},
+        "generation": {"type": ["integer", "null"], "minimum": 0},
+        "duplicate": {"type": "boolean"},
+        "error": {"type": ["string", "null"]},
+        "center_source": {"enum": ["role", "player", null]},
+        "center_delta_cm": {"type": ["number", "null"], "minimum": 0},
+        "feet_delta_cm": {"type": ["number", "null"], "minimum": 0},
+        "reset": {"enum": [null, "missing_pose", "slow_read", "sample_gap", "clock_reset", "position_jump",
+                           "binding_changed", "map_changed", "resume", "actor_mismatch", "clock_frozen", "read_failed"]}
+      }
+    },
+    "pose": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["feet_xyz_cm", "character_xyz_cm", "yaw", "pitch", "character_yaw"],
+      "properties": {
+        "feet_xyz_cm": {"$ref": "#/definitions/vector"},
+        "camera_xyz_cm": {"$ref": "#/definitions/vector"},
+        "character_xyz_cm": {"$ref": "#/definitions/vector"},
+        "yaw": {"type": "number"},
+        "pitch": {"type": "number"},
+        "character_yaw": {"type": "number"}
+      }
+    },
+    "command": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["forward", "right", "direction_active", "sprint_requested", "jump_requested", "gait_at_start"],
+      "properties": {
+        "forward": {"type": "number", "minimum": -1, "maximum": 1},
+        "right": {"type": "number", "minimum": -1, "maximum": 1},
+        "direction_active": {"type": "boolean"},
+        "sprint_requested": {"type": "boolean"},
+        "jump_requested": {"type": "boolean"},
+        "gait_at_start": {"enum": ["walk", "run", "unknown"]}
+      }
+    },
+    "velocity": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["source", "baseline_ms", "xyz_cm_s", "xy_cm_s", "forward_cm_s", "right_cm_s",
+                   "camera_yaw_deg_s", "character_yaw_deg_s"],
+      "properties": {
+        "source": {"enum": ["feet_delta", "game"]},
+        "baseline_ms": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "xyz_cm_s": {"$ref": "#/definitions/vector"},
+        "feet_delta_cm_s": {"anyOf": [{"$ref": "#/definitions/vector"}, {"type": "null"}]},
+        "feet_xy_cm_s": {"type": ["number", "null"], "minimum": 0},
+        "feet_z_cm_s": {"type": ["number", "null"]},
+        "feet_3d_cm_s": {"type": ["number", "null"], "minimum": 0},
+        "xy_cm_s": {"type": "number", "minimum": 0},
+        "forward_cm_s": {"type": "number"},
+        "right_cm_s": {"type": "number"},
+        "camera_yaw_deg_s": {"type": ["number", "null"]},
+        "character_yaw_deg_s": {"type": ["number", "null"]}
+      }
+    },
+    "stationary": {"type": ["boolean", "null"]},
+    "vertical_trend": {"enum": ["unknown", "rising", "falling", "level"]},
+    "support": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["source", "age_ms", "grounded", "mode", "sprinting", "base_id"],
+      "properties": {
+        "source": {"const": "game"},
+        "age_ms": {"$ref": "#/definitions/age"},
+        "grounded": {"type": ["boolean", "null"]},
+        "mode": {"type": ["string", "null"]},
+        "mode_code": {"type": ["integer", "null"], "minimum": 0},
+        "custom_code": {"type": ["integer", "null"], "minimum": 0},
+        "falling": {"type": ["boolean", "null"]},
+        "max_walk_speed_cm_s": {"type": ["number", "null"], "minimum": 0},
+        "max_speed_cm_s": {"type": ["number", "null"], "minimum": 0},
+        "gait": {"enum": ["walk", "run", "sprint", null]},
+          "gait_source": {"enum": ["movement_limits", "walk_mode", null]},
+        "sprinting": {"type": ["boolean", "null"]},
+        "base_id": {"type": ["string", "null"]}
+      }
+    },
+    "control": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["source", "age_ms", "context", "can_move", "can_jump", "can_sprint", "can_look"],
+      "properties": {
+        "source": {"const": "game"},
+        "age_ms": {"$ref": "#/definitions/age"},
+        "context": {"enum": ["world", "menu", "loading", "dialogue", "cutscene", "combat", "unknown"]},
+        "can_move": {"type": ["boolean", "null"]},
+        "can_jump": {"type": ["boolean", "null"]},
+        "can_sprint": {"type": ["boolean", "null"]},
+        "can_look": {"type": ["boolean", "null"]},
+        "paused": {"type": ["boolean", "null"]},
+        "player_controlled": {"type": ["boolean", "null"]},
+        "local_pawn": {"type": ["boolean", "null"]},
+        "cursor_visible": {"type": ["boolean", "null"]},
+        "move_ignored": {"type": ["boolean", "null"]},
+        "look_ignored": {"type": ["boolean", "null"]}
+      }
+    },
+    "stamina": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["source", "age_ms", "value", "max", "change_per_s"],
+      "properties": {
+        "source": {"enum": ["game", "hud"]},
+        "age_ms": {"$ref": "#/definitions/age"},
+        "value": {"type": "number", "minimum": 0},
+        "max": {"type": "number", "exclusiveMinimum": 0},
+        "change_per_s": {"type": ["number", "null"]}
+      }
+    },
+    "world": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["source", "age_ms", "map_id", "instance_id", "surface_id", "floor_id"],
+      "properties": {
+        "source": {"enum": ["game", "combined"]},
+        "age_ms": {"$ref": "#/definitions/age"},
+        "map_id": {"type": "string"},
+        "instance_id": {"type": ["string", "null"]},
+        "surface_id": {"type": ["string", "null"]},
+        "floor_id": {"type": ["string", "null"]}
+      }
+    },
+    "progress": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["segment_id", "age_ms", "along_cm", "lateral_cm", "remaining_cm",
+                   "surface_matches", "height_ok", "within_xy", "blocked", "arrived"],
+      "properties": {
+        "segment_id": {"type": "string"},
+        "age_ms": {"$ref": "#/definitions/age"},
+        "along_cm": {"type": "number"},
+        "lateral_cm": {"type": "number"},
+        "remaining_cm": {"type": "number", "minimum": 0},
+        "surface_matches": {"type": ["boolean", "null"]},
+        "height_ok": {"type": ["boolean", "null"]},
+        "within_xy": {"type": ["boolean", "null"]},
+        "blocked": {"type": ["boolean", "null"]},
+        "arrived": {"type": ["boolean", "null"]}
+      }
+    }
+  },
+  "definitions": {
+    "vector": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+    "age": {"type": "number", "minimum": 0}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"quality": {"const": "invalid"}}},
+      "then": {"properties": {"pose": {"type": "null"}, "velocity": {"type": "null"},
+                              "stationary": {"type": "null"}, "vertical_trend": {"const": "unknown"},
+                              "progress": {"type": "null"}}},
+      "else": {"properties": {"pose": {"type": "object"}}}
+    },
+    {
+      "if": {"properties": {"quality": {"const": "ready"}}},
+      "then": {"properties": {
+        "sample": {"properties": {"source": {"const": "live"}, "coordinate_frame": {"const": "world"},
+                                  "read_ms": {"maximum": 150}, "reset": {"type": "null"}}},
+        "velocity": {"type": "object"}, "stationary": {"type": "boolean"},
+        "control": {"type": "object", "properties": {"can_move": {"type": "boolean"}, "age_ms": {"maximum": 150}}},
+        "support": {"type": "object", "properties": {"grounded": {"type": "boolean"}, "age_ms": {"maximum": 150}}},
+        "world": {"type": "object", "properties": {"age_ms": {"maximum": 500}}}
+      }}
+    },
+    {
+      "if": {"properties": {"progress": {"type": "object", "properties": {"arrived": {"const": true}}}}},
+      "then": {"properties": {
+        "quality": {"const": "ready"},
+        "stationary": {"const": true},
+        "support": {"properties": {"grounded": {"const": true}}},
+        "control": {"properties": {"context": {"const": "world"}}},
+        "world": {"properties": {"surface_id": {"type": "string"}, "instance_id": {"type": "string"}}},
+        "progress": {"properties": {"surface_matches": {"const": true}, "height_ok": {"const": true},
+                                   "within_xy": {"const": true}, "age_ms": {"maximum": 150},
+                                   "blocked": {"const": false}}}
+      }}
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+meta:
+  role: user_tool
+  domain: 导航
+  title: 连续跟随地面路线
+  description: 默认用 W、步态和双轴镜头沿可走的路线移动，途中自动回线。只判定终点到达，另报停稳位置及可选的终点视角。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: points_cm
+      type: list
+      required: true
+      min: 1
+      max: 2048
+      description: 按顺序给出折线的脚底世界坐标 [[x,y,z],...]，单位厘米。中间坐标描述线形，最后一点为终点。
+    - {name: includes_start, type: boolean, default: false, description: 折线已含规划起点时开启，连续跟线从当前投影接入}
+    - {name: radius_cm, type: number, min: 1, max: 250, default: 35, description: 终点水平容差}
+    - {name: tolerance_z_cm, type: number, min: 1, max: 150, default: 20, description: 终点高差容差}
+    - {name: pass_radius_cm, type: number, min: 1, max: 1000, default: 60, description: 仅旧版八方向策略使用的途经点半径}
+    - {name: corridor_cm, type: number, min: 1, max: 1000, default: 120, description: 默认用于统计偏离和调节回线，旧版八方向策略越界会停止}
+    - {name: timeout_ms, type: number, strict_integer: true, min: 500, max: 300000, default: 60000, description: 主动控制时限，长路线可调至 300000 毫秒}
+    - {name: allow_sprint, type: boolean, default: true, description: 长直段允许按住左 Shift}
+    - {name: steer_camera, type: boolean, default: true, description: 默认按住 W 并转动镜头。关闭后使用原有锁定镜头的八方向策略}
+    - {name: allow_grade, type: boolean, default: false, description: 允许已确认连通的坡道和楼梯，中途高差仅供取样和记录}
+    - {name: aim_xyz_cm, type: list, min: 3, max: 3, nullable: true, default: null, description: 停点处应注视的世界 XYZ 厘米坐标。与指定角度互斥}
+    - {name: end_yaw, type: number, min: -180, max: 180, nullable: true, default: null, description: 停稳后的绝对水平角，向右为正}
+    - {name: end_pitch, type: number, min: -90, max: 90, nullable: true, default: null, description: 停稳后的绝对俯仰角，向上为正}
+    - {name: record, type: boolean, default: true, description: 保存同步输入与动作观测}
+
+steps:
+  follow:
+    action: follow_ground_path
+    params:
+      points_cm: "{{ inputs.points_cm }}"
+      includes_start: "{{ inputs.includes_start }}"
+      radius_cm: "{{ inputs.radius_cm }}"
+      tolerance_z_cm: "{{ inputs.tolerance_z_cm }}"
+      pass_radius_cm: "{{ inputs.pass_radius_cm }}"
+      corridor_cm: "{{ inputs.corridor_cm }}"
+      timeout_ms: "{{ inputs.timeout_ms }}"
+      allow_sprint: "{{ inputs.allow_sprint }}"
+      steer_camera: "{{ inputs.steer_camera }}"
+      allow_grade: "{{ inputs.allow_grade }}"
+      aim_xyz_cm: "{{ inputs.aim_xyz_cm }}"
+      end_yaw: "{{ inputs.end_yaw }}"
+      end_pitch: "{{ inputs.end_pitch }}"
+      record: "{{ inputs.record }}"
+
+returns:
+  follow: "{{ nodes.follow.output }}"

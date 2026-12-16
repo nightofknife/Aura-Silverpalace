@@ -21,6 +21,10 @@ runtime:
     focus_before_input: false
     windows:
       background_keyboard: true
+      # Only the existing game look channel. Never activate the game or move the desktop cursor.
+      background_camera: true
+      # Timed character movement. The game is configured to hold Shift for sprint.
+      background_movement: true
       accessible_buttons: true
       # Opt in to one visible Poco UI snapshot per candidate button. No system input.
       poco_button_guard: false

@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-15",
+  "client": "1.0.0.26",
+  "build": "pointer_006",
+  "client_size": [
+    1280,
+    720
+  ],
+  "window": "background, unminimized",
+  "hud": "keyboard",
+  "angle_unit": "deg",
+  "alt_comparison": {
+    "axis_yaw": 0.5,
+    "repeat": 12,
+    "normal_layer": true,
+    "trials": [
+      {
+        "hud": "compact",
+        "held": false,
+        "right": 4.3125,
+        "left": -4.3125
+      },
+      {
+        "hud": "expanded",
+        "held": true,
+        "right": 0.0,
+        "left": 0.0
+      },
+      {
+        "hud": "compact",
+        "held": false,
+        "right": 4.125,
+        "left": -4.3125
+      }
+    ]
+  },
+  "session_examples": {
+    "auto_release_alt_disabled": "camera_alt_active",
+    "recover": {
+      "initial_hud": "expanded",
+      "alt_released": true,
+      "delta_yaw": 6.80505,
+      "delta_pitch": -2.01405,
+      "verified": true
+    },
+    "delta": {
+      "initial_hud": "compact",
+      "alt_released": false,
+      "delta_yaw": 9.02206,
+      "delta_pitch": -3.00665,
+      "verified": true
+    },
+    "hold": {
+      "initial_hud": "compact",
+      "alt_released": false,
+      "delta_yaw": -5.85,
+      "delta_pitch": 1.56,
+      "verified": true
+    }
+  },
+  "task": "tasks:background_camera.yaml",
+  "cli": [
+    {
+      "mode": "relative",
+      "target_yaw": 147.305886,
+      "target_pitch": -5.155114,
+      "delta_yaw": -39.91499,
+      "delta_pitch": 6.00139,
+      "tolerance": 0.35,
+      "elapsed_ms": 1566.87,
+      "verified": true,
+      "cli_total_ms": 7798.81,
+      "measured_500ms": {
+        "yaw_error": -0.085011,
+        "pitch_error": -0.001394,
+        "drift_yaw": 0.0,
+        "drift_pitch": 0.0,
+        "player_displacement_cm": 0.0
+      }
+    },
+    {
+      "mode": "point",
+      "target_yaw": -112.694114,
+      "target_pitch": -16.155114,
+      "delta_yaw": 99.81706,
+      "delta_pitch": -11.0014,
+      "tolerance": 0.35,
+      "elapsed_ms": 2759.98,
+      "verified": true,
+      "cli_total_ms": 9080.42,
+      "measured_500ms": {
+        "yaw_error": 0.097934,
+        "pitch_error": 4e-06,
+        "drift_yaw": 0.0,
+        "drift_pitch": 0.0,
+        "player_displacement_cm": 0.0
+      },
+      "point_distance_cm": 1000.0
+    },
+    {
+      "mode": "absolute",
+      "target_yaw": -176.200364,
+      "target_pitch": -11.355114,
+      "delta_yaw": -63.40832,
+      "delta_pitch": 4.8,
+      "tolerance": 0.1,
+      "elapsed_ms": 2189.21,
+      "verified": true,
+      "cli_total_ms": 8890.17,
+      "measured_500ms": {
+        "yaw_error": 0.0,
+        "pitch_error": 3e-06,
+        "drift_yaw": 0.0,
+        "drift_pitch": 0.0,
+        "player_displacement_cm": 0.0
+      }
+    }
+  ],
+  "cli_window_samples": {
+    "samples": 1835,
+    "foreground_game": 0,
+    "cursor_change": 0,
+    "clip_change": 0,
+    "captured": 0
+  },
+  "same_service_after_restore": true
+}

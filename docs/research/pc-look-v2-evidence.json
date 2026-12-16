@@ -1,0 +1,723 @@
+{
+  "map_version": "1.0.0.28",
+  "control": "PC background continuous look",
+  "calibration": {
+    "hz": 20,
+    "yaw_dps": 120,
+    "pitch_dps": 64,
+    "look_profile": "pc_look_rate.v2",
+    "look_grid": 100
+  },
+  "stimulus": {
+    "profile": "pc_look_rate.v2",
+    "calls": 15,
+    "scale": 1.0,
+    "gain": 8.0
+  },
+  "simulator": "pc-look-0.3.1",
+  "episode": "1865ebbfa302498ab2cd16a02e038f58",
+  "recorded_at": "2026-12-16T18:54:01.200531+00:00",
+  "source_sha256": "3a838644ef1e1f29a94199b037ac987ac6877ddd8c780437c3de9f58c7d66b22",
+  "measurement": "Rotation from the last usable pose before the first nonzero command to a pose at least 340ms after zero. Rate uses elapsed time from first request to zero. Single detents are angle tests only.",
+  "camera_tests": [
+    {
+      "name": "one_step",
+      "axes_yaw_pitch": [
+        0.01,
+        0.01
+      ],
+      "decisions": 1,
+      "to_zero_ms": 65.466,
+      "measured_yaw_deg": 0.06,
+      "measured_pitch_deg": 0.032,
+      "active_yaw_dps": 0.91651,
+      "active_pitch_dps": 0.4888
+    },
+    {
+      "name": "one_step_back",
+      "axes_yaw_pitch": [
+        -0.01,
+        -0.01
+      ],
+      "decisions": 1,
+      "to_zero_ms": 50.309,
+      "measured_yaw_deg": -0.06,
+      "measured_pitch_deg": -0.032,
+      "active_yaw_dps": -1.19263,
+      "active_pitch_dps": -0.63607
+    },
+    {
+      "name": "left",
+      "axes_yaw_pitch": [
+        -1.0,
+        0.0
+      ],
+      "decisions": 20,
+      "to_zero_ms": 999.984,
+      "measured_yaw_deg": -120.0,
+      "measured_pitch_deg": 0.0,
+      "active_yaw_dps": -120.00192,
+      "active_pitch_dps": 0.0
+    },
+    {
+      "name": "right",
+      "axes_yaw_pitch": [
+        1.0,
+        0.0
+      ],
+      "decisions": 20,
+      "to_zero_ms": 1000.559,
+      "measured_yaw_deg": 120.0,
+      "measured_pitch_deg": 0.0,
+      "active_yaw_dps": 119.93296,
+      "active_pitch_dps": 0.0
+    },
+    {
+      "name": "pitch_a",
+      "axes_yaw_pitch": [
+        0.0,
+        -1.0
+      ],
+      "decisions": 8,
+      "to_zero_ms": 399.808,
+      "measured_yaw_deg": 0.0,
+      "measured_pitch_deg": -25.6,
+      "active_yaw_dps": 0.0,
+      "active_pitch_dps": -64.03073
+    },
+    {
+      "name": "pitch_b",
+      "axes_yaw_pitch": [
+        0.0,
+        1.0
+      ],
+      "decisions": 8,
+      "to_zero_ms": 400.341,
+      "measured_yaw_deg": 0.0,
+      "measured_pitch_deg": 25.599999,
+      "active_yaw_dps": 0.0,
+      "active_pitch_dps": 63.94548
+    }
+  ],
+  "maximum_feet_displacement_cm": 0.0,
+  "camera_return_error_deg": [
+    0.0,
+    -1e-06
+  ],
+  "keyboard_events": 0,
+  "camera_events": 64,
+  "last_input": [
+    0,
+    0
+  ],
+  "held_keys": [],
+  "training": {
+    "sha256": "4cb0684f7b7724004cf5291ef3a53e9633ed9e3a4ced1072afc44a84c12187ff",
+    "horizon_m": 12,
+    "seed": 701147,
+    "device": "cuda",
+    "epochs": 54,
+    "decisions": 440151,
+    "trajectories": 2440,
+    "sources": {
+      "2401101": "0b7264825d260e6d30596f05ccb2e12b727cc94684b52dfa59197f53f188c598",
+      "2401102": "30a635772791fe48030c9bde99c7db96384f61c70fb6478c12272926eaf75c9a"
+    },
+    "calibration": {
+      "hz": 20,
+      "yaw_dps": 120,
+      "pitch_dps": 64,
+      "look_profile": "pc_look_rate.v2",
+      "look_grid": 100
+    },
+    "training_error": [
+      0.02243548259139061,
+      0.017448145896196365,
+      0.01895681582391262,
+      0.11367440968751907
+    ]
+  },
+  "trained_weights_sha256": "4cb0684f7b7724004cf5291ef3a53e9633ed9e3a4ced1072afc44a84c12187ff",
+  "previous_weights_sha256": "3fb4392cee8c00941f1a31a1552dc25cb9b1b7338f6f3e53fe7a7146910b5fe0",
+  "evaluation_scope": "Simulated W locomotion at the new rate and grid. Active smooth recovery is the True group. No new live traversal.",
+  "map_hash": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "wide_route_m": 631.4002,
+  "candidate_v1_at_new_rate": {
+    "wide": {
+      "count": 12,
+      "aimed": 11,
+      "mean_aimed_s": 126.0455,
+      "max_stop_error_cm": 147.96,
+      "min_swept_margin_cm": 33.9383,
+      "results": [
+        {
+          "status": "aimed",
+          "time": 125.95,
+          "peak": 55.29,
+          "rest": 8.25,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "lagged",
+            0,
+            23510
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 126,
+          "peak": 52.35,
+          "rest": 10.73,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "lagged",
+            0.025,
+            23511
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 126.8,
+          "peak": 49.8,
+          "rest": 3.74,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0,
+            "instant",
+            0.025,
+            23512
+          ]
+        },
+        {
+          "status": "outside",
+          "time": 110.4,
+          "peak": 147.96,
+          "rest": 147.96,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0.1,
+            "lagged",
+            0.05,
+            23513
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 126.15,
+          "peak": 56.38,
+          "rest": 8.22,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "lagged",
+            0.035,
+            8827110
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 127.25,
+          "peak": 53.71,
+          "rest": 5.19,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0.3,
+            "lagged",
+            0.05,
+            8827111
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 126.6,
+          "peak": 55.38,
+          "rest": 8.43,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0,
+            "lagged",
+            0.036,
+            8827112
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 125.4,
+          "peak": 49.3,
+          "rest": 4.69,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "instant",
+            0.05,
+            8827113
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 125.2,
+          "peak": 54.86,
+          "rest": 8.56,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0.1,
+            "lagged",
+            0.065,
+            8827114
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 126.1,
+          "peak": 55.89,
+          "rest": 5.37,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "lagged",
+            0.01,
+            8827115
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 124.7,
+          "peak": 51.71,
+          "rest": 7.73,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0.5,
+            "instant",
+            0.04,
+            8827116
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 126.35,
+          "peak": 53.81,
+          "rest": 3.92,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0,
+            "lagged",
+            0.075,
+            8827117
+          ]
+        }
+      ]
+    },
+    "plaza": {
+      "count": 60,
+      "arrived": 60,
+      "settled": 60,
+      "outcomes": {
+        "settled": 60
+      },
+      "seconds": 726.45,
+      "peak_cm": 74.021,
+      "p95_of_peaks_cm": 69.64,
+      "short_requests": 97,
+      "frames_by_gait": {
+        "run": 7528,
+        "sprint": 4074,
+        "walk": 2467
+      },
+      "recovered": null,
+      "median_recovery_ms": null
+    },
+    "random": {
+      "count": 256,
+      "arrived": 256,
+      "settled": 256,
+      "outcomes": {
+        "settled": 256
+      },
+      "seconds": 2137.05,
+      "peak_cm": 72.962,
+      "p95_of_peaks_cm": 67.75,
+      "short_requests": 193,
+      "frames_by_gait": {
+        "run": 14342,
+        "sprint": 19056,
+        "walk": 8630
+      },
+      "recovered": null,
+      "median_recovery_ms": null
+    },
+    "recovery": {
+      "False": {
+        "count": 80,
+        "arrived": 80,
+        "settled": 80,
+        "outcomes": {
+          "settled": 80
+        },
+        "seconds": 799.05,
+        "peak_cm": 205.178,
+        "p95_of_peaks_cm": 185.11,
+        "short_requests": 80,
+        "frames_by_gait": {
+          "run": 4436,
+          "sprint": 8701,
+          "walk": 2844
+        },
+        "recovered": 80,
+        "median_recovery_ms": 1550.0
+      },
+      "True": {
+        "count": 80,
+        "arrived": 80,
+        "settled": 80,
+        "outcomes": {
+          "settled": 80
+        },
+        "seconds": 764.1,
+        "peak_cm": 205.178,
+        "p95_of_peaks_cm": 184.9,
+        "short_requests": 81,
+        "frames_by_gait": {
+          "run": 4323,
+          "sprint": 8883,
+          "walk": 2076
+        },
+        "recovered": 80,
+        "median_recovery_ms": 1125.0
+      }
+    }
+  },
+  "active_v2": {
+    "wide": {
+      "count": 12,
+      "aimed": 12,
+      "mean_aimed_s": 127.95,
+      "max_stop_error_cm": 10.1,
+      "min_swept_margin_cm": 78.7047,
+      "results": [
+        {
+          "status": "aimed",
+          "time": 130,
+          "peak": 40.34,
+          "rest": 3.61,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "lagged",
+            0,
+            23510
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 129.05,
+          "peak": 39.34,
+          "rest": 5.82,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "lagged",
+            0.025,
+            23511
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 128.4,
+          "peak": 40.85,
+          "rest": 9.17,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0,
+            "instant",
+            0.025,
+            23512
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 121.4,
+          "peak": 111.12,
+          "rest": 10.1,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0.1,
+            "lagged",
+            0.05,
+            23513
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 128.65,
+          "peak": 39.88,
+          "rest": 4.88,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "lagged",
+            0.035,
+            8827110
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 128.35,
+          "peak": 40.33,
+          "rest": 9.53,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0.3,
+            "lagged",
+            0.05,
+            8827111
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 128.95,
+          "peak": 40,
+          "rest": 8.2,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0,
+            "lagged",
+            0.036,
+            8827112
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 127.55,
+          "peak": 40.1,
+          "rest": 7.06,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "instant",
+            0.05,
+            8827113
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 127.7,
+          "peak": 40.5,
+          "rest": 7.6,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0.1,
+            "lagged",
+            0.065,
+            8827114
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 129.9,
+          "peak": 42.07,
+          "rest": 7.04,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            1.1,
+            "lagged",
+            0.01,
+            8827115
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 126.85,
+          "peak": 47.88,
+          "rest": 5,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0.5,
+            "instant",
+            0.04,
+            8827116
+          ]
+        },
+        {
+          "status": "aimed",
+          "time": 128.6,
+          "peak": 43.61,
+          "rest": 5.1,
+          "max_yaw_axis": 1,
+          "max_pitch_axis": 1,
+          "params": [
+            0,
+            "lagged",
+            0.075,
+            8827117
+          ]
+        }
+      ]
+    },
+    "plaza": {
+      "count": 60,
+      "arrived": 60,
+      "settled": 60,
+      "outcomes": {
+        "settled": 60
+      },
+      "seconds": 758.05,
+      "peak_cm": 51.161,
+      "p95_of_peaks_cm": 50.47,
+      "short_requests": 88,
+      "frames_by_gait": {
+        "run": 8451,
+        "sprint": 3597,
+        "walk": 2629
+      },
+      "recovered": null,
+      "median_recovery_ms": null
+    },
+    "random": {
+      "count": 256,
+      "arrived": 256,
+      "settled": 256,
+      "outcomes": {
+        "settled": 256
+      },
+      "seconds": 2171.45,
+      "peak_cm": 59.008,
+      "p95_of_peaks_cm": 51.42,
+      "short_requests": 104,
+      "frames_by_gait": {
+        "run": 14544,
+        "sprint": 18982,
+        "walk": 9175
+      },
+      "recovered": null,
+      "median_recovery_ms": null
+    },
+    "recovery": {
+      "False": {
+        "count": 80,
+        "arrived": 74,
+        "settled": 74,
+        "outcomes": {
+          "settled": 74,
+          "timeout": 6
+        },
+        "seconds": 763.95,
+        "peak_cm": 191.805,
+        "p95_of_peaks_cm": 185.28,
+        "short_requests": 54,
+        "frames_by_gait": {
+          "run": 4841,
+          "sprint": 8021,
+          "walk": 2417
+        },
+        "recovered": 74,
+        "median_recovery_ms": 1025.0
+      },
+      "True": {
+        "count": 80,
+        "arrived": 80,
+        "settled": 80,
+        "outcomes": {
+          "settled": 80
+        },
+        "seconds": 782.65,
+        "peak_cm": 191.805,
+        "p95_of_peaks_cm": 185.15,
+        "short_requests": 34,
+        "frames_by_gait": {
+          "run": 5295,
+          "sprint": 8300,
+          "walk": 2058
+        },
+        "recovered": 80,
+        "median_recovery_ms": 1100.0
+      }
+    },
+    "extra_random_seed_7807181": {
+      "count": 256,
+      "arrived": 256,
+      "settled": 256,
+      "outcomes": {
+        "settled": 256
+      },
+      "seconds": 2140.2,
+      "peak_cm": 61.48,
+      "p95_of_peaks_cm": 52.27,
+      "short_requests": 116,
+      "frames_by_gait": {
+        "run": 15172,
+        "sprint": 17969,
+        "walk": 8920
+      },
+      "recovered": null,
+      "median_recovery_ms": null
+    }
+  },
+  "checks": {
+    "v2": {
+      "trajectories": 2440,
+      "frames": 440151,
+      "labels": 201,
+      "profile": "pc_look_rate.v2"
+    },
+    "parity": {
+      "samples": 2876,
+      "raw_max_error": 1.0967254638671875e-05,
+      "quantized_mismatch": 0,
+      "gaits_unequal": 0
+    },
+    "v1": {
+      "trajectories": 2437,
+      "frames": 465113,
+      "labels": 41,
+      "profile": "pc_look_rate.v1"
+    },
+    "mixed_rejected": true,
+    "stationary": {
+      "profile": {
+        "profile": "pc_look_rate.v2",
+        "calls": 15,
+        "scale": 1.0,
+        "gain": 8.0
+      },
+      "read_frames": 129,
+      "inputs": 64,
+      "replay_gain": 8.0
+    },
+    "old_pc_loop": {
+      "profile": {
+        "profile": "pc_look_rate.v1",
+        "calls": 7,
+        "scale": 1.0,
+        "gain": 4.0
+      },
+      "read_frames": 2607,
+      "inputs": 2575,
+      "replay_gain": 4.0
+    }
+  },
+  "motion_eval_offline_only": true
+}

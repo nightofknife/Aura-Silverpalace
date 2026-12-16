@@ -1,0 +1,30 @@
+meta:
+  role: user_tool
+  domain: 导航
+  title: 连续后台移动与训练采样
+  description: 连续执行方向、步态和视角操作，记录实际位移、速度和输入事件，结束后核对停稳。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: steps
+      # Preserve numeric/boolean types. DriveScript validates every field before opening a session.
+      type: list
+      required: true
+      min: 1
+      max: 256
+      description: 每段指定 duration_ms，可选 forward、right、gait、sprint、look_yaw、look_pitch、jump_id、revision。镜头两轴范围 −1 到 +1，步长 0.01，水平满速 120°/秒，俯仰满速 64°/秒。每段至少 100 毫秒，总计最多 60 秒。
+    - {name: hz, type: number, strict_integer: true, min: 10, max: 60, default: 20}
+    - {name: restore_gait, type: boolean, default: true, description: 正常结束停稳后恢复起始跑走设置}
+    - {name: record, type: boolean, default: true, description: 将训练轨迹写入 logs/silver_city/drive}
+
+steps:
+  drive:
+    action: continuous_movement
+    params:
+      steps: "{{ inputs.steps }}"
+      hz: "{{ inputs.hz }}"
+      restore_gait: "{{ inputs.restore_gait }}"
+      record: "{{ inputs.record }}"
+
+returns:
+  drive: "{{ nodes.drive.output }}"

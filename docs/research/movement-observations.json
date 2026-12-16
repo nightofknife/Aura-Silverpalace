@@ -1,0 +1,342 @@
+{
+  "date": "2026-12-15",
+  "platform": "Windows PC",
+  "client": "1.0.0.26",
+  "build": "pointer_006",
+  "client_size": [
+    1280,
+    720
+  ],
+  "keyboard": "Chinese HUD, hold left Shift",
+  "official": {
+    "session": {
+      "confirmed_stop_drift_cm": 0.0,
+      "home_offset_cm": 82.521,
+      "final_gait": "run",
+      "yaw_difference_deg": -0.087334,
+      "same_service": true,
+      "desktop_samples": 5768,
+      "game_foreground": 0,
+      "mouse_captured": 0,
+      "clip_changes": 0,
+      "mouse_differed_from_initial_samples": 5767
+    },
+    "verified_segments": 20,
+    "max_drift_360ms_after_task_cm": 0.0,
+    "cli_success": [
+      "cli_sprint_jump",
+      "cli_turn",
+      "cli_stop"
+    ],
+    "directions_columns": [
+      "keys",
+      "input_ms",
+      "expected_deg",
+      "observed_deg",
+      "error_deg",
+      "net_xy_cm",
+      "travel_after_key_up_cm"
+    ],
+    "directions": [
+      [
+        "W",
+        423.33,
+        0.0,
+        0.137,
+        0.137,
+        200.776,
+        116.42
+      ],
+      [
+        "S",
+        426.55,
+        180.0,
+        -179.708,
+        0.292,
+        201.41,
+        121.159
+      ],
+      [
+        "A",
+        422.46,
+        -90.0,
+        -89.763,
+        0.237,
+        184.46,
+        91.039
+      ],
+      [
+        "D",
+        420.9,
+        90.0,
+        89.38,
+        -0.62,
+        201.921,
+        120.568
+      ],
+      [
+        "WA",
+        424.28,
+        -45.0,
+        -42.803,
+        2.197,
+        218.921,
+        94.266
+      ],
+      [
+        "WD",
+        425.44,
+        45.0,
+        44.949,
+        -0.051,
+        225.154,
+        89.878
+      ],
+      [
+        "SA",
+        420.81,
+        -135.0,
+        -135.049,
+        -0.049,
+        200.741,
+        118.926
+      ],
+      [
+        "SD",
+        420.48,
+        135.0,
+        135.109,
+        0.109,
+        198.578,
+        121.032
+      ]
+    ],
+    "other_moves": {
+      "walk": {
+        "distance_xy_cm": 141.438,
+        "input_ms": 670.7,
+        "expected_bearing": 0.0,
+        "relative_bearing": -0.056,
+        "after_release_xy_cm": 95.759,
+        "release_sample_offset_ms": 2.14,
+        "settle_ms": 1762.7,
+        "keys": [
+          "w"
+        ],
+        "peak_speed_cm_s": 116.59
+      },
+      "jump": {
+        "distance_xy_cm": 0.0,
+        "input_ms": 150.0,
+        "jump_rise_cm": 165.54,
+        "after_release_xy_cm": 0.0,
+        "release_sample_offset_ms": 9.09,
+        "settle_ms": 861.95,
+        "keys": [
+          "space"
+        ]
+      },
+      "moving_jump": {
+        "distance_xy_cm": 290.107,
+        "input_ms": 491.78,
+        "expected_bearing": 180.0,
+        "relative_bearing": 178.604,
+        "delta_yaw": -0.0867,
+        "yaw_while_moving": -0.0867,
+        "jump_rise_cm": 159.263,
+        "after_release_xy_cm": 180.978,
+        "release_sample_offset_ms": -3.52,
+        "settle_ms": 867.34,
+        "keys": [
+          "s",
+          "space"
+        ]
+      },
+      "cli_turn": {
+        "distance_xy_cm": 373.039,
+        "input_ms": 810.82,
+        "expected_bearing": 0.0,
+        "relative_bearing": 6.904,
+        "delta_yaw": 14.1252,
+        "yaw_while_moving": 14.1252,
+        "after_release_xy_cm": 130.477,
+        "release_sample_offset_ms": -7.22,
+        "settle_ms": 1040.48,
+        "keys": [
+          "w"
+        ]
+      },
+      "vector": {
+        "distance_xy_cm": 243.542,
+        "input_ms": 675.12,
+        "expected_bearing": 21.801,
+        "relative_bearing": 23.284,
+        "delta_yaw": 3.2843,
+        "yaw_while_moving": 1.03,
+        "after_release_xy_cm": 78.646,
+        "release_sample_offset_ms": 8.96,
+        "settle_ms": 1101.35,
+        "axis_updates": 35,
+        "keys": []
+      },
+      "vector_back": {
+        "distance_xy_cm": 227.978,
+        "input_ms": 672.16,
+        "expected_bearing": -158.199,
+        "relative_bearing": -158.61,
+        "delta_yaw": -0.0634,
+        "yaw_while_moving": -0.0634,
+        "after_release_xy_cm": 62.475,
+        "release_sample_offset_ms": 7.86,
+        "settle_ms": 1012.5,
+        "axis_updates": 34,
+        "keys": []
+      }
+    },
+    "cross_session_stop": {
+      "requested_duration_ms": 1680,
+      "interruption_ms_since_call": 906,
+      "result": "movement_interrupted",
+      "confirmed_stationary": true,
+      "drift_after_350ms_cm": 0.0
+    },
+    "telemetry": {
+      "samples": 864,
+      "read_ms": {
+        "p50": 11.03,
+        "p95": 19.46,
+        "max": 28.23
+      },
+      "spacing_ms": {
+        "p50": 38.26,
+        "p95": 68.67,
+        "max": 82.89
+      }
+    }
+  },
+  "same_duration_comparison": {
+    "normal": {
+      "distance_xy_cm": 729.098,
+      "input_ms": 1410.76,
+      "expected_bearing": 0.0,
+      "relative_bearing": -1.051,
+      "after_release_xy_cm": 141.065,
+      "release_sample_offset_ms": 3.19,
+      "settle_ms": 1262.57,
+      "keys": [
+        "w"
+      ],
+      "peak_speed_cm_s": 521.6
+    },
+    "lshift": {
+      "distance_xy_cm": 938.951,
+      "input_ms": 1411.7,
+      "expected_bearing": 0.0,
+      "relative_bearing": 0.083,
+      "delta_yaw": -0.0389,
+      "yaw_while_moving": -0.0389,
+      "sprint_peak_cm_s": 743.24,
+      "after_release_xy_cm": 189.582,
+      "release_sample_offset_ms": 10.38,
+      "settle_ms": 1646.98,
+      "keys": [
+        "w",
+        "shift"
+      ],
+      "peak_speed_cm_s": 819.71
+    }
+  },
+  "previous_unexpected_acceleration": {
+    "context": "S only immediately after sprint jump before logical release was added",
+    "peak_cm_s": 765.7
+  },
+  "release_regression": {
+    "session": {
+      "confirmed_stop_drift_cm": 0.0,
+      "home_offset_cm": 7.691,
+      "final_gait": "run",
+      "yaw_difference_deg": 0.240213,
+      "same_service": true,
+      "desktop_samples": 2751,
+      "game_foreground": 0,
+      "mouse_captured": 0,
+      "clip_changes": 0,
+      "mouse_differed_from_initial_samples": 0
+    },
+    "cycles": [
+      {
+        "sprint_jump": {
+          "distance_xy_cm": 983.572,
+          "input_ms": 1230.68,
+          "expected_bearing": 0.0,
+          "relative_bearing": 0.053,
+          "jump_rise_cm": 161.748,
+          "sprint_peak_cm_s": 727.64,
+          "sprint_sustained_ms": 539.9,
+          "after_release_xy_cm": 360.045,
+          "release_sample_offset_ms": 3.54,
+          "settle_ms": 840.15,
+          "keys": [
+            "w",
+            "left_shift",
+            "space"
+          ]
+        },
+        "logical_release": true,
+        "jump_at_ms": 830,
+        "ordinary_return_peak_cm_s": 468.84,
+        "ordinary_return_sprint_observed": false
+      },
+      {
+        "sprint_jump": {
+          "distance_xy_cm": 864.59,
+          "input_ms": 1020.87,
+          "expected_bearing": 0.0,
+          "relative_bearing": -0.072,
+          "delta_yaw": -0.0395,
+          "yaw_while_moving": -0.0395,
+          "jump_rise_cm": 159.214,
+          "sprint_peak_cm_s": 712.65,
+          "sprint_sustained_ms": 313.1,
+          "after_release_xy_cm": 386.36,
+          "release_sample_offset_ms": 10.18,
+          "settle_ms": 857.75,
+          "keys": [
+            "w",
+            "left_shift",
+            "space"
+          ]
+        },
+        "logical_release": true,
+        "jump_at_ms": 670,
+        "ordinary_return_peak_cm_s": 472.39,
+        "ordinary_return_sprint_observed": false
+      },
+      {
+        "sprint_jump": {
+          "distance_xy_cm": 1044.464,
+          "input_ms": 1320.53,
+          "expected_bearing": 0.0,
+          "relative_bearing": -0.013,
+          "delta_yaw": -0.039,
+          "yaw_while_moving": -0.039,
+          "jump_rise_cm": 159.412,
+          "sprint_peak_cm_s": 725.53,
+          "sprint_sustained_ms": 643.0,
+          "after_release_xy_cm": 363.403,
+          "release_sample_offset_ms": 2.29,
+          "settle_ms": 857.65,
+          "keys": [
+            "w",
+            "left_shift",
+            "space"
+          ]
+        },
+        "logical_release": true,
+        "jump_at_ms": 910,
+        "ordinary_return_peak_cm_s": 472.33,
+        "ordinary_return_sprint_observed": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "schema": "silver_city.wide65.pc.v1",
+  "map_version": "1.0.0.28",
+  "mesh": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "reference_sha256": "29de96d8e60b4e042d0bf9693b6f9197683efa41f7a99e1d84b6352faced0cb4",
+  "model": "3fb4392cee8c00941f1a31a1552dc25cb9b1b7338f6f3e53fe7a7146910b5fe0",
+  "episode": "6476aa8590794ebda67746fa7bb55139",
+  "trace_sha256": "4d62f2b633ab523c764c0fe322e6b0e9fa93c645dafab65846cb83247dd728c7",
+  "replay_mismatch_seq": [],
+  "active_s": 130.613117,
+  "nominal_m": 631.4,
+  "walked_xy_m": 632.70793,
+  "effective_m_s": 4.8341,
+  "progress_m": 631.4,
+  "arrivals": 1,
+  "released": true,
+  "terminal": "outside",
+  "position_ok": false,
+  "aim_ok": false,
+  "path_ok": true,
+  "anchor_cm": [
+    172711.865234375,
+    36366.78466796875,
+    32123.825073242188
+  ],
+  "final_cm": [
+    172687.47892,
+    36397.94959,
+    32124.834287
+  ],
+  "end_xy_cm": 39.572,
+  "end_z_cm": 1.009,
+  "peak_online_error_cm": 272.317,
+  "active_samples": 2588,
+  "active_commands": 2587,
+  "video_clock_offset_s": 1.0872921999980463,
+  "peak_online_at_video_s": 99.4207,
+  "recovery_at_video_s": 102.1293,
+  "recovery_from_peak_s": 2.7086,
+  "nearest_xy_max_cm": 53.995,
+  "nearest_xy_max_video_s": 51.0239,
+  "nearest_xy_median_by_frame_cm": 6.457,
+  "nearest_xy_p95_by_distance_cm": 28.667,
+  "inside_35_cm_by_distance_pct": 97.044,
+  "opening_video_s": 102.829,
+  "opening_cross_x_cm": 169841.489,
+  "opening_cross_y_cm": 25180.0,
+  "opening_first_frame_xy_cm": [
+    169843.12,
+    25190.623
+  ],
+  "opening_first_frame_seq": 2020,
+  "opening_first_frame_deviation_cm": 7.006,
+  "opening_first_frame_speed_cm_s": 450.0,
+  "new_segment_in_video": [
+    86.4326,
+    104.7731
+  ],
+  "walk_interval_s": 125.897,
+  "w_down_video_s": [
+    3.982
+  ],
+  "w_up_video_s": [
+    129.8788
+  ],
+  "interior_stops": 0,
+  "gait_in_w": {
+    "seconds": {
+      "run": 62.5979,
+      "sprint": 48.0459,
+      "walk": 15.253
+    },
+    "percent": {
+      "run": 49.722,
+      "sprint": 38.163,
+      "walk": 12.116
+    }
+  },
+  "restored_gait": "run",
+  "key_downs": {
+    "w": 1,
+    "left_shift": 49
+  },
+  "background": true,
+  "desktop_input": false,
+  "finish": {
+    "decision_to_release": {
+      "ms": 128559.894,
+      "distance_cm": 96.08,
+      "speed_cm_s": 150.0,
+      "gait": "walk",
+      "requested": "stop"
+    },
+    "last_observed_pre_up_xy_cm": 96.08,
+    "last_pre_up_video_s": 129.8731,
+    "from_pre_up_to_stop_cm": 135.6495,
+    "first_entry_s": 130.4222,
+    "first_entry_xy_cm": 31.26,
+    "closest_s": 130.7286,
+    "closest_xy_cm": 1.613,
+    "last_inside_s": 131.3754,
+    "first_outside_again_s": 131.4252,
+    "tolerance_xy_cm": 35.0,
+    "overshoot_beyond_tolerance_cm": 4.572,
+    "stationary": true,
+    "requested_angles": [
+      1.818656,
+      -2.718775
+    ],
+    "final_yaw_and_pitch": [
+      128.626646,
+      -11.122364
+    ],
+    "post_video_drift_cm": 0.0
+  },
+  "movies": [
+    {
+      "file": "wide65-full.mp4",
+      "frames": 6662,
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "seconds": 134.4558,
+      "audio_tracks": 0,
+      "max_gap": 0.271956,
+      "bytes": 475036890,
+      "max_timestamp_difference_s": 5.55555543257924e-06,
+      "bitwise_original": true,
+      "sha256": "f40dcd39b4214db42b61cde349b96e484baf15674a374c20509fdf03240a8359"
+    },
+    {
+      "file": "wide65-telemetry.mp4",
+      "frames": 4034,
+      "width": 1536,
+      "height": 864,
+      "codec": "h264",
+      "seconds": 134.46666666666667,
+      "audio_tracks": 0,
+      "max_gap": 0.033333,
+      "bytes": 92344904,
+      "sha256": "82dad198324b1100706307c9185b2de47e521d803573323d4d3efb3f6c267bcb"
+    }
+  ],
+  "chapters_video_seconds": {
+    "起点与镜头对齐": 0.0,
+    "广场外弧": 3.982,
+    "花坛与路口": 17.526,
+    "西侧长街": 33.775,
+    "下行楼梯": 54.373,
+    "低处窄巷": 61.775,
+    "上行楼梯": 70.276,
+    "街区折线": 75.127,
+    "第三方案 · 宽路绕弯": 86.433,
+    "迎面车辆与回线": 96.7,
+    "通过栏杆开口": 102.125,
+    "广场弯道": 104.829,
+    "回到起点": 120.974,
+    "松键、滑行和停稳": 129.87
+  },
+  "capture_intervals_over_70ms": [
+    {
+      "video_s": 132.9831,
+      "interval_s": 0.27196
+    },
+    {
+      "video_s": 133.2551,
+      "interval_s": 0.1907
+    }
+  ],
+  "telemetry_sha256": "9bed3c6a8edde970dd02fafd8f7b1178d1cc7e08e1e547633cdd459ec949f78f",
+  "geometric_at_projection_peak_cm": 51.2921,
+  "nearest_station_lag_at_peak_cm": 283.428,
+  "alignment_note": "Times in seconds from first window frame, physical movement sampled near 20 Hz. Geometric error is an offline nearest-point measurement. Controller uses monotone progress. No audio recorded."
+}

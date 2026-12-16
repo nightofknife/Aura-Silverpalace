@@ -10,6 +10,13 @@ from ....aura_base.src.platform.contracts import TargetRuntimeError
 from ....aura_base.src.platform.windows.input_backends import BaseWindowsInputBackend, _resolve_vk_code
 
 
+def _virtual_key(key):
+    # The game's sprint binding distinguishes left Shift from generic Shift.
+    if key == "left_shift":
+        return win32con.VK_LSHIFT
+    return _resolve_vk_code(key)
+
+
 class BackgroundKeyboard(BaseWindowsInputBackend):
     backend_name = "window_message"
 
@@ -40,14 +47,14 @@ class BackgroundKeyboard(BaseWindowsInputBackend):
     def key_down(self, key):
         if not isinstance(key, str) or not key.isascii():
             raise TargetRuntimeError("keycode_unsupported", "Expected a Windows key name.")
-        vk = _resolve_vk_code(key)
+        vk = _virtual_key(key)
         if vk in self._held_keys:
             raise TargetRuntimeError("bridge_key_held", f"Already holding {key}.")
         self._post(vk, True)
         self._held_keys.add(vk)
 
     def key_up(self, key):
-        vk = _resolve_vk_code(key)
+        vk = _virtual_key(key)
         if vk in self._held_keys:
             self._post(vk, False)
             self._held_keys.remove(vk)

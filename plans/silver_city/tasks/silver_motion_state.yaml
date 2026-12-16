@@ -1,0 +1,20 @@
+meta:
+  role: user_tool
+  domain: 导航
+  title: 实时移动状态采样
+  description: 只读角色、脚底、镜头、速度、接地、移动模式和控制器限制。缺失的观测保持未知。
+  entry_point: true
+  concurrency: shared
+  inputs:
+    - {name: hz, type: number, strict_integer: true, min: 1, max: 60, default: 20, description: 目标采样频率，单位 Hz}
+    - {name: duration_ms, type: number, strict_integer: true, min: 100, max: 15000, default: 1000, description: 采样时长，单位毫秒}
+    - {name: include_samples, type: boolean, default: false, description: 返回全部状态，默认仅返回统计和最新状态}
+steps:
+  observe:
+    action: silver_motion_state
+    params:
+      hz: "{{ inputs.hz }}"
+      duration_ms: "{{ inputs.duration_ms }}"
+      include_samples: "{{ inputs.include_samples }}"
+returns:
+  motion: "{{ nodes.observe.output }}"

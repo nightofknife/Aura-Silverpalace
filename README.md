@@ -10,6 +10,8 @@
 | `packages/aura_game` | 在进程内或子进程中运行任务，读取目标状态和画面 |
 | `plans/aura_base` | 输入映射、截图接口、OpenCV 模板匹配、ONNX OCR、识别结果与输入的同步 |
 | `plans/silver_city` | 白银之城配置、桥接状态入口，以及后续该游戏的适配和任务 |
+| [PC 连续跟线](docs/research/pc-forward-policy.md) | 从前方 12 米的三维路线选择步态和镜头转向，沿线纠偏，分别检查到达、停稳和终点视角。 |
+| [PC 移动模拟器](plans/silver_city/pc_motion/README.md) | 复现键鼠输入、角色步态和镜头响应，对照实测轨迹，支持离线训练与回放。 |
 | [平地移动实验室](plans/silver_city/motion/README.md) | 独立的 C++ 运动和镜头模型、Python 批量接口、Gymnasium 到点任务及离线轨迹对照。支持 21 个角色，尚未做 PC 实机校准。 |
 | [`native/silver_city`](native/silver_city/README.md) | Windows x64 C++ DLL、C 接口和原生示例程序，支持后台截图、设置页操作和限时移动输入。带回执的 XY 点击和拖动需要游戏侧接收端 |
 
@@ -28,12 +30,62 @@
 | 操作 | 当前行为 |
 | --- | --- |
 | 后台截图 | 游戏失焦、被其他窗口遮挡时直接取帧，无需置顶或移动游戏。 |
+| 实时移动状态 | [实时只读采样](docs/research/live-motion-sampling.md)直接读取位姿、速度、接地、移动模式、跳跃许可、输入屏蔽和关卡名。采样不截图，不发按键。 |
 | 后台按键 | 投递给绑定的游戏窗口，支持按下、释放和单次按键。实测设置页 Q、E 和 Esc。 |
 | 后台按钮 | 按客户区坐标查找游戏提供的可访问按钮，调用其默认动作。实测 1280×720 登录页的设置齿轮，被其他窗口遮挡也可操作。 |
 | 后台手柄 | 实测可从 Q/E 切换到手柄模式，切页、选中并调节音乐音量、展开和取消画质菜单。手柄对整个系统可见。 |
-| 鼠标移动、右键、拖拽、镜头控制、文本输入 | 未支持。没有系统键鼠兜底。 |
+| 后台镜头 | 支持相对转角、绝对朝向、对准世界 XY 和限时转动。实测 PC 1.0.0.26 大世界键鼠界面，游戏失焦且未最小化。 |
+| 后台角色移动 | [实测八方向、步态切换、自定义方向、冲刺、跳跃、跑跳转向及停车](docs/research/background-movement.md)。保留带时间戳的脚底位置与镜头角度，支持离线回放。 |
+| 连续移动与训练采样 | [连续控制与采集](docs/research/continuous-movement.md)支持途中改方向、切步态、调镜头，直接读取角色移动组件，记录同步操作和结果。 |
+| 神经网络辅助短程移动 | [训练与实测](docs/research/neural-movement.md)覆盖预判滑行、自动跑走切换和途中改道。任务 `tasks:steer_ground.yaml` 接收同层无遮挡的目标脚底 XYZ，检查 `steering.position_ok` 确认实测停点。 |
+| 连续跟随地面路线 | [PC 路线网络和实机验收](docs/research/pc-forward-policy.md)。`tasks:follow_ground_path.yaml` 接收 XYZ 折线。中间顶点只描述路线，沿线偏离会自动修正。分别检查终点到达、停稳位置和可选的视角。 |
+| 鼠标移动、右键、拖拽、文本输入 | 窗口适配器尚未支持。没有系统键鼠兜底。 |
 
 **不要用坐标盲点弹窗或切页。** 登录页上层的某些按钮不出现在可访问接口中。点击“声音”标签时，游戏曾返回覆盖 1279×720 的底层登录按钮。适配器现在拒绝占客户区一半以上、越出客户区或位置已变化的控件。这个检查不能排除所有同位置的底层控件。任务仍需核对操作前后的画面，设置页切换请用 Q/E。
+
+### 实时移动状态
+
+已有游戏服务且当前终端能连接时，以下命令按 20 Hz 连续输出，每行一个 JSON 状态，按 Ctrl+C 结束。
+
+```powershell
+& .\.venv\Scripts\python.exe tools/silver_info.py motion --hz 20 --follow
+```
+
+只取一段观测可用 `tools/silver_info.py motion --duration-ms 2000 --samples`。对应的只读 Aura 任务为 `tasks:silver_motion_state.yaml`，查看 `run.detail.final_result.user_data.motion.latest`。接地看 `support.grounded`，实际三轴速度看 `velocity.xyz_cm_s` 和 `velocity.source`，输入权限看 `control`。未知值保留为 `null`。详见[调用、字段和实测](docs/research/live-motion-sampling.md)。
+
+### 连续移动与训练采样
+
+已确认净空的路线可调用 `session.follow_ground_path(path)`。默认网络持续按 W，用镜头转向，选择停止、走路、跑步或疾跑。支持带高度的前瞻点、终点朝向或指定注视点。详见[新网络的训练、调用和六路线实测](docs/research/pc-forward-policy.md)。仍可显式传入自定义 `policy` 和 `on_arrival`，参见[原八方向控制与模拟器对照](docs/research/pc-path-following.md)。
+
+已有 `SilverCitySession` 可调用 `session.drive_character(policy, duration_ms=...)`。回调根据新鲜状态返回 `Drive`，保留未改变的按键，返回 `None` 停止。短程复现用 `tasks:continuous_movement.yaml`。默认记录保存在 `logs/silver_city/drive/`。步态读 `support.gait`，实际速度读 `velocity`。详见[连续输入、实机验收与训练数据导出](docs/research/continuous-movement.md)。
+
+### 后台角色移动
+
+当前适配中文键鼠大世界和按住左 Shift 持续冲刺的游戏设置。保持游戏失焦、未最小化。在开阔平地运行下列 PowerShell 7.3+ 示例，可让角色向前移动并右转 14°。方向键松开后角色还可能继续前进。
+
+```powershell
+& .\.venv\Scripts\python.exe cli.py run silver_city tasks:background_movement.yaml --inputs '{"forward":1,"duration_ms":800,"yaw":14,"include_samples":true}'
+```
+
+`run.detail.final_result.user_data.movement` 包含实际移动方向、距离、停止后的坐标和可选轨迹。可用 `{"jump":true}` 原地跳，`{"forward":1,"sprint":true}` 持续冲刺，`{"operation":"stop"}` 请求停止。详见[任务参数和实机记录](docs/research/background-movement.md)。
+
+[移动状态感知设计](docs/pre-design/movement-state.md)包含实时和离线共用的数据契约。以下命令回放旧版动作回执，无需启动游戏。
+
+```powershell
+& .\.venv\Scripts\python.exe tools/silver_motion_replay.py docs/research/movement-sprint-jump.json
+```
+
+### 后台镜头
+
+游戏停在大世界，切换到其他窗口。下面的 PowerShell 7.3+ 示例让镜头右转 30°、向下看 5°。脚本使用已有桥接，需有权连接游戏进程的本地服务。
+
+```powershell
+& .\.venv\Scripts\python.exe cli.py run silver_city tasks:background_camera.yaml --inputs '{"mode":"relative","yaw":30,"pitch":-5}'
+```
+
+寻路时传 `{"mode":"point","x":136485.52,"y":32538.64}`，按角色当前坐标计算朝向，单位为厘米。已知世界角度可传 `{"mode":"absolute","yaw":90}`。省略俯仰角会保持原俯仰。查看 `run.detail.final_result.user_data.camera` 的 `verified`、`yaw_error` 和 `pitch_error`。任务只转镜头，不驱动角色。
+
+右上角 Alt 快捷栏展开时镜头可能不响应。任务默认在识别到展开状态、用户未按住 Alt 时向游戏窗口轻按一次 Alt，确认收起后再转向。详见[后台镜头接口和实机验收](docs/research/camera-control-focus.md)。
 
 ### 可选的后台手柄
 
@@ -148,7 +200,7 @@ $python = '.\.venv\Scripts\python.exe'
 
 对应的 Aura 任务为 `tasks:silver_info_status.yaml`、`tasks:silver_info_pose.yaml`；Aura 动作名为 `silver_info_status`、`silver_info_pose`，其中 `silver_info_pose` 的 `fields` 是可选逗号分隔字符串，默认 `all`。当前 1.0.0.26 客户端的 Lua Hook、坐标和镜头姿态读取已在实机验证；独立 Lua 夹具覆盖了字段选择、全字段读取、部分失败、超时与 JSON CLI。
 
-同一桥接还提供原始输入命令 `LOOK`、`MOVE`、`CLEAR`，以及通用逻辑键命令 `KEY_CLICK`、`KEY_RELEASE`。`LOOK`/`MOVE` 直接透传 `InputSystem.SimulateLookInput`/`SimulateMoveInput` 的轴值；`KEY_CLICK` 接受任意 `ELogicKey` 名称或数字值，内部使用 `SimulateLogicKeyInput` 的 `Pressed`/`Released`，不包含业务动作别名。命令格式见 [native/tab_hook/README.md](native/tab_hook/README.md#原始输入桥接)。实机测试中 `MOVE` 可在窗口失焦时驱动角色；`LOOK` 需要游戏窗口位于前台，失焦调用不改变镜头。前台限制的排查记录见 [镜头控制入口调查](docs/research/camera-control-focus.md)。后台坐标点击/拖动的 Slate 虚拟指针方案和读取统一计划见 [Slate 指针方案](docs/research/background-pointer-slate.md)，宿主 ABI v2 的游戏线程回调已实现。
+同一桥接还提供原始输入命令 `LOOK`、`MOVE`、`CLEAR`，以及通用逻辑键命令 `KEY_CLICK`、`KEY_RELEASE`。`LOOK` 和 `MOVE` 直接透传 `InputSystem.SimulateLookInput` 和 `SimulateMoveInput` 的轴值。`KEY_CLICK` 接受 `ELogicKey` 名称或数字值，内部使用 `SimulateLogicKeyInput` 的 `Pressed` 和 `Released`，不包含业务动作别名。命令格式见 [native/tab_hook/README.md](native/tab_hook/README.md#原始输入桥接)。实测游戏失焦时 `MOVE` 可驱动角色，快捷栏收起时 `LOOK` 可转动镜头。[后台镜头任务](#后台镜头)会在停稳后核对角度。后台坐标点击/拖动的 Slate 虚拟指针方案和读取统一计划见 [Slate 指针方案](docs/research/background-pointer-slate.md)，宿主 ABI v2 的游戏线程回调已实现。
 
 ## 启动
 
@@ -202,9 +254,11 @@ UE 无障碍支持为实验性功能。1.0.0.17 客户端曾在批量读取控�
 
 ## PC 移动实机核对
 
-[从源码编译、采集与对照](plans/silver_city/pc_motion/README.md) · [采集器源码](plans/silver_city/pc_motion/capture.py)
+连续跟线默认使用 `route_xyz_v2`，20 Hz 控制，镜头水平上限 120°/秒、俯仰上限 64°/秒，步长 0.01。[双轴镜头](docs/research/pc-motion-look.md)已实机标定。631.40 米宽路的实机整圈记录来自 v1，v2 的 12 次整圈通过来自离线模拟。详见[路线、训练和验收结果](docs/research/pc-forward-policy.md)。
 
-在仓库根目录安装 `ziglang==0.14.1` 后，执行 `python -m plans.silver_city.motion.build --web` 编译。记录实机输入和位姿只需 Python 标准库。生成报告或重放对照时还需本地 PC 1.0.0.28 数值表，详见核对说明。模型尚未通过该版本 PC 实机校准。
+[主世界模拟与 PC 键鼠实测](docs/research/pc-motion28.md) · [从源码编译、采集与对照](plans/silver_city/pc_motion/README.md) · [采集器源码](plans/silver_city/pc_motion/capture.py)
+
+在仓库根目录安装 `ziglang==0.14.1` 后，执行 `python -m plans.silver_city.motion.build --web` 编译。记录实机输入和位姿只需 Python 标准库。生成报告或重放对照时还需本地 PC 1.0.0.28 数值表，详见核对说明。新版指令模型在局部地面做过实机回放验证，原版平地模型单独保留。
 
 ## 平地移动实验室 v0.1
 
@@ -223,4 +277,4 @@ UE 无障碍支持为实验性功能。1.0.0.17 客户端曾在批量读取控�
 - 正式输入不依赖系统光标位置，不请求前台焦点。按键关闭时释放会话仍持有的键。后台按钮通过 `app.click(x, y)` 调用，只接受带明确客户区坐标的单次左键语义。
 - 默认不还原或移动最小化窗口。原生最小化时 WGC 会停帧。可选的 `runtime.capture.windows.minimized_snapshot` 会暂时在屏幕外还原、取帧、再最小化，结果带 `offscreen_snapshot` 标记。
 - 使用 `python -m unittest discover -s tests` 运行离线测试。OCR 可选依赖为 `requirements/optional-vision-onnx-cpu.txt`，模型和元数据放入 `models/ocr/` 对应子目录。
-- 共用的 Windows 后端与雷索纳斯的本地管道客户端仍在 `plans/aura_base`。白银之城无需安装游戏内宿主。角色坐标、速度及朝向的来源仍待确认，详见[寻路预设计](docs/pre-design/navigation-planner.md)。
+- 共用的 Windows 后端与雷索纳斯的本地管道客户端仍在 `plans/aura_base`。白银之城普通截图与按键可独立使用。角色坐标、朝向、速度和步态已接入[实时采样](docs/research/live-motion-sampling.md)，路线对接见[导航与角色移动控制器](docs/pre-design/navigation-motion-handoff.md)。

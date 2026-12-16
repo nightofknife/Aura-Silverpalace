@@ -18,8 +18,48 @@ exports:
     public: false
     singleton: true
     replace: null
-    description: 白银之城窗口取帧、后台按钮、按键和可选的手柄操作
+    description: 白银之城窗口取帧、后台移动与镜头、后台按钮、按键和可选的手柄操作
   actions:
+  - name: background_camera
+    module: plans.silver_city.src.actions.camera_actions
+    function: background_camera
+    public: false
+    read_only: false
+    timeout: 45
+    description: 后台按相对角度、世界朝向或目标 XY 转动镜头，停稳后回读实际角度和角色位置。
+    parameters:
+    - name: mode
+      type: Any
+      required: false
+      default: relative
+    - name: yaw
+      type: Any
+      required: false
+      default: null
+    - name: pitch
+      type: Any
+      required: false
+      default: null
+    - name: x
+      type: Any
+      required: false
+      default: null
+    - name: y
+      type: Any
+      required: false
+      default: null
+    - name: tolerance
+      type: Any
+      required: false
+      default: 0.35
+    - name: timeout_ms
+      type: Any
+      required: false
+      default: 12000
+    - name: auto_release_alt
+      type: Any
+      required: false
+      default: true
   - name: background_gamepad
     module: plans.silver_city.src.actions.gamepad_actions
     function: background_gamepad
@@ -36,34 +76,6 @@ exports:
       type: Any
       required: false
       default: false
-  - name: silver_tab_status
-    module: plans.silver_city.src.actions.tab_actions
-    function: silver_tab_status
-    public: false
-    read_only: true
-    timeout: 10
-    description: 查询白银之城 PC 1.0.0.25 的页面、标签数量、选中项和 Hook 可用性。
-    parameters: []
-  - name: silver_tab_tabs
-    module: plans.silver_city.src.actions.tab_actions
-    function: silver_tab_tabs
-    public: false
-    read_only: true
-    timeout: 10
-    description: 查询当前页面的标签条目、所选序号和可见状态。
-    parameters: []
-  - name: silver_tab_click_tab
-    module: plans.silver_city.src.actions.tab_actions
-    function: silver_tab_click_tab
-    public: false
-    read_only: false
-    timeout: 10
-    description: 校验并至多一次调用当前页面的 SimulateClickTab。
-    parameters:
-    - name: index
-      type: Any
-      required: true
-      default: null
   - name: silver_info_status
     module: plans.silver_city.src.actions.info_actions
     function: silver_info_status
@@ -84,6 +96,242 @@ exports:
       type: Any
       required: false
       default: null
+  - name: silver_motion_state
+    module: plans.silver_city.src.actions.motion_actions
+    function: silver_motion_state
+    public: false
+    read_only: true
+    timeout: 25
+    description: 实时采样角色位姿、三轴速度、接地、移动模式和输入限制。只读取当前状态，不发送游戏输入。
+    parameters:
+    - name: hz
+      type: Any
+      required: false
+      default: 20
+    - name: duration_ms
+      type: Any
+      required: false
+      default: 1000
+    - name: include_samples
+      type: Any
+      required: false
+      default: false
+  - name: background_movement
+    module: plans.silver_city.src.actions.movement_actions
+    function: background_movement
+    public: false
+    read_only: false
+    timeout: 40
+    description: 后台移动、切换步态或停车。支持按住左 Shift 冲刺、跳跃和转动视角，回读脚底轨迹。
+    parameters:
+    - name: operation
+      type: Any
+      required: false
+      default: move
+    - name: forward
+      type: Any
+      required: false
+      default: 0
+    - name: right
+      type: Any
+      required: false
+      default: 0
+    - name: duration_ms
+      type: Any
+      required: false
+      default: null
+    - name: gait
+      type: Any
+      required: false
+      default: keep
+    - name: sprint
+      type: Any
+      required: false
+      default: false
+    - name: jump
+      type: Any
+      required: false
+      default: false
+    - name: jump_at_ms
+      type: Any
+      required: false
+      default: null
+    - name: yaw
+      type: Any
+      required: false
+      default: 0
+    - name: pitch
+      type: Any
+      required: false
+      default: 0
+    - name: restore_gait
+      type: Any
+      required: false
+      default: true
+    - name: auto_release_alt
+      type: Any
+      required: false
+      default: true
+    - name: include_samples
+      type: Any
+      required: false
+      default: false
+  - name: continuous_movement
+    module: plans.silver_city.src.actions.movement_actions
+    function: continuous_movement
+    public: false
+    read_only: false
+    timeout: 80
+    description: 连续后台控制方向、镜头、跳跃和跑走切换，同步采集运动与输入。
+    parameters:
+    - name: steps
+      type: Any
+      required: true
+      default: null
+    - name: hz
+      type: Any
+      required: false
+      default: 20
+    - name: restore_gait
+      type: Any
+      required: false
+      default: true
+    - name: record
+      type: Any
+      required: false
+      default: true
+  - name: steer_ground
+    module: plans.silver_city.src.actions.movement_actions
+    function: steer_ground
+    public: false
+    read_only: false
+    timeout: 45
+    description: 在已确认同层无遮挡的短路段内，用运动预测模型控制步态、方向和刹停，回读实际停点。
+    parameters:
+    - name: x_cm
+      type: Any
+      required: true
+      default: null
+    - name: y_cm
+      type: Any
+      required: true
+      default: null
+    - name: z_cm
+      type: Any
+      required: true
+      default: null
+    - name: radius_cm
+      type: Any
+      required: false
+      default: 35
+    - name: tolerance_z_cm
+      type: Any
+      required: false
+      default: 30
+    - name: timeout_ms
+      type: Any
+      required: false
+      default: 10000
+    - name: allow_sprint
+      type: Any
+      required: false
+      default: false
+    - name: record
+      type: Any
+      required: false
+      default: true
+  - name: follow_ground_path
+    module: plans.silver_city.src.actions.movement_actions
+    function: follow_ground_path
+    public: false
+    read_only: false
+    timeout: 325
+    description: 默认通过 W 和镜头沿连续路线移动，途中自动回线，分别报告进入终点、停稳和视角。
+    parameters:
+    - name: points_cm
+      type: Any
+      required: true
+      default: null
+    - name: radius_cm
+      type: Any
+      required: false
+      default: 35
+    - name: tolerance_z_cm
+      type: Any
+      required: false
+      default: 20
+    - name: pass_radius_cm
+      type: Any
+      required: false
+      default: 60
+    - name: corridor_cm
+      type: Any
+      required: false
+      default: 120
+    - name: timeout_ms
+      type: Any
+      required: false
+      default: 60000
+    - name: allow_sprint
+      type: Any
+      required: false
+      default: true
+    - name: steer_camera
+      type: Any
+      required: false
+      default: true
+    - name: record
+      type: Any
+      required: false
+      default: true
+    - name: allow_grade
+      type: Any
+      required: false
+      default: false
+    - name: aim_xyz_cm
+      type: Any
+      required: false
+      default: null
+    - name: end_yaw
+      type: Any
+      required: false
+      default: null
+    - name: end_pitch
+      type: Any
+      required: false
+      default: null
+    - name: includes_start
+      type: Any
+      required: false
+      default: false
+  - name: silver_tab_status
+    module: plans.silver_city.src.actions.tab_actions
+    function: silver_tab_status
+    public: false
+    read_only: true
+    timeout: 10
+    description: 查询白银之城 PC 1.0.0.25 的页面、标签数量、选中项和 Hook 可用性。
+    parameters: []
+  - name: silver_tab_tabs
+    module: plans.silver_city.src.actions.tab_actions
+    function: silver_tab_tabs
+    public: false
+    read_only: true
+    timeout: 10
+    description: 查询当前页面的标签条目及选中、可见状态。
+    parameters: []
+  - name: silver_tab_click_tab
+    module: plans.silver_city.src.actions.tab_actions
+    function: silver_tab_click_tab
+    public: false
+    read_only: false
+    timeout: 10
+    description: 校验并至多一次调用当前页面（侦探指南/通用工具栏）的 SimulateClickTab。
+    parameters:
+    - name: index
+      type: Any
+      required: true
+      default: null
   tasks:
   - id: background_button
     title: 后台按钮
@@ -91,6 +339,12 @@ exports:
     description: 在当前画面调用指定客户区坐标下的可访问按钮。操作后需回读确认。
     role: user_tool
     domain: 连接
+  - id: background_camera
+    title: 后台镜头转向
+    source: tasks/background_camera.yaml
+    description: 在失焦、未最小化的大世界中按角度或世界 XY 转向。回读角度，确认停稳。只清零镜头输入。
+    role: user_tool
+    domain: 导航
   - id: background_gamepad
     title: 后台手柄单键
     source: tasks/background_gamepad.yaml
@@ -103,10 +357,52 @@ exports:
     description: 发送一次按键，不激活游戏，不移动系统鼠标。返回值仅表示消息已入队。
     role: user_tool
     domain: 连接
+  - id: background_movement
+    title: 后台角色移动
+    source: tasks/background_movement.yaml
+    description: 按镜头方向移动、跳跃、冲刺、转向或停车，确认脚底位移和停稳。游戏需使用按住 Shift 持续冲刺的设置。
+    role: user_tool
+    domain: 导航
   - id: bridge_status
     title: 查看桥接状态
     source: tasks/bridge_status.yaml
     description: 读取当前桥接的目标、取帧及输入能力。
+    role: user_tool
+    domain: 连接
+  - id: continuous_movement
+    title: 连续后台移动与训练采样
+    source: tasks/continuous_movement.yaml
+    description: 连续执行方向、步态和视角操作，记录实际位移、速度和输入事件，结束后核对停稳。
+    role: user_tool
+    domain: 导航
+  - id: follow_ground_path
+    title: 连续跟随地面路线
+    source: tasks/follow_ground_path.yaml
+    description: 默认用 W、步态和双轴镜头沿可走的路线移动，途中自动回线。只判定终点到达，另报停稳位置及可选的终点视角。
+    role: user_tool
+    domain: 导航
+  - id: silver_info_pose
+    title: 角色信息 - 坐标与镜头
+    source: tasks/silver_info_pose.yaml
+    description: 按需读取角色位置、脚底位置、角色旋转/方向和镜头位置/旋转；fields 省略时返回全部字段。
+    role: user_tool
+    domain: 连接
+  - id: silver_info_status
+    title: 角色信息 - 状态
+    source: tasks/silver_info_status.yaml
+    description: 查询版本、连接状态、Lua Hook 状态、支持字段及单位元数据。
+    role: user_tool
+    domain: 连接
+  - id: silver_motion_state
+    title: 实时移动状态采样
+    source: tasks/silver_motion_state.yaml
+    description: 只读角色、脚底、镜头、速度、接地、移动模式和控制器限制。缺失的观测保持未知。
+    role: user_tool
+    domain: 导航
+  - id: silver_tab_click
+    title: 标签切换 - 单次调用
+    source: tasks/silver_tab_click.yaml
+    description: 调用前校验页面、条目、范围和同项；每次请求最多调用一次 SimulateClickTab，超时不重试。
     role: user_tool
     domain: 连接
   - id: silver_tab_status
@@ -121,24 +417,12 @@ exports:
     description: 查询当前页面的标签条目、所选序号和可见状态。
     role: user_tool
     domain: 连接
-  - id: silver_tab_click
-    title: 标签切换 - 单次调用
-    source: tasks/silver_tab_click.yaml
-    description: 校验并至多一次调用 SimulateClickTab，超时不重试，返回可审计回执。
+  - id: steer_ground
+    title: 神经网络辅助短程移动
+    source: tasks/steer_ground.yaml
+    description: 仅限已确认同层、无遮挡的短直路。输入目标脚底 XYZ 厘米。后台执行后检查 position_ok，未包含地图选路或动态避障。
     role: user_tool
-    domain: 连接
-  - id: silver_info_status
-    title: 角色信息 - 状态
-    source: tasks/silver_info_status.yaml
-    description: 查询版本、连接状态、Lua Hook 状态、支持字段及单位元数据。
-    role: user_tool
-    domain: 连接
-  - id: silver_info_pose
-    title: 角色信息 - 坐标与镜头
-    source: tasks/silver_info_pose.yaml
-    description: 按需读取角色位置、脚底位置、角色旋转/方向和镜头位置/旋转；fields 省略时返回全部字段。
-    role: user_tool
-    domain: 连接
+    domain: 导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-12T16:15:58Z'
+  generated_at: '2026-12-16T19:10:55Z'

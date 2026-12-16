@@ -1,0 +1,110 @@
+# 设计用合成样例，不是游戏坐标或实机通过记录。
+# 每个用例独立。defaults 只在所属分组内有效，按字段覆盖。
+status: design_only
+units: {distance: cm, time: ms}
+world: {map_id: SP_OW_Main, mesh_revision: example-A, instance_id: example-visit}
+goal: {feet_cm: [0, 0, 600], surface: roof, radius_xy_cm: 35, tolerance_z_cm: 20}
+
+# 仅测试有向连通性。坐标是各区域代表点，不用于计算真实碰撞。
+routing:
+  surfaces:
+    street_1: [0, 0, 0]
+    street_2: [550, 0, 0]
+    lift_pad: [800, 0, 0]
+    roof_entry: [800, 0, 600]
+    roof: [0, 0, 600]
+    island: [300, 400, 1000]
+    far_bank: [1000, 200, 0]
+  walk_both_ways: [[street_1, street_2], [street_2, lift_pad], [roof_entry, roof]]
+  # 仅允许按 from -> to 穿越。验证通过后才可用。
+  links:
+    ascent_01: {from: lift_pad, to: roof_entry, kind: rapid_ascent, verified: true}
+    drop_01: {from: roof, to: street_1, kind: drop, verified: true}
+    wall_01: {from: lift_pad, to: far_bank, kind: vault, verified: false}
+  defaults: {start: street_1, target: roof, disabled: [], coverage_complete: true}
+  cases:
+    - {id: same_xy_up, expected: ok, required_links: [ascent_01]}
+    - {id: same_xy_down, start: roof, target: street_1, expected: ok, required_links: [drop_01]}
+    - {id: same_level, target: lift_pad, expected: ok, required_links: []}
+    - {id: no_reverse_drop, disabled: [ascent_01], expected: temporarily_blocked}
+    - {id: isolated, target: island, expected: unreachable}
+    - {id: missing_tile, target: island, coverage_complete: false, expected: coverage_unknown}
+    - {id: candidate_wall, target: far_bank, expected: link_unverified}
+
+# 给定同一个平面冲突区，各时间段已含物体外形和角色半径。
+# 车辆时间段两端各加 margin_ms。时空边界相接也判为冲突。
+# 没有可用的侧绕空间，且角色能在进入冲突区前停车。
+traffic:
+  ego: {interval_ms: [800, 1200], vertical_cm: [0, 192]}
+  margin_ms: 100
+  defaults: {observation: valid, interval_ms: [600, 1400], vertical_cm: [0, 180]}
+  cases:
+    - {id: crossing, expected: yield}
+    - {id: crossing_above, vertical_cm: [600, 780], expected: continue}
+    - {id: crossing_below, vertical_cm: [-600, -420], expected: continue}
+    - {id: already_clear, interval_ms: [0, 200], expected: continue}
+    - {id: uncertainty_margin, interval_ms: [0, 700], expected: yield}
+    - {id: expired_object, observation: stale, expected: unknown}
+    - {id: absent_feed, observation: failed, expected: unknown}
+    - {id: empty_area, observation: complete_empty, interval_ms: null, vertical_cm: null, expected: continue}
+
+# 此组是独立的已验证单向越障示例，不改变 routing 中的 wall_01。
+# 其余起跳、朝向、助跑及控制条件均满足。一次只能提交一次动作。
+traversal:
+  defaults: {direction_verified: true, sweep_clear: true, landing_clear: true, stop_room: true, phase: aligned}
+  cases:
+    - {id: low_wall, expected: commit_once}
+    - {id: reverse_unverified, direction_verified: false, expected: reject}
+    - {id: low_ceiling, sweep_clear: false, expected: reject}
+    - {id: landing_occupied, landing_clear: false, expected: reject}
+    - {id: short_ledge, stop_room: false, expected: reject}
+    - {id: jump_no_rise_yet, phase: airborne, expected: observe}
+    - {id: wrong_landing, phase: grounded_elsewhere, expected: relocalize}
+
+# 只核对到达门槛，假定其余字段为最新、可控、未受阻，场景为大世界。
+# 静止是由连续观测给出的结论。空实例号不能冒充已核验的实例号。
+arrival:
+  defaults:
+    feet_cm: [0, 0, 600]
+    surface: roof
+    instance_id: example-visit
+    grounded: true
+    stationary: true
+    fresh: true
+  cases:
+    - {id: settled_on_roof, expected: arrived}
+    - {id: on_boundary, feet_cm: [21, 28, 620], expected: arrived}
+    - {id: street_below, surface: street_1, feet_cm: [0, 0, 0], expected: pending}
+    - {id: adjacent_surface, surface: roof_entry, expected: pending}
+    - {id: horizontal_miss, feet_cm: [26, 26, 600], expected: pending}
+    - {id: vertical_miss, feet_cm: [0, 0, 621], expected: pending}
+    - {id: flying_past, grounded: false, stationary: false, expected: pending}
+    - {id: coasting, stationary: false, expected: pending}
+    - {id: unknown_instance, instance_id: null, expected: unconfirmed}
+    - {id: scene_changed, instance_id: another-visit, expected: relocalize}
+    - {id: stale_position, fresh: false, expected: release_inputs}
+
+# 单条直路，沿线有向坐标。模型预测只影响控制，不能替代实际到达判断。
+# 最终偏差相对中心计，最大过冲相对目标区远端计。其他到达条件均满足。
+stopping:
+  defaults: {center_cm: 150, tolerance_cm: 10, predicted_stop_cm: 150, stationary: true}
+  cases:
+    - {id: short_stop, observed_cm: [0, 50, 120], final_error_cm: -30, peak_overrun_cm: 0, expected: pending}
+    - {id: rolling_through, observed_cm: [0, 100, 150], stationary: false, final_error_cm: 0, peak_overrun_cm: 0, expected: pending}
+    - {id: passed_far_edge, observed_cm: [0, 150, 190], final_error_cm: 40, peak_overrun_cm: 30, expected: pending}
+    - {id: returned_to_zone, observed_cm: [0, 150, 190, 145], final_error_cm: -5, peak_overrun_cm: 30, expected: arrived}
+    - {id: bad_prediction_good_stop, predicted_stop_cm: 180, observed_cm: [0, 140, 158], final_error_cm: 8, peak_overrun_cm: 0, expected: arrived}
+
+# 仅验证输入交接，不指定哪种候选轨迹得分最高。改道时角色仍在地面且可控。
+handoff:
+  defaults: {active_revision: 2, command_revision: 2, cancelled: false, gait: run, want: walk, ctrl_pending: false, shift_held: false}
+  cases:
+    - {id: new_turn_old_result, command_revision: 1, expected: discard_stale}
+    - {id: sprint_to_run, shift_held: true, want: run, expected: release_shift_keep_direction}
+    - {id: sprint_to_walk_first_step, shift_held: true, expected: release_shift_keep_direction}
+    - {id: moving_run_to_walk, expected: toggle_ctrl_once}
+    - {id: moving_walk_to_run, gait: walk, want: run, expected: toggle_ctrl_once}
+    - {id: walk_confirmed, gait: walk, expected: keep_gait}
+    - {id: gait_not_observed, gait: null, expected: no_toggle}
+    - {id: reroute_during_toggle, ctrl_pending: true, want: run, expected: await_confirmation}
+    - {id: cancel_during_toggle, ctrl_pending: true, cancelled: true, expected: release_inputs}

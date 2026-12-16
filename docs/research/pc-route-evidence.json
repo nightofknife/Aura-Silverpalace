@@ -1,0 +1,1344 @@
+{
+  "client": "Windows PC 1.0.0.28",
+  "map": "SP_OW_Main",
+  "mesh_revision": "6a8ba7ff1184a81820b933ce6a6bf5e4db78dff8e8b6fabf1ed2582636175d30",
+  "horizon_m": 12,
+  "weights_sha256": "3fb4392cee8c00941f1a31a1552dc25cb9b1b7338f6f3e53fe7a7146910b5fe0",
+  "weights": "plans/silver_city/data/motion/route_xyz_v1.npz",
+  "simulator": "pc-look-0.3.0",
+  "hz": 20,
+  "profile": {
+    "sha256": "3fb4392cee8c00941f1a31a1552dc25cb9b1b7338f6f3e53fe7a7146910b5fe0",
+    "horizon_m": 12,
+    "seed": 701147,
+    "device": "cuda",
+    "epochs": 54,
+    "decisions": 465113,
+    "trajectories": 2437,
+    "sources": {
+      "2401101": "01ee631d8a6891e700a6c682b4a0adeca10a93e9a5accebde023fdce680c8269",
+      "2401102": "fc2ed46c26b9301ab8abb0e648b241e67d11fef78da515df59dd9db10ded33d2"
+    },
+    "training_error": [
+      0.024963827803730965,
+      0.029085755348205566,
+      0.03103814460337162,
+      0.1730256974697113
+    ]
+  },
+  "train_runs": [
+    {
+      "seed": 2401101,
+      "split": "train",
+      "source": "pc_forward_xyz",
+      "version": "pc-look-0.3.0",
+      "count": 1440,
+      "retained": 1437,
+      "decisions": 260110,
+      "statuses": {
+        "settled": 1437,
+        "follow_waypoint_missed": 2,
+        "follow_height_mismatch": 1
+      },
+      "horizons_m": [
+        8,
+        12,
+        16
+      ],
+      "long_arcs": false
+    },
+    {
+      "seed": 2401102,
+      "split": "train",
+      "source": "pc_forward_xyz",
+      "version": "pc-look-0.3.0",
+      "count": 1000,
+      "retained": 1000,
+      "decisions": 205003,
+      "statuses": {
+        "settled": 1000
+      },
+      "horizons_m": [
+        8,
+        12,
+        16
+      ],
+      "long_arcs": true
+    }
+  ],
+  "updated_line_assessments": {
+    "plaza": {
+      "count": 60,
+      "arrived": 60,
+      "settled": 60,
+      "outcomes": {
+        "settled": 60
+      },
+      "seconds": 767.65,
+      "peak_cm": 79.1,
+      "p95_of_peaks_cm": 57.05,
+      "short_requests": 33,
+      "frames_by_gait": {
+        "run": 8570,
+        "sprint": 3504,
+        "walk": 2790
+      },
+      "recovered": null,
+      "median_recovery_ms": null
+    },
+    "random": {
+      "count": 256,
+      "arrived": 256,
+      "settled": 256,
+      "outcomes": {
+        "settled": 256
+      },
+      "seconds": 2208.6,
+      "peak_cm": 72.193,
+      "p95_of_peaks_cm": 51.66,
+      "short_requests": 116,
+      "frames_by_gait": {
+        "run": 15840,
+        "sprint": 18101,
+        "walk": 9480
+      },
+      "recovered": null,
+      "median_recovery_ms": null
+    },
+    "recovery": {
+      "False": {
+        "count": 80,
+        "arrived": 80,
+        "settled": 80,
+        "outcomes": {
+          "settled": 80
+        },
+        "seconds": 807.15,
+        "peak_cm": 194.014,
+        "p95_of_peaks_cm": 183.43,
+        "short_requests": 56,
+        "frames_by_gait": {
+          "run": 4340,
+          "sprint": 8796,
+          "walk": 3007
+        },
+        "recovered": 80,
+        "median_recovery_ms": 1125.0
+      },
+      "True": {
+        "count": 80,
+        "arrived": 80,
+        "settled": 80,
+        "outcomes": {
+          "settled": 80
+        },
+        "seconds": 781.5,
+        "peak_cm": 194.014,
+        "p95_of_peaks_cm": 185.44,
+        "short_requests": 78,
+        "frames_by_gait": {
+          "run": 4909,
+          "sprint": 8572,
+          "walk": 2149
+        },
+        "recovered": 80,
+        "median_recovery_ms": 975.0
+      }
+    }
+  },
+  "ordered_plaza_historical": {
+    "fw5_fw6": {
+      "n": 12,
+      "passed": 12,
+      "rest": 9,
+      "events": 254,
+      "points": 254,
+      "stops": 0,
+      "xy_median": 25.45,
+      "xy_max": 47.012,
+      "sum_time_s": 237.7,
+      "align10": 99.64,
+      "over45_pct": 0.0,
+      "peak": 54.429,
+      "mean_six_direction_s": 118.849,
+      "mean_six_active_s": 144.185,
+      "gaits": {
+        "run": 2044,
+        "sprint": 127,
+        "walk": 2570
+      },
+      "gait_share_pct": {
+        "run": 43.113,
+        "sprint": 2.679,
+        "walk": 54.208
+      },
+      "models": [
+        "forward-231f0b75f495"
+      ],
+      "shapes": {
+        "longturn": {
+          "mean_dir_s": 18.263,
+          "max_deviation_cm": 54.429,
+          "rest_cm": [
+            25.693,
+            1.639
+          ]
+        },
+        "s_curve": {
+          "mean_dir_s": 13.123,
+          "max_deviation_cm": 18.192,
+          "rest_cm": [
+            2.946,
+            13.144
+          ]
+        },
+        "arc": {
+          "mean_dir_s": 9.946,
+          "max_deviation_cm": 38.7,
+          "rest_cm": [
+            36.228,
+            38.7
+          ]
+        },
+        "zigzag": {
+          "mean_dir_s": 16.45,
+          "max_deviation_cm": 32.114,
+          "rest_cm": [
+            30.861,
+            32.114
+          ]
+        },
+        "eight": {
+          "mean_dir_s": 30.219,
+          "max_deviation_cm": 47.012,
+          "rest_cm": [
+            25.208,
+            47.012
+          ]
+        },
+        "eight_back": {
+          "mean_dir_s": 30.848,
+          "max_deviation_cm": 23.544,
+          "rest_cm": [
+            5.963,
+            23.544
+          ]
+        }
+      }
+    },
+    "fw7_fw8": {
+      "n": 12,
+      "passed": 12,
+      "rest": 11,
+      "events": 254,
+      "points": 254,
+      "stops": 0,
+      "xy_median": 15.93,
+      "xy_max": 36.644,
+      "sum_time_s": 157.37,
+      "align10": 99.33,
+      "over45_pct": 0.0,
+      "peak": 46.775,
+      "mean_six_direction_s": 78.685,
+      "mean_six_active_s": 104.625,
+      "gaits": {
+        "run": 1783,
+        "sprint": 696,
+        "walk": 667
+      },
+      "gait_share_pct": {
+        "run": 56.675,
+        "sprint": 22.123,
+        "walk": 21.202
+      },
+      "models": [
+        "xyz-3fb4392cee8c"
+      ],
+      "shapes": {
+        "longturn": {
+          "mean_dir_s": 16.833,
+          "max_deviation_cm": 46.775,
+          "rest_cm": [
+            16.253,
+            26.996
+          ]
+        },
+        "s_curve": {
+          "mean_dir_s": 10.1,
+          "max_deviation_cm": 21.67,
+          "rest_cm": [
+            2.966,
+            15.599
+          ]
+        },
+        "arc": {
+          "mean_dir_s": 6.747,
+          "max_deviation_cm": 22.121,
+          "rest_cm": [
+            22.121,
+            12.151
+          ]
+        },
+        "zigzag": {
+          "mean_dir_s": 9.915,
+          "max_deviation_cm": 36.644,
+          "rest_cm": [
+            6.801,
+            36.644
+          ]
+        },
+        "eight": {
+          "mean_dir_s": 17.647,
+          "max_deviation_cm": 27.468,
+          "rest_cm": [
+            8.47,
+            27.468
+          ]
+        },
+        "eight_back": {
+          "mean_dir_s": 17.443,
+          "max_deviation_cm": 26.446,
+          "rest_cm": [
+            28.59,
+            4.87
+          ]
+        }
+      }
+    }
+  },
+  "simulated_loop": [
+    {
+      "status": "aimed",
+      "passed": 1,
+      "off": 0,
+      "time": 130.05,
+      "peak": 39.44,
+      "zpeak": 8.32,
+      "rest": 6.15,
+      "switches": 50,
+      "exception": null,
+      "frames": {
+        "run": 1313,
+        "sprint": 901,
+        "walk": 388
+      },
+      "params": [
+        1.1,
+        "lagged",
+        0.0,
+        23510
+      ]
+    },
+    {
+      "status": "aimed",
+      "passed": 1,
+      "off": 0,
+      "time": 130.95,
+      "peak": 43.49,
+      "zpeak": 8.39,
+      "rest": 8.79,
+      "switches": 56,
+      "exception": null,
+      "frames": {
+        "run": 1294,
+        "sprint": 873,
+        "walk": 387
+      },
+      "params": [
+        1.1,
+        "lagged",
+        0.025,
+        23511
+      ]
+    },
+    {
+      "status": "aimed",
+      "passed": 1,
+      "off": 0,
+      "time": 130.4,
+      "peak": 68.02,
+      "zpeak": 8.57,
+      "rest": 7.07,
+      "switches": 30,
+      "exception": null,
+      "frames": {
+        "run": 1362,
+        "sprint": 841,
+        "walk": 352
+      },
+      "params": [
+        0.0,
+        "instant",
+        0.025,
+        23512
+      ]
+    },
+    {
+      "status": "aimed",
+      "passed": 1,
+      "off": 0,
+      "time": 131.8,
+      "peak": 72.03,
+      "zpeak": 8.41,
+      "rest": 9.37,
+      "switches": 87,
+      "exception": null,
+      "frames": {
+        "run": 1116,
+        "sprint": 937,
+        "walk": 454
+      },
+      "params": [
+        0.1,
+        "lagged",
+        0.05,
+        23513
+      ]
+    }
+  ],
+  "definitions": {
+    "projection_error": "XY distance from the monotone online projection. Includes rollback.",
+    "nearest": "Minimum XY distance over all segments. Offline diagnostic only.",
+    "progress_m_s": "Nominal horizontal route length divided by active wall time including alignment and coasting.",
+    "gait_during_direction": "Measured gait weighted by observed time between the first W down and last W up.",
+    "stairs": "Adjacent feet displacement divided by elapsed game time. Native values are medians.",
+    "outside": "Intervals above 120 cm from the progress projection. Recovery means five consecutive samples below 20 cm.",
+    "input_examples": "Same ordered local XYZ samples in camera axes with measured feet as origin. Actions after quantization and optional aim control.",
+    "plaza": "Fixed six geometric courses used during model selection. The live runs predate the change to line tracking."
+  },
+  "return_run": {
+    "episode": "c3087b7ab0804535bf34773ae50399b1",
+    "line_length_cm": 22059.2,
+    "remaining_cm": 0.0,
+    "progress_cm": 22059.2,
+    "path_xy_cm": 22020.533,
+    "tracking": "polyline",
+    "model": "xyz-3fb4392cee8c",
+    "active_ms": 50121.452,
+    "active_frames": 1002,
+    "input_events": 941,
+    "discarded": 0,
+    "path_ok": true,
+    "position_ok": true,
+    "aim_ok": true,
+    "error_xy_cm": 21.478,
+    "error_z_cm": 0.995,
+    "aim_error_deg": [
+      0.6000029999999867,
+      -0.07942099999999996
+    ],
+    "peak_deviation_cm": 170.088,
+    "mean_deviation_cm": 11.616,
+    "peak_surface_error_cm": 27.531,
+    "corrections": 26,
+    "corrected_frames": 294,
+    "outside_frames": 11,
+    "ground_wait_frames": 0,
+    "interior_stops": 0,
+    "keyboard_frames": 918,
+    "axis_frames": 0,
+    "pitch_frames": 547,
+    "yaw_frames": 765,
+    "actions": {
+      "run": 507,
+      "walk": 125,
+      "sprint": 286,
+      "stop": 84
+    },
+    "stationary": true,
+    "released": true,
+    "background": true,
+    "system_input": false,
+    "initial_gait": "run",
+    "final_gait": "run",
+    "terminal_status": "aimed",
+    "replans": 0,
+    "release": {
+      "ms": 45959.879,
+      "distance_cm": 92.492,
+      "speed_cm_s": 150.0,
+      "gait": "walk",
+      "requested": "stop"
+    },
+    "trace_sha256": "9e477284fcaa9998c0c8afa7803dc28144e3a5b03c5ea86a3eb2750c808393a8",
+    "vertices": 41,
+    "endpoint_events": 1,
+    "entry_ms": 46508.683,
+    "replay_decisions": 1001,
+    "replay_mismatches": 0,
+    "elapsed_first_to_last_w_s": 45.9551,
+    "w_down_s": 45.9551,
+    "w_presses": 1,
+    "progress_m_s": 4.4011,
+    "active_feet_distance_3d_cm": 22084.961,
+    "gait_during_direction": {
+      "seconds": {
+        "run": 25.0905,
+        "walk": 6.5137,
+        "sprint": 14.3509
+      },
+      "percent": {
+        "run": 54.598,
+        "walk": 14.174,
+        "sprint": 31.228
+      }
+    },
+    "measured_vertical_span_cm": 70.178,
+    "nearest_cm": {
+      "max": 170.088,
+      "at_s": 17.946,
+      "median_by_frame": 7.514,
+      "p95_by_frame": 31.74,
+      "mean_by_distance": 11.608,
+      "p95_by_distance": 31.745,
+      "inside_35_pct_by_distance": 95.723,
+      "inside_120_pct_by_distance": 98.975
+    },
+    "outside": [
+      {
+        "first_over_120_s": 17.639,
+        "last_over_120_s": 18.14,
+        "frames": 11,
+        "projection_peak_s": 17.946,
+        "progress_m": 76.045,
+        "projection_peak_cm": 170.088,
+        "nearest_peak_cm": 170.088,
+        "nearest_peak_s": 17.946,
+        "max_lag_along_nearest_cm": 0.0,
+        "first_5_consecutive_inside_20_s": 18.895,
+        "after_peak_s": 0.949
+      }
+    ],
+    "states_hash": "633c26f891932d4750a56692e1c84964be7492424638e87ecd2c2b58f43eb0b9"
+  },
+  "complete_loop": {
+    "episode": "426aa87e9a714d968a1380e238f155d6",
+    "line_length_cm": 62085.177,
+    "remaining_cm": 10.764,
+    "progress_cm": 62074.413,
+    "path_xy_cm": 63313.746,
+    "tracking": "polyline",
+    "model": "xyz-3fb4392cee8c",
+    "active_ms": 142822.695,
+    "active_frames": 2847,
+    "input_events": 2800,
+    "discarded": 0,
+    "path_ok": true,
+    "position_ok": true,
+    "aim_ok": true,
+    "error_xy_cm": 10.789,
+    "error_z_cm": 1.004,
+    "aim_error_deg": [
+      0.45000500000000443,
+      -0.02530600000000005
+    ],
+    "peak_deviation_cm": 666.259,
+    "mean_deviation_cm": 19.419,
+    "peak_surface_error_cm": 30.528,
+    "corrections": 74,
+    "corrected_frames": 1062,
+    "outside_frames": 233,
+    "ground_wait_frames": 0,
+    "interior_stops": 1,
+    "keyboard_frames": 2714,
+    "axis_frames": 0,
+    "pitch_frames": 1512,
+    "yaw_frames": 2247,
+    "actions": {
+      "stop": 133,
+      "run": 1392,
+      "sprint": 826,
+      "walk": 496
+    },
+    "stationary": true,
+    "released": true,
+    "background": true,
+    "system_input": false,
+    "initial_gait": "run",
+    "final_gait": "run",
+    "terminal_status": "aimed",
+    "replans": 0,
+    "release": {
+      "ms": 139111.742,
+      "distance_cm": 95.92,
+      "speed_cm_s": 150.0,
+      "gait": "walk",
+      "requested": "stop"
+    },
+    "trace_sha256": "127802e880363cc6b6b253841b799510384b5e5e928e83688c198b6848ad7dc6",
+    "vertices": 100,
+    "endpoint_events": 1,
+    "entry_ms": 139711.783,
+    "replay_decisions": 2846,
+    "replay_mismatches": 0,
+    "elapsed_first_to_last_w_s": 136.8028,
+    "w_down_s": 136.2155,
+    "w_presses": 4,
+    "progress_m_s": 4.347,
+    "active_feet_distance_3d_cm": 63752.003,
+    "gait_during_direction": {
+      "seconds": {
+        "run": 65.9958,
+        "sprint": 44.2218,
+        "walk": 26.5851
+      },
+      "percent": {
+        "run": 48.242,
+        "sprint": 32.325,
+        "walk": 19.433
+      }
+    },
+    "measured_vertical_span_cm": 600.347,
+    "nearest_cm": {
+      "max": 618.012,
+      "at_s": 33.801,
+      "median_by_frame": 7.657,
+      "p95_by_frame": 309.694,
+      "mean_by_distance": 18.62,
+      "p95_by_distance": 39.659,
+      "inside_35_pct_by_distance": 94.233,
+      "inside_120_pct_by_distance": 97.449
+    },
+    "outside": [
+      {
+        "first_over_120_s": 29.257,
+        "last_over_120_s": 38.95,
+        "frames": 195,
+        "projection_peak_s": 33.75,
+        "progress_m": 141.915,
+        "projection_peak_cm": 666.259,
+        "nearest_peak_cm": 618.012,
+        "nearest_peak_s": 33.801,
+        "max_lag_along_nearest_cm": 197.128,
+        "first_5_consecutive_inside_20_s": 39.706,
+        "after_peak_s": 5.955
+      },
+      {
+        "first_over_120_s": 59.347,
+        "last_over_120_s": 60.497,
+        "frames": 24,
+        "projection_peak_s": 60.103,
+        "progress_m": 252.779,
+        "projection_peak_cm": 154.675,
+        "nearest_peak_cm": 91.324,
+        "nearest_peak_s": 60.497,
+        "max_lag_along_nearest_cm": 133.777,
+        "first_5_consecutive_inside_20_s": 61.797,
+        "after_peak_s": 1.694
+      },
+      {
+        "first_over_120_s": 111.103,
+        "last_over_120_s": 111.75,
+        "frames": 14,
+        "projection_peak_s": 111.546,
+        "progress_m": 476.158,
+        "projection_peak_cm": 171.517,
+        "nearest_peak_cm": 171.517,
+        "nearest_peak_s": 111.546,
+        "max_lag_along_nearest_cm": 0.0,
+        "first_5_consecutive_inside_20_s": 112.246,
+        "after_peak_s": 0.7
+      }
+    ],
+    "states_hash": "d30116e1e38677ee2db1c90a9ce2fe72a438d4dba1e2a9f2a274d97b4a9813c9",
+    "mesh_estimates": {
+      "min_width_cm": 209.0,
+      "length_narrow_420_m": 50.56,
+      "profile_height_span_cm": 598.75,
+      "samples": 3152
+    },
+    "stairs": {
+      "down_run": {
+        "frame": [
+          1458,
+          1473
+        ],
+        "dt": 0.75033,
+        "dx_cm": 31.257,
+        "dy_cm": 323.871,
+        "dz_cm": -195.18,
+        "along_cm": 381.126,
+        "h_cm": 326.36,
+        "measured_xy_cm_s": 434.95,
+        "measured_z_cm_s": -260.12,
+        "measured_3d_cm_s": 507.94,
+        "native_xy_cm_s": 450.0,
+        "native_z_cm_s": 0.0,
+        "grade": -0.598
+      },
+      "down_sprint": {
+        "frame": [
+          1448,
+          1455
+        ],
+        "dt": 0.35092,
+        "dx_cm": -11.553,
+        "dy_cm": 239.005,
+        "dz_cm": -149.355,
+        "along_cm": 282.086,
+        "h_cm": 239.302,
+        "measured_xy_cm_s": 681.93,
+        "measured_z_cm_s": -425.61,
+        "measured_3d_cm_s": 803.85,
+        "native_xy_cm_s": 701.003,
+        "native_z_cm_s": 0.0,
+        "grade": -0.624
+      },
+      "up_run": {
+        "frame": [
+          1642,
+          1668
+        ],
+        "dt": 1.31254,
+        "dx_cm": 590.221,
+        "dy_cm": -7.117,
+        "dz_cm": 363.944,
+        "along_cm": 693.932,
+        "h_cm": 590.411,
+        "measured_xy_cm_s": 449.82,
+        "measured_z_cm_s": 277.28,
+        "measured_3d_cm_s": 528.7,
+        "native_xy_cm_s": 450.0,
+        "native_z_cm_s": 0.0,
+        "grade": 0.616
+      },
+      "up_walk": {
+        "frame": [
+          1669,
+          1686
+        ],
+        "dt": 0.85877,
+        "dx_cm": 131.505,
+        "dy_cm": 7.707,
+        "dz_cm": 82.136,
+        "along_cm": 155.261,
+        "h_cm": 131.755,
+        "measured_xy_cm_s": 153.42,
+        "measured_z_cm_s": 95.64,
+        "measured_3d_cm_s": 180.79,
+        "native_xy_cm_s": 150.0,
+        "native_z_cm_s": 0.0,
+        "grade": 0.623
+      }
+    },
+    "contact_windows_s": [
+      [
+        28.9,
+        39.75
+      ],
+      [
+        58.6,
+        62.0
+      ],
+      [
+        110.4,
+        112.5
+      ]
+    ],
+    "nearest_excluding_contact_windows_cm": {
+      "median": 6.528,
+      "p95": 25.273,
+      "max": 47.295
+    },
+    "stationary_before_terminal_s": [
+      59.2529,
+      59.303
+    ],
+    "input_examples": [
+      {
+        "label": "长街",
+        "t_s": 26.1024,
+        "progress_cm": 12590.83,
+        "seq": 520,
+        "xyz_local_cm": [
+          [
+            47.457,
+            1.033,
+            16.777
+          ],
+          [
+            96.005,
+            6.876,
+            27.015
+          ],
+          [
+            143.456,
+            17.376,
+            38.768
+          ],
+          [
+            190.907,
+            27.876,
+            50.521
+          ],
+          [
+            278.636,
+            68.954,
+            72.251
+          ],
+          [
+            364.109,
+            116.349,
+            93.422
+          ],
+          [
+            482.41,
+            273.702,
+            122.834
+          ],
+          [
+            597.257,
+            434.523,
+            153.695
+          ],
+          [
+            742.568,
+            564.779,
+            191.697
+          ],
+          [
+            895.017,
+            687.402,
+            233.378
+          ]
+        ],
+        "gait": "run",
+        "look_yaw": 0.9,
+        "look_pitch": 0.1
+      },
+      {
+        "label": "车辆推离后",
+        "t_s": 33.7503,
+        "progress_cm": 14191.49,
+        "seq": 673,
+        "xyz_local_cm": [
+          [
+            88.996,
+            -2.384,
+            38.223
+          ],
+          [
+            178.898,
+            -6.009,
+            63.293
+          ],
+          [
+            266.279,
+            -10.876,
+            87.672
+          ],
+          [
+            351.167,
+            -16.985,
+            111.254
+          ],
+          [
+            513.661,
+            -32.927,
+            155.312
+          ],
+          [
+            666.069,
+            -53.835,
+            196.598
+          ],
+          [
+            940.631,
+            -110.55,
+            270.843
+          ],
+          [
+            1174.854,
+            -187.131,
+            333.988
+          ],
+          [
+            1369.074,
+            -283.577,
+            384.808
+          ],
+          [
+            1523.443,
+            -395.867,
+            454.667
+          ]
+        ],
+        "gait": "walk",
+        "look_yaw": 0.05,
+        "look_pitch": 0.0
+      },
+      {
+        "label": "回线后",
+        "t_s": 39.9467,
+        "progress_cm": 14982.33,
+        "seq": 797,
+        "xyz_local_cm": [
+          [
+            46.729,
+            -8.682,
+            19.184
+          ],
+          [
+            95.793,
+            -12.374,
+            28.089
+          ],
+          [
+            144.933,
+            -16.065,
+            36.597
+          ],
+          [
+            194.072,
+            -19.756,
+            45.105
+          ],
+          [
+            287.426,
+            -27.139,
+            87.977
+          ],
+          [
+            385.123,
+            -34.522,
+            108.047
+          ],
+          [
+            583.932,
+            -49.287,
+            130.259
+          ],
+          [
+            779.856,
+            -64.052,
+            167.622
+          ],
+          [
+            975.224,
+            -78.818,
+            207.903
+          ],
+          [
+            1172.689,
+            -93.583,
+            237.174
+          ]
+        ],
+        "gait": "sprint",
+        "look_yaw": -0.2,
+        "look_pitch": 0.25
+      },
+      {
+        "label": "下楼",
+        "t_s": 72.9482,
+        "progress_cm": 30575.49,
+        "seq": 1456,
+        "xyz_local_cm": [
+          [
+            53.601,
+            -3.557,
+            15.4
+          ],
+          [
+            112.747,
+            -6.198,
+            24.839
+          ],
+          [
+            171.072,
+            -8.838,
+            35.173
+          ],
+          [
+            229.164,
+            -11.478,
+            45.759
+          ],
+          [
+            337.004,
+            -16.759,
+            76.008
+          ],
+          [
+            420.161,
+            -34.781,
+            126.946
+          ],
+          [
+            548.029,
+            -151.243,
+            227.209
+          ],
+          [
+            653.259,
+            -285.368,
+            331.956
+          ],
+          [
+            796.914,
+            -337.475,
+            460.595
+          ],
+          [
+            924.217,
+            -416.148,
+            579.455
+          ]
+        ],
+        "gait": "run",
+        "look_yaw": -0.2,
+        "look_pitch": 0.2
+      },
+      {
+        "label": "窄巷",
+        "t_s": 77.8466,
+        "progress_cm": 32964.51,
+        "seq": 1554,
+        "xyz_local_cm": [
+          [
+            47.32,
+            21.739,
+            22.016
+          ],
+          [
+            96.726,
+            33.012,
+            31.903
+          ],
+          [
+            145.979,
+            39.382,
+            41.758
+          ],
+          [
+            195.078,
+            40.847,
+            51.581
+          ],
+          [
+            293.419,
+            37.692,
+            69.524
+          ],
+          [
+            391.79,
+            34.499,
+            87.311
+          ],
+          [
+            578.969,
+            0.428,
+            123.018
+          ],
+          [
+            719.464,
+            -127.674,
+            150.442
+          ],
+          [
+            747.553,
+            -325.686,
+            153.409
+          ],
+          [
+            707.354,
+            -515.958,
+            145.041
+          ]
+        ],
+        "gait": "run",
+        "look_yaw": 0.65,
+        "look_pitch": 0.05
+      },
+      {
+        "label": "上楼",
+        "t_s": 82.5996,
+        "progress_cm": 34685.33,
+        "seq": 1649,
+        "xyz_local_cm": [
+          [
+            59.252,
+            2.286,
+            20.052
+          ],
+          [
+            116.241,
+            2.937,
+            33.187
+          ],
+          [
+            173.15,
+            3.588,
+            46.077
+          ],
+          [
+            230.056,
+            4.24,
+            58.959
+          ],
+          [
+            345.461,
+            5.543,
+            89.547
+          ],
+          [
+            460.813,
+            6.845,
+            119.976
+          ],
+          [
+            690.553,
+            9.451,
+            177.909
+          ],
+          [
+            898.769,
+            23.821,
+            175.407
+          ],
+          [
+            1083.437,
+            80.847,
+            123.936
+          ],
+          [
+            1235.754,
+            200.168,
+            73.758
+          ]
+        ],
+        "gait": "run",
+        "look_yaw": 0.05,
+        "look_pitch": 0.4
+      },
+      {
+        "label": "栏杆开口",
+        "t_s": 111.5463,
+        "progress_cm": 47615.84,
+        "seq": 2226,
+        "xyz_local_cm": [
+          [
+            60.614,
+            9.292,
+            25.412
+          ],
+          [
+            122.334,
+            13.548,
+            31.751
+          ],
+          [
+            179.423,
+            12.769,
+            44.3
+          ],
+          [
+            237.164,
+            19.952,
+            58.392
+          ],
+          [
+            350.393,
+            40.578,
+            84.495
+          ],
+          [
+            448.689,
+            59.331,
+            107.489
+          ],
+          [
+            629.273,
+            133.712,
+            150.632
+          ],
+          [
+            791.143,
+            244.167,
+            178.179
+          ],
+          [
+            941.82,
+            372.172,
+            208.174
+          ],
+          [
+            1102.121,
+            484.462,
+            249.633
+          ]
+        ],
+        "gait": "run",
+        "look_yaw": 0.55,
+        "look_pitch": -0.05
+      },
+      {
+        "label": "临近终点",
+        "t_s": 139.2501,
+        "progress_cm": 61974.23,
+        "seq": 2775,
+        "xyz_local_cm": [
+          [
+            49.257,
+            0.443,
+            8.635
+          ],
+          [
+            98.322,
+            0.76,
+            18.255
+          ],
+          [
+            109.062,
+            0.829,
+            20.361
+          ],
+          [
+            109.062,
+            0.829,
+            20.361
+          ],
+          [
+            109.062,
+            0.829,
+            20.361
+          ],
+          [
+            109.062,
+            0.829,
+            20.361
+          ],
+          [
+            109.062,
+            0.829,
+            20.361
+          ],
+          [
+            109.062,
+            0.829,
+            20.361
+          ],
+          [
+            109.062,
+            0.829,
+            20.361
+          ],
+          [
+            109.062,
+            0.829,
+            20.361
+          ]
+        ],
+        "gait": "walk",
+        "look_yaw": 0.0,
+        "look_pitch": 0.0
+      }
+    ],
+    "chapters": [
+      {
+        "a": 0,
+        "b": 7,
+        "title": "广场外弧",
+        "start_cm": 0,
+        "end_cm": 7602.517,
+        "first_s": 0.234,
+        "last_s": 16.449,
+        "max_nearest_cm": 27.162
+      },
+      {
+        "a": 7,
+        "b": 21,
+        "title": "花坛与路口",
+        "start_cm": 7602.517,
+        "end_cm": 16437.893,
+        "first_s": 16.5,
+        "last_s": 42.8,
+        "max_nearest_cm": 618.012
+      },
+      {
+        "a": 21,
+        "b": 29,
+        "title": "西侧长街",
+        "start_cm": 16437.893,
+        "end_cm": 28137.802,
+        "first_s": 42.85,
+        "last_s": 66.454,
+        "max_nearest_cm": 111.912
+      },
+      {
+        "a": 29,
+        "b": 35,
+        "title": "转入下行楼梯",
+        "start_cm": 28137.802,
+        "end_cm": 30949.741,
+        "first_s": 66.502,
+        "last_s": 73.799,
+        "max_nearest_cm": 29.821
+      },
+      {
+        "a": 35,
+        "b": 47,
+        "title": "低处窄巷",
+        "start_cm": 30949.741,
+        "end_cm": 34539.643,
+        "first_s": 73.85,
+        "last_s": 82.247,
+        "max_nearest_cm": 47.295
+      },
+      {
+        "a": 47,
+        "b": 52,
+        "title": "上行楼梯",
+        "start_cm": 34539.643,
+        "end_cm": 36402.791,
+        "first_s": 82.298,
+        "last_s": 87.101,
+        "max_nearest_cm": 30.186
+      },
+      {
+        "a": 52,
+        "b": 74,
+        "title": "街区折线",
+        "start_cm": 36402.791,
+        "end_cm": 44258.629,
+        "first_s": 87.152,
+        "last_s": 105.4,
+        "max_nearest_cm": 36.089
+      },
+      {
+        "a": 74,
+        "b": 94,
+        "title": "穿过广场入口",
+        "start_cm": 44258.629,
+        "end_cm": 57034.248,
+        "first_s": 105.452,
+        "last_s": 130.403,
+        "max_nearest_cm": 171.517
+      },
+      {
+        "a": 94,
+        "b": 99,
+        "title": "回到起点",
+        "start_cm": 57034.248,
+        "end_cm": 62085.177,
+        "first_s": 130.453,
+        "last_s": 143.047,
+        "max_nearest_cm": 24.306
+      }
+    ]
+  },
+  "numpy_vs_torch": {
+    "hill_live10": {
+      "frames": 1002,
+      "float_max_error": 5.7220458984375e-06,
+      "gait_diffs": 0,
+      "quantized_action_diffs": 0
+    },
+    "hill_live11": {
+      "frames": 2847,
+      "float_max_error": 6.67572021484375e-06,
+      "gait_diffs": 0,
+      "quantized_action_diffs": 0
+    }
+  }
+}

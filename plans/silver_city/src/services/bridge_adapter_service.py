@@ -9,14 +9,22 @@ from ....aura_base.src.platform.contracts import CaptureResult, TargetRuntimeErr
 from ....aura_base.src.platform.runtime_config import ResolvedRuntimeConfig
 from ....aura_base.src.platform.windows.capture_backends import WindowsWgcCaptureBackend
 
+from . import background_camera, background_movement
 from .accessible_button import invoke_button, probe_buttons
 from .background_gamepad import gamepad_controls, tap_gamepad
 from .background_keyboard import BackgroundKeyboard
 from .background_window import SilverCityWindow
+from .camera_controller import Turn, validate_hold
+from .drive_command import validate_run
+from .drive_controller import DriveController
+from .drive_input import WindowDrive
+from .motion_reader import MotionReader
+from .motion_sampler import MotionSampler
+from .movement_controller import Move, MovementController
 
 
 @service_info(alias="bridge_adapter", public=False, singleton=True,
-              description="白银之城窗口取帧、后台按钮、按键和可选的手柄操作")
+              description="白银之城窗口取帧、后台移动与镜头、后台按钮、按键和可选的手柄操作")
 class SilverCityBridgeAdapter:
     def open_session(self, resolved_config: ResolvedRuntimeConfig):
         config = resolved_config.target
@@ -37,6 +45,11 @@ class SilverCitySession:
         self._viewport = None
         self._keyboard = None
         self._buttons_enabled = config.input.windows.get("accessible_buttons") is True
+        self._camera_enabled = config.input.windows.get("background_camera") is True
+        self._camera_health = {"ok": False, "code": "disabled"}
+        self._movement_enabled = config.input.windows.get("background_movement") is True
+        self._movement_health = {"ok": False, "code": "disabled"}
+        self._look = config.input.look
         self._poco_guard = config.input.windows.get("poco_button_guard") is True
         self._buttons = None
         self._input_error = TargetRuntimeError("bridge_read_only", "Background keyboard is disabled.")
@@ -126,7 +139,7 @@ class SilverCitySession:
             elapsed_ms = round((monotonic() - start) * 1000, 2)
             self._buttons = None
             capabilities = self.capabilities()
-            input_health = self._keyboard is not None or capabilities["accessible_button"]
+            input_health = capabilities["background_input"]
             return {
                 "ok": True,
                 "target": self.target.to_summary(),
@@ -141,6 +154,8 @@ class SilverCitySession:
                     "keyboard": ({"ok": True, "backend": "window_message"} if self._keyboard
                                  else {"ok": False, **self._input_error.to_dict()}),
                     "buttons": self._buttons or {"ok": False, "code": "disabled"},
+                    "camera": self._camera_health,
+                    "movement": self._movement_health,
                     "poco_button_guard": self._poco_guard,
                     **({} if input_health else self._input_error.to_dict()),
                 },
@@ -161,10 +176,18 @@ class SilverCitySession:
             if self._buttons_enabled and self._buttons is None:
                 self._buttons = probe_buttons(self.target)
             buttons = bool(self._buttons and self._buttons["ok"])
+            if self._camera_enabled or self._movement_enabled:
+                channel = background_camera.probe_service(self.target)
+                if self._camera_enabled:
+                    self._camera_health = channel
+                if self._movement_enabled:
+                    self._movement_health = channel if self._keyboard else {"ok": False, **self._input_error.to_dict()}
+            camera = self._camera_health["ok"]
             return {
-                "absolute_pointer": False, "relative_look": False, "text_input": False,
+                "absolute_pointer": False, "relative_look": camera, "text_input": False,
+                "character_movement": self._movement_health["ok"],
                 "accessible_button": buttons, "keyboard": self._keyboard is not None,
-                "background_input": self._keyboard is not None or buttons,
+                "background_input": self._keyboard is not None or buttons or camera,
             }
 
     def click(self, x=None, y=None, *, button="left", clicks=1, interval=None):
@@ -173,6 +196,125 @@ class SilverCitySession:
         with self._lock, self.target.operation():
             self.ensure_ready()
             invoke_button(self.target, x, y, poco_guard=self._poco_guard)
+
+    def motion_sampler(self, *, timeout_ms=250):
+        """Direct telemetry without capture, activation or the input operation mutex."""
+        if self._closed:
+            raise TargetRuntimeError("bridge_closed", "The capture session is closed.")
+        reader = MotionReader(self.target.binding.pid, target=self.target, timeout_ms=timeout_ms,
+                              closed=lambda: self._closed)
+        return MotionSampler(reader)
+
+    def drive_character(self, policy, *, duration_ms, hz=20, restore_gait=True, record=True):
+        """Run policy(current_state, elapsed_ms) -> Drive | None without per-step stops."""
+        if not self._movement_enabled:
+            self._unsupported()
+        validate_run(duration_ms, hz, restore_gait, record)
+        if not callable(policy):
+            raise TargetRuntimeError("drive_invalid", "Expected a feedback policy.")
+        with self._lock, self.target.operation(), background_movement.stop_channel(self.target) as stop:
+            self.ensure_ready()
+            io = WindowDrive(self, stop, hz=hz)
+            result = DriveController(io).run(policy, duration_ms=duration_ms, hz=hz,
+                                             restore_gait=restore_gait, record=record)
+            return {**result, "pid": io.pid}
+
+    def steer_ground(self, goal, *, timeout_ms=10000, allow_sprint=False, record=True):
+        """One short unobstructed leg. Read position_ok separately from transport success."""
+        from .ground_pilot import GroundPilot
+        controller = GroundPilot(goal, allow_sprint=allow_sprint)
+        result = self.drive_character(controller, duration_ms=timeout_ms, hz=20, record=record)
+        return {**result, **controller.report(result["after"], result["stationary"])}
+
+    def follow_ground_path(self, path, *, policy=None, on_arrival=None, timeout_ms=60000,
+                           allow_sprint=True, steer_camera=True, record=True):
+        """Use forward steering by default. Explicit custom policies still own their actions."""
+        from .path_follower import GroundPathFollower
+        from .route_follower import RouteFollower
+        validate_run(timeout_ms, 20, True, record)
+        if policy is None and steer_camera is True:
+            if not self._camera_enabled:
+                self._unsupported()
+            follower = RouteFollower(path, on_arrival=on_arrival, allow_sprint=allow_sprint)
+        else:
+            if getattr(path, "has_aim", False):
+                raise TargetRuntimeError("follow_invalid", "Terminal aiming requires forward camera steering.")
+            follower = GroundPathFollower(path, policy=policy, on_arrival=on_arrival,
+                                          allow_sprint=allow_sprint, steer_camera=steer_camera)
+        result = self.drive_character(follower, duration_ms=timeout_ms, hz=20, record=record)
+        return {**result, **follower.report(result["after"], result["stationary"])}
+
+    def move_character(self, move: Move, *, auto_release_alt=True, include_samples=False, motion_sampler=None):
+        if not self._movement_enabled:
+            self._unsupported()
+        if not isinstance(move, Move) or type(auto_release_alt) is not bool or type(include_samples) is not bool:
+            raise TargetRuntimeError("movement_invalid", "Expected a Move and boolean options.")
+        if (move.yaw or move.pitch) and not self._camera_enabled:
+            self._unsupported()
+        if motion_sampler is not None and (not isinstance(motion_sampler, MotionSampler)
+                                           or motion_sampler.reader.pid != self.target.binding.pid):
+            raise TargetRuntimeError("motion_target_changed", "Sampler is not bound to this game.")
+        with self._lock, self.target.operation(), background_movement.stop_channel(self.target) as stop:
+            self._keys()
+            io = background_movement.BackgroundMovement(self, auto_release_alt=auto_release_alt,
+                                                       stop_event=stop, motion_sampler=motion_sampler)
+            result = MovementController(io).run(move, include_samples=include_samples)
+            io.check()
+            return {**result, "pid": io.pid, "background": True, "system_input": False,
+                    "alt_released": io.world.alt_released}
+
+    def stop_character(self):
+        if not self._movement_enabled:
+            self._unsupported()
+        if self._closed:
+            raise TargetRuntimeError("bridge_closed", "The capture session is closed.")
+        signalled = background_movement.signal_stop(self.target)
+        with self._lock, self.target.operation():
+            self.ensure_ready()
+            return background_movement.confirm_stop(self, signalled)
+
+    def set_gait(self, gait, *, auto_release_alt=True):
+        if not self._movement_enabled:
+            self._unsupported()
+        if gait not in ("walk", "run") or type(auto_release_alt) is not bool:
+            raise TargetRuntimeError("movement_invalid", "Expected walk or run and a boolean option.")
+        with self._lock, self.target.operation():
+            self._keys()
+            io = background_movement.BackgroundMovement(self, auto_release_alt=auto_release_alt)
+            return {"pid": io.pid, "gait": io.set_gait(gait), "verified": True,
+                    "background": True, "system_input": False}
+
+    def _camera_operation(self, goal=None, *, auto_release_alt=True, **hold):
+        if not self._camera_enabled:
+            self._unsupported()
+        if type(auto_release_alt) is not bool:
+            raise TargetRuntimeError("camera_request_invalid", "auto_release_alt must be a boolean.")
+        with self._lock, self.target.operation():
+            self.ensure_ready()
+            camera = background_camera.BackgroundCamera(self, auto_release_alt=auto_release_alt)
+            return camera.execute(goal, **hold)
+
+    def turn_camera(self, goal: Turn, *, auto_release_alt=True):
+        if not isinstance(goal, Turn):
+            raise TargetRuntimeError("camera_request_invalid", "Expected a camera turn request.")
+        return self._camera_operation(goal, auto_release_alt=auto_release_alt)
+
+    def look_delta(self, dx, dy):
+        if not self._camera_enabled:
+            self._unsupported()
+        if type(dx) is not int or type(dy) is not int:
+            raise TargetRuntimeError("look_delta_invalid", "Expected integer look deltas.")
+        # One logical unit is a degree here. Aura's positive Y points down.
+        return self.turn_camera(Turn(yaw=dx * self._look.scale_x,
+                                     pitch=dy * self._look.scale_y * (1 if self._look.invert_y else -1)))
+
+    def look_hold(self, vx, vy, *, duration_ms, tick_ms=None):
+        if not self._camera_enabled:
+            self._unsupported()
+        tick = self._look.tick_ms if tick_ms is None else tick_ms
+        validate_hold(vy, vx, duration_ms, tick)
+        return self._camera_operation(pitch=vy if self._look.invert_y else -vy, yaw=vx,
+                                      duration_ms=duration_ms, tick_ms=tick)
 
     def _keys(self):
         self.ensure_ready()
@@ -224,4 +366,4 @@ class SilverCitySession:
 
     focus = focus_with_input = test_focus_activation = _unsupported
     move_to = move_relative = mouse_down = mouse_up = drag_to = scroll = _unsupported
-    type_text = look_delta = look_hold = _unsupported
+    type_text = _unsupported

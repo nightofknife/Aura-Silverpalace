@@ -1,0 +1,42 @@
+meta:
+  role: user_tool
+  domain: 导航
+  title: 后台角色移动
+  description: 按镜头方向移动、跳跃、冲刺、转向或停车，确认脚底位移和停稳。游戏需使用按住 Shift 持续冲刺的设置。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - {name: operation, type: string, enum: [move, gait, stop], default: move, description: move 移动或跳跃，gait 切换缓行或奔跑，stop 停止移动}
+    - {name: forward, type: number, min: -1, max: 1, default: 0, description: 正为前进，负为后退}
+    - {name: right, type: number, min: -1, max: 1, default: 0, description: 正为向右，负为向左}
+    - {name: duration_ms, type: number, strict_integer: true, min: 50, max: 5000, nullable: true, default: null, description: 方向输入时长，默认移动 500 毫秒，冲刺 1500 毫秒}
+    - {name: gait, type: string, enum: [keep, walk, run], default: keep, description: 保持当前步态、缓行或奔跑}
+    - {name: sprint, type: boolean, default: false, description: 切到奔跑并全程按住左 Shift，检查持续加速}
+    - {name: jump, type: boolean, default: false, description: 无方向时原地跳，有方向时在移动中起跳}
+    - {name: jump_at_ms, type: number, strict_integer: true, min: 0, max: 4930, nullable: true, default: null, description: 从方向输入开始到按空格的时间}
+    - {name: yaw, type: number, min: -180, max: 180, default: 0, description: 移动中相对转角，向右为正，单位度}
+    - {name: pitch, type: number, min: -90, max: 90, default: 0, description: 移动中相对俯仰，向上为正，单位度}
+    - {name: restore_gait, type: boolean, default: true, description: 本段停稳后恢复开始时的步态}
+    - {name: auto_release_alt, type: boolean, default: true, description: 允许定向收起展开的 Alt 快捷栏}
+    - {name: include_samples, type: boolean, default: false, description: 在回执中附带带时间戳的位置和角度采样}
+
+steps:
+  movement:
+    action: background_movement
+    params:
+      operation: "{{ inputs.operation }}"
+      forward: "{{ inputs.forward }}"
+      right: "{{ inputs.right }}"
+      duration_ms: "{{ inputs.duration_ms }}"
+      gait: "{{ inputs.gait }}"
+      sprint: "{{ inputs.sprint }}"
+      jump: "{{ inputs.jump }}"
+      jump_at_ms: "{{ inputs.jump_at_ms }}"
+      yaw: "{{ inputs.yaw }}"
+      pitch: "{{ inputs.pitch }}"
+      restore_gait: "{{ inputs.restore_gait }}"
+      auto_release_alt: "{{ inputs.auto_release_alt }}"
+      include_samples: "{{ inputs.include_samples }}"
+
+returns:
+  movement: "{{ nodes.movement.output }}"

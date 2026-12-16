@@ -1,0 +1,32 @@
+meta:
+  role: user_tool
+  domain: 导航
+  title: 神经网络辅助短程移动
+  description: 仅限已确认同层、无遮挡的短直路。输入目标脚底 XYZ 厘米。后台执行后检查 position_ok，未包含地图选路或动态避障。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - {name: x_cm, type: number, required: true, description: 目标脚底世界 X}
+    - {name: y_cm, type: number, required: true, description: 目标脚底世界 Y}
+    - {name: z_cm, type: number, required: true, description: 目标脚底世界 Z}
+    - {name: radius_cm, type: number, min: 1, max: 250, default: 35}
+    - {name: tolerance_z_cm, type: number, min: 1, max: 150, default: 30}
+    - {name: timeout_ms, type: number, strict_integer: true, min: 500, max: 30000, default: 10000}
+    - {name: allow_sprint, type: boolean, default: false, description: 允许长直段使用按住左 Shift 冲刺}
+    - {name: record, type: boolean, default: true, description: 保存同步输入与动作观测}
+
+steps:
+  steer:
+    action: steer_ground
+    params:
+      x_cm: "{{ inputs.x_cm }}"
+      y_cm: "{{ inputs.y_cm }}"
+      z_cm: "{{ inputs.z_cm }}"
+      radius_cm: "{{ inputs.radius_cm }}"
+      tolerance_z_cm: "{{ inputs.tolerance_z_cm }}"
+      timeout_ms: "{{ inputs.timeout_ms }}"
+      allow_sprint: "{{ inputs.allow_sprint }}"
+      record: "{{ inputs.record }}"
+
+returns:
+  steering: "{{ nodes.steer.output }}"

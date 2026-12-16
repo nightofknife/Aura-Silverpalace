@@ -1,0 +1,260 @@
+{
+  "date": "2026-12-16",
+  "timezone": "Asia/Hong_Kong",
+  "client": "PC 1.0.0.26",
+  "map_id": "SP_OW_Main",
+  "build": "pointer_006",
+  "generation": 13,
+  "keyboard": "hold_left_shift",
+  "source": "silver_drive.v1",
+  "configured_hz": 20,
+  "stationary_ctrl_caps_cm_s": [
+    450,
+    150,
+    450
+  ],
+  "cli_success": 2,
+  "moving_ctrl_transitions": [
+    {
+      "previous": "run",
+      "observed": "walk",
+      "first_observed_ms": 34.966,
+      "actual_forward_cm_s": 399.615
+    },
+    {
+      "previous": "walk",
+      "observed": "run",
+      "first_observed_ms": 85.518,
+      "actual_forward_cm_s": 262.806
+    }
+  ],
+  "steering_yaw_range_deg": 3.375,
+  "jump": {
+    "presses": 1,
+    "air_samples": 15,
+    "rise_cm": 165.223
+  },
+  "held_shift_cap_cm_s": 701.003235,
+  "shift_columns": [
+    "press_to_first_sprint_profile_ms",
+    "release_to_first_run_profile_ms"
+  ],
+  "shift_observations": [
+    [
+      538.15,
+      334.23
+    ],
+    [
+      537.33,
+      236.24
+    ],
+    [
+      536.8,
+      285.35
+    ]
+  ],
+  "completed_episodes": [
+    {
+      "name": "turn",
+      "frames": 86,
+      "usable": 82,
+      "active_ms": 1541.48,
+      "path_xy_cm": 339.705,
+      "max_speed_xy_cm_s": 158.459,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 0,
+      "events": 8
+    },
+    {
+      "name": "gaits",
+      "frames": 96,
+      "usable": 88,
+      "active_ms": 2900.976,
+      "path_xy_cm": 774.42,
+      "max_speed_xy_cm_s": 462.929,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 4,
+      "events": 12
+    },
+    {
+      "name": "shift",
+      "frames": 92,
+      "usable": 87,
+      "active_ms": 2750.861,
+      "path_xy_cm": 1089.909,
+      "max_speed_xy_cm_s": 701.003,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 2,
+      "events": 11
+    },
+    {
+      "name": "aura_sprint_switch",
+      "frames": 105,
+      "usable": 96,
+      "active_ms": 3522.287,
+      "path_xy_cm": 1277.655,
+      "max_speed_xy_cm_s": 701.003,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 4,
+      "events": 15
+    },
+    {
+      "name": "steer",
+      "frames": 65,
+      "usable": 59,
+      "active_ms": 1681.228,
+      "path_xy_cm": 178.572,
+      "max_speed_xy_cm_s": 137.185,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 0,
+      "events": 42
+    },
+    {
+      "name": "restore_walk",
+      "frames": 21,
+      "usable": 17,
+      "active_ms": 531.005,
+      "path_xy_cm": 0.0,
+      "max_speed_xy_cm_s": 0.0,
+      "gait_start": "run",
+      "gait_end": "walk",
+      "ctrl_switches": 1,
+      "events": 2
+    },
+    {
+      "name": "jump",
+      "frames": 47,
+      "usable": 42,
+      "active_ms": 1391.907,
+      "path_xy_cm": 0.0,
+      "max_speed_xy_cm_s": 0.0,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 1,
+      "events": 4
+    },
+    {
+      "name": "return0",
+      "frames": 54,
+      "usable": 50,
+      "active_ms": 954.93,
+      "path_xy_cm": 224.815,
+      "max_speed_xy_cm_s": 495.634,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 2,
+      "events": 19
+    },
+    {
+      "name": "aura_sprint_switch",
+      "frames": 102,
+      "usable": 97,
+      "active_ms": 3321.169,
+      "path_xy_cm": 1230.004,
+      "max_speed_xy_cm_s": 701.003,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 4,
+      "events": 15
+    },
+    {
+      "name": "return0",
+      "frames": 51,
+      "usable": 45,
+      "active_ms": 724.98,
+      "path_xy_cm": 182.549,
+      "max_speed_xy_cm_s": 318.2,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 2,
+      "events": 15
+    },
+    {
+      "name": "feedback",
+      "frames": 65,
+      "usable": 60,
+      "active_ms": 951.243,
+      "path_xy_cm": 207.095,
+      "max_speed_xy_cm_s": 159.277,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 0,
+      "events": 9
+    },
+    {
+      "name": "return0",
+      "frames": 51,
+      "usable": 47,
+      "active_ms": 545.842,
+      "path_xy_cm": 192.916,
+      "max_speed_xy_cm_s": 478.758,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 2,
+      "events": 11
+    },
+    {
+      "name": "return1",
+      "frames": 50,
+      "usable": 46,
+      "active_ms": 404.5,
+      "path_xy_cm": 108.703,
+      "max_speed_xy_cm_s": 134.923,
+      "gait_start": "walk",
+      "gait_end": "walk",
+      "ctrl_switches": 1,
+      "events": 6
+    }
+  ],
+  "excluded": [
+    {
+      "reason": "jump_aborted_by_ground_height_test",
+      "key": "space",
+      "released": true
+    },
+    {
+      "reason": "movement_interrupted",
+      "key": "w",
+      "released": true
+    }
+  ],
+  "final": {
+    "stationary": true,
+    "keys_held": 0,
+    "position_delta_cm": 37.368,
+    "camera_yaw_delta_deg": -0.9566,
+    "gait": "walk",
+    "same_service": true
+  },
+  "training": {
+    "frames": 885,
+    "usable": 816,
+    "inputs": 169,
+    "pairs": 788,
+    "initial_profiles": {
+      "walk": 332,
+      "run": 406,
+      "sprint": 35,
+      "unknown_airborne": 15
+    },
+    "windows": {
+      "100": 755,
+      "250": 692,
+      "500": 601,
+      "1000": 449
+    }
+  },
+  "long_test": {
+    "source": "offline_simulation",
+    "duration_ms": 61100.791,
+    "hz": 20,
+    "frames": 1232,
+    "w_down": 1,
+    "w_up": 1
+  }
+}

@@ -1,0 +1,36 @@
+meta:
+  role: user_tool
+  domain: 导航
+  title: 后台镜头转向
+  description: 在失焦、未最小化的大世界中按角度或世界 XY 转向。回读角度，确认停稳。只清零镜头输入。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: mode
+      type: string
+      enum: [relative, absolute, point]
+      default: relative
+      description: relative 相对转角，absolute 世界角度，point 从角色当前位置面向世界坐标
+    - {name: yaw, type: number, nullable: true, default: null, description: 水平角度，向右为正。point 模式省略}
+    - {name: pitch, type: number, nullable: true, default: null, description: 俯仰角度，向上为正。省略保持原俯仰，point 模式为绝对角度}
+    - {name: x, type: number, nullable: true, default: null, description: 目标世界 X 坐标，单位厘米}
+    - {name: y, type: number, nullable: true, default: null, description: 目标世界 Y 坐标，单位厘米}
+    - {name: tolerance, type: number, min: 0.05, max: 3, default: 0.35, description: 两轴各自允许的角度误差}
+    - {name: timeout_ms, type: number, strict_integer: true, min: 500, max: 30000, default: 12000}
+    - {name: auto_release_alt, type: boolean, default: true, description: 快捷栏已展开且用户并未按住 Alt 时允许向游戏单独轻按一次 Alt 收起}
+
+steps:
+  turn:
+    action: background_camera
+    params:
+      mode: "{{ inputs.mode }}"
+      yaw: "{{ inputs.yaw }}"
+      pitch: "{{ inputs.pitch }}"
+      x: "{{ inputs.x }}"
+      y: "{{ inputs.y }}"
+      tolerance: "{{ inputs.tolerance }}"
+      timeout_ms: "{{ inputs.timeout_ms }}"
+      auto_release_alt: "{{ inputs.auto_release_alt }}"
+
+returns:
+  camera: "{{ nodes.turn.output }}"

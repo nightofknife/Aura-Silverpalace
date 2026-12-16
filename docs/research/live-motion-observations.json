@@ -1,0 +1,190 @@
+{
+  "client": "PC 1.0.0.26",
+  "date": "2026-12-15",
+  "build": "pointer_006",
+  "level": "SP_OW_Main",
+  "idle_stream": {
+    "samples": 500,
+    "effective_hz": 20.01,
+    "read_p50_ms": 13.02,
+    "read_p95_ms": 23.509,
+    "direct_velocity_samples": 500,
+    "invalid": 0,
+    "grounded": 500,
+    "airborne": 0,
+    "speed_range_forward_cm_s": [
+      0.0,
+      0.0
+    ],
+    "speed_range_vertical_cm_s": [
+      0.0,
+      0.0
+    ],
+    "displacement_horizontal_cm": 0.0,
+    "height_change_cm": 0.0,
+    "max_center_delta_cm": 0,
+    "max_feet_delta_cm": 0,
+    "settled": true
+  },
+  "aura": {
+    "status": "success",
+    "samples": 40,
+    "effective_hz": 20.0,
+    "read_p50_ms": 14.321,
+    "read_p95_ms": 25.598,
+    "direct_velocity_samples": 40,
+    "invalid": 0,
+    "grounded": 40,
+    "airborne": 0,
+    "speed_range_forward_cm_s": [
+      0.0,
+      0.0
+    ],
+    "speed_range_vertical_cm_s": [
+      0.0,
+      0.0
+    ],
+    "displacement_horizontal_cm": 0.0,
+    "height_change_cm": 0.0,
+    "max_center_delta_cm": 0,
+    "max_feet_delta_cm": 0,
+    "settled": true
+  },
+  "controlled": {
+    "jump": {
+      "samples": 49,
+      "effective_hz": 25.06,
+      "read_p50_ms": 15.584,
+      "read_p95_ms": 23.942,
+      "direct_velocity_samples": 49,
+      "invalid": 0,
+      "grounded": 30,
+      "airborne": 19,
+      "speed_range_forward_cm_s": [
+        0.0,
+        0.0
+      ],
+      "speed_range_vertical_cm_s": [
+        -718.126,
+        1341.266
+      ],
+      "displacement_horizontal_cm": 0.0,
+      "height_change_cm": 165.231,
+      "max_center_delta_cm": 26.3803,
+      "max_feet_delta_cm": 0,
+      "settled": true
+    },
+    "w": {
+      "samples": 65,
+      "effective_hz": 25.01,
+      "read_p50_ms": 15.444,
+      "read_p95_ms": 32.576,
+      "direct_velocity_samples": 65,
+      "invalid": 0,
+      "grounded": 65,
+      "airborne": 0,
+      "speed_range_forward_cm_s": [
+        0.0,
+        431.452
+      ],
+      "speed_range_vertical_cm_s": [
+        0.0,
+        0.0
+      ],
+      "displacement_horizontal_cm": 230.625,
+      "height_change_cm": 1.854,
+      "max_center_delta_cm": 11.2413,
+      "max_feet_delta_cm": 0,
+      "settled": true
+    },
+    "s": {
+      "samples": 65,
+      "effective_hz": 25.02,
+      "read_p50_ms": 17.025,
+      "read_p95_ms": 29.632,
+      "direct_velocity_samples": 65,
+      "invalid": 0,
+      "grounded": 65,
+      "airborne": 0,
+      "speed_range_forward_cm_s": [
+        -420.916,
+        0.0
+      ],
+      "speed_range_vertical_cm_s": [
+        0.0,
+        0.0
+      ],
+      "displacement_horizontal_cm": 205.459,
+      "height_change_cm": 1.571,
+      "max_center_delta_cm": 11.8492,
+      "max_feet_delta_cm": 0,
+      "settled": true
+    }
+  },
+  "final_offset_cm": 25.223,
+  "jump_columns": [
+    "ms",
+    "read_ms",
+    "feet_relative_z_cm",
+    "vz_cm_s",
+    "grounded",
+    "falling",
+    "can_jump",
+    "mode_code",
+    "custom_code",
+    "role_body_gap_cm",
+    "body_feet_gap_cm"
+  ],
+  "ground_lead_ms": 81.5,
+  "jump": [
+    [0.0, 19.076, 0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [39.18, 16.966, 0.0, 0.0, false, true, false, 6, 0, 0.0, 0.0],
+    [79.459, 17.601, 0.0, 0.0, false, true, false, 6, 0, 0.0, 0.0],
+    [120.68, 18.859, 26.02754, 1242.062, false, true, false, 6, 0, 20.8413, 0.0],
+    [160.822, 19.213, 83.58652, 1341.266, false, true, false, 6, 0, 26.3803, 0.0],
+    [200.377, 18.532, 122.94062, 788.935, false, true, false, 6, 0, 15.5449, 0.0],
+    [240.246, 18.742, 145.36395, 501.849, false, true, false, 6, 0, 10.5397, 0.0],
+    [284.913, 28.658, 160.5887, 243.719, false, true, false, 6, 0, 7.2107, 0.0],
+    [315.655, 9.589, 164.4077, 136.939, false, true, false, 6, 0, 3.819, 0.0],
+    [356.442, 11.49, 165.23148, -44.449, false, true, false, 6, 0, 0.4995, 0.0],
+    [396.348, 10.627, 161.56629, -113.104, false, true, false, 6, 0, 2.2388, 0.0],
+    [437.12, 12.709, 155.00841, -184.428, false, true, false, 6, 0, 3.7267, 0.0],
+    [479.348, 16.547, 144.92803, -259.197, false, true, false, 6, 0, 5.8602, 0.0],
+    [519.331, 16.528, 132.53292, -328.541, false, true, false, 6, 0, 6.3836, 0.0],
+    [559.796, 17.814, 117.26961, -398.82, false, true, false, 6, 0, 8.047, 0.0],
+    [598.968, 15.279, 99.49185, -467.809, false, true, false, 6, 0, 9.2243, 0.0],
+    [638.31, 15.198, 79.8458, -533.015, false, true, false, 6, 0, 9.9536, 0.0],
+    [679.763, 17.161, 56.91422, -600.89, false, true, false, 6, 0, 12.1138, 0.0],
+    [722.74, 23.627, 28.11648, -677.049, false, true, false, 6, 0, 14.819, 0.0],
+    [753.679, 5.942, 11.16218, -718.126, false, true, false, 6, 0, 0.0, 0.0],
+    [795.521, 9.133, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [839.748, 17.542, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [879.537, 16.941, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [918.798, 15.584, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [957.54, 13.134, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [998.302, 14.771, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1037.005, 12.483, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1076.207, 11.272, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1115.073, 8.44, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1154.898, 8.234, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1195.082, 7.583, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1236.18, 11.179, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1277.778, 13.31, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1319.908, 18.241, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1359.833, 18.315, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1399.989, 18.467, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1439.945, 18.484, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1479.623, 17.433, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1519.721, 17.84, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1559.831, 18.366, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1601.529, 21.035, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1642.78, 24.257, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1673.884, 5.608, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1713.975, 5.72, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1754.296, 6.776, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1794.426, 7.538, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1836.603, 11.092, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1876.488, 11.018, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0],
+    [1915.316, 9.053, -0.0, 0.0, true, false, true, 6, 0, 0.0, 0.0]
+  ]
+}
