@@ -1,0 +1,303 @@
+{
+  "schema": "silver_pc_linear_hook_return.v1",
+  "scope": "One PC B to A shot. Frozen before aiming or sending F. Absolute distance in cm, vertical error is measured minus forecast.",
+  "sha256": {
+    "prediction.json": "5408239c9bf024ae054db94217cf665f6636bbb3c39e97844c16fb4fe08fc1e8",
+    "back1-confirmed.json": "c90805bb305c4eda4c15ee3b043d7c54208bc33672f089d78a3d9ce2be6c9543",
+    "submitted.json": "13722d74850cab7e17d285d358b996ff702eefdeca205bca8ec23cc0c49fac2f",
+    "sent.json": "a08f0443499b5461fd3523229cc03e9eee143576374706f13e0d1964bdaddd6e",
+    "after.jsonl": "b7649f55af2069100c8ff33bcd20e4d9e4df47be0d5b72bc5cecb917cbfba95e",
+    "nav-verified.json": "46142bb649eea97a52564e020db5c782990fc40550467175cf0b1e7ece0f55ca"
+  },
+  "forecast": {
+    "schema": "pc_hook_10179_branch_prediction.v1",
+    "created_utc": "2026-12-18T13:34:41.527613+00:00",
+    "phase": "pre_input",
+    "client": "1.0.0.33",
+    "map_id": "SP_OW_Main",
+    "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+    "device": "special:100001002006:10179",
+    "basis": "Transfer of the only previous B exit to A using authored reversed end tangent. A floor height corrected from prior A standing sample on same polygon.",
+    "prior_report_sha256": "61b837a73e55472fa313d1d3647151c322d6dd296d2d4e287c37c66155337624",
+    "spline_index_sha256": "9af45ca3bdb43bf908783c58b59f10d96533d30b68234c809360ff3a41e8b06f",
+    "departure_source_sha256": "b6db426c01037a6c630c68edc59e583677b659a297a70573980ae928d19b0589",
+    "prior_departure": "A_to_B",
+    "hypothesis": "B_to_A",
+    "expected_origin_feet_cm": [
+      80510.926626,
+      80038.780518,
+      35491.15
+    ],
+    "exit_cm": [
+      78849.0677,
+      80548.6086,
+      36658.7099
+    ],
+    "exit_xy": [
+      -0.058588,
+      -0.998282
+    ],
+    "exit_yaw_deg": -93.358774,
+    "gravity_cm_s2": 1715.00758,
+    "surface_bias_cm": 12.491878,
+    "original_surface": 5526695,
+    "coast_cm": 9.323499,
+    "release_cm": [
+      78831.331878,
+      80246.408012,
+      36413.940069
+    ],
+    "release_v_cm_s": [
+      -22.607855,
+      -385.215146,
+      -190.136
+    ],
+    "expected_surface": 5526695,
+    "first_contact_cm": [
+      78823.623696,
+      80115.068332,
+      36247.893254
+    ],
+    "expected_feet_cm": [
+      78823.07745,
+      80105.760848,
+      36247.411076
+    ],
+    "runout_to_contact_cm": 434.286267,
+    "runout_to_stop_cm": 443.609766,
+    "sha256": "5408239c9bf024ae054db94217cf665f6636bbb3c39e97844c16fb4fe08fc1e8",
+    "surface_queries_xyz_cm": [
+      [
+        78828.285793,
+        80194.505781,
+        36262.8479
+      ],
+      [
+        78827.582736,
+        80182.526394,
+        36263.687134
+      ],
+      [
+        78826.879679,
+        80170.547007,
+        36263.302612
+      ],
+      [
+        78826.176622,
+        80158.56762,
+        36262.67395
+      ],
+      [
+        78825.473565,
+        80146.588233,
+        36262.045288
+      ],
+      [
+        78824.770508,
+        80134.608846,
+        36261.416626
+      ],
+      [
+        78824.06745,
+        80122.629459,
+        36260.787964
+      ],
+      [
+        78823.364393,
+        80110.650072,
+        36260.159302
+      ],
+      [
+        78823.617109,
+        80114.9561,
+        36260.385132
+      ],
+      [
+        78823.623696,
+        80115.068332,
+        36260.391235
+      ],
+      [
+        78823.07745,
+        80105.760848,
+        36259.902954
+      ]
+    ]
+  },
+  "input": {
+    "confirmed_utc": "2026-12-18T13:35:27.541101+00:00",
+    "submitted_utc": "2026-12-18T13:35:27.604296+00:00",
+    "key": "F",
+    "presses": 1,
+    "press_ms": 100.6209,
+    "look_events": 31,
+    "background": true,
+    "pre_camera_deg": [
+      -85.913992,
+      -8.705838
+    ],
+    "aim_camera_deg": [
+      80.106007,
+      29.944
+    ],
+    "valid_samples": 6,
+    "selected_id": 187,
+    "usable": true,
+    "map_match": {
+      "map_id": "SP_OW_Main",
+      "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+      "map_version": "1.0.0.28",
+      "source_bundle": "pc-1.0.0.25",
+      "source": "offline_geometry",
+      "device": "special:100001002006:10179",
+      "setup_id": 10179,
+      "marker_error_cm": 0.416,
+      "marker_cm": [
+        80560,
+        80683,
+        35978
+      ],
+      "track": {
+        "a_cm": [
+          78849.0669,
+          80548.6074,
+          36658.7099
+        ],
+        "b_cm": [
+          80551.0289,
+          80512.2024,
+          35969.6213
+        ],
+        "length_cm": 2716.149,
+        "attach_cm": [
+          80559.884,
+          80682.932,
+          35978.393
+        ],
+        "from_a_cm": 2544.553,
+        "from_b_cm": 171.595,
+        "fraction": 0.936824,
+        "travel_direction": null
+      }
+    }
+  },
+  "trajectory": {
+    "total_samples": 420,
+    "reason_counts": {
+      "interaction_read_failed": 18,
+      "special_move_active": 114,
+      "no_selection": 288
+    },
+    "first_moving": {
+      "t_ms": 341.87,
+      "feet_cm": [
+        80519.639765,
+        80153.542334,
+        35540.185918
+      ]
+    },
+    "direction": "B_to_A",
+    "direction_windows": 96,
+    "first_direction": {
+      "t_ms": 842.79,
+      "feet_cm": [
+        80556.750347,
+        80736.095792,
+        35774.25139
+      ]
+    },
+    "slide_begin": {
+      "t_ms": 811.957,
+      "feet_cm": [
+        80558.681668,
+        80710.011044,
+        35769.083425
+      ]
+    },
+    "slide_end": {
+      "t_ms": 3976.283,
+      "feet_cm": [
+        78849.067705,
+        80548.608624,
+        36444.709948
+      ]
+    },
+    "slide_frames": 96,
+    "speed_cm_s": 795.443323,
+    "station_start_cm": 2517.043253,
+    "station_end_cm": 0.001266,
+    "median_below_line_cm": 213.999513,
+    "first_free_fall": {
+      "t_ms": 4509.59,
+      "feet_cm": [
+        78831.366061,
+        80246.985762,
+        36414.517365
+      ]
+    },
+    "first_free_v_cm_s": [
+      -22.466,
+      -382.812,
+      -183.681
+    ],
+    "contact": {
+      "t_ms": 4846.6,
+      "feet_cm": [
+        78823.850861,
+        80118.93233,
+        36256.821004
+      ]
+    },
+    "settled": {
+      "t_ms": 5113.528,
+      "feet_cm": [
+        78823.328274,
+        80110.02783,
+        36255.149997
+      ]
+    },
+    "last_sample": {
+      "t_ms": 14078.354,
+      "feet_cm": [
+        78823.328274,
+        80110.02783,
+        36255.149997
+      ]
+    },
+    "elevation_gain_cm": 763.999997,
+    "runout_contact": {
+      "xy_cm": 430.415597,
+      "yaw_deg": -93.358722,
+      "lateral_cm": 0.00039
+    },
+    "runout_stop": {
+      "xy_cm": 439.335418,
+      "yaw_deg": -93.358722,
+      "lateral_cm": 0.000399
+    },
+    "coast_cm": 8.919822
+  },
+  "measured": {
+    "first_surface": 5526695,
+    "stop_surface": 5526695,
+    "first_surface_map_z_offset_cm": 3.771647,
+    "stop_surface_map_z_offset_cm": 4.975735
+  },
+  "errors": {
+    "contact": {
+      "xy_cm": 3.87067,
+      "dz_cm": 8.92775,
+      "xyz_cm": 9.730715
+    },
+    "settled": {
+      "xy_cm": 4.274347,
+      "dz_cm": 7.738921,
+      "xyz_cm": 8.840868
+    }
+  },
+  "vs_outbound_origin": {
+    "xy_cm": 277.464704,
+    "dz_cm": -17.856172,
+    "xyz_cm": 278.038675
+  }
+}

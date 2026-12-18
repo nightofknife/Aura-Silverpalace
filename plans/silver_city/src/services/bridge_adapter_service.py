@@ -197,15 +197,19 @@ class SilverCitySession:
             self.ensure_ready()
             invoke_button(self.target, x, y, poco_guard=self._poco_guard)
 
-    def motion_sampler(self, *, timeout_ms=250):
+    def motion_sampler(self, *, timeout_ms=250, interaction=False):
         """Direct telemetry without capture, activation or the input operation mutex."""
         if self._closed:
             raise TargetRuntimeError("bridge_closed", "The capture session is closed.")
         reader = MotionReader(self.target.binding.pid, target=self.target, timeout_ms=timeout_ms,
-                              closed=lambda: self._closed)
+                              closed=lambda: self._closed, interaction=interaction)
         return MotionSampler(reader)
 
-    def drive_character(self, policy, *, duration_ms, hz=20, restore_gait=True, record=True):
+    def interaction_state(self, *, timeout_ms=250):
+        """One passive interaction read. Use motion_sampler(interaction=True) for a stream."""
+        return self.motion_sampler(timeout_ms=timeout_ms, interaction=True).sample()["interaction"]
+
+    def drive_character(self, policy, *, duration_ms, hz=20, restore_gait=True, record=True, interaction=False):
         """Run policy(current_state, elapsed_ms) -> Drive | None without per-step stops."""
         if not self._movement_enabled:
             self._unsupported()
@@ -214,7 +218,7 @@ class SilverCitySession:
             raise TargetRuntimeError("drive_invalid", "Expected a feedback policy.")
         with self._lock, self.target.operation(), background_movement.stop_channel(self.target) as stop:
             self.ensure_ready()
-            io = WindowDrive(self, stop, hz=hz)
+            io = WindowDrive(self, stop, hz=hz, interaction=interaction)
             result = DriveController(io).run(policy, duration_ms=duration_ms, hz=hz,
                                              restore_gait=restore_gait, record=record)
             return {**result, "pid": io.pid}

@@ -1,0 +1,454 @@
+{
+  "schema": "silver_pc_linear_hook.v1",
+  "date_utc": "2026-12-18T13:17:03.079218+00:00",
+  "client": "1.0.0.33",
+  "scope": "One scripted F on PC. A/B in export order. Post-run replay with first four free-fall samples. No repeat.",
+  "units": {
+    "time": "ms since start of single F submission",
+    "world": "cm",
+    "velocity": "cm/s",
+    "camera": "yaw, pitch in degrees"
+  },
+  "sha256": {
+    "exit-candidates.json": "24153c8064008a17d0c4c85f2f02da5457c10d283e1bac5b52a88c16c3775e3c",
+    "try2-confirmed.json": "d64879e1849b06c3213133369004289d268835dfec4ddabd5f1788b18e87164b",
+    "submitted.json": "88e3366ee2fd57a3cbb0d112552a5d20d57a3acde366c5449a75140488397421",
+    "sent.json": "e9557a3a59892003bf5dd6262ea64f3b76809042fe2e6597c71a7ae5d394a437",
+    "after.jsonl": "10e6a7dea7c0a6eef06a3449ef5965da0458ae4f10b1dc1d7e9aad9bf9f1732e",
+    "air-prefix.json": "b6db426c01037a6c630c68edc59e583677b659a297a70573980ae928d19b0589",
+    "measured-surfaces.json": "47adc9b930b0bd81267b16a6edd94c9431a06820b3a1bbbcd125ec60709d941a"
+  },
+  "offline_config": {
+    "source": "pc-1.0.0.25",
+    "setup": 10179,
+    "tracks": [
+      {
+        "SMPath_SetupID": 10179,
+        "bSMPath_Reversed": false,
+        "bSMPath_AllowHookableAnywhere": true,
+        "bSMPath_AllowManualExit": true,
+        "length_cm": 2716.202637,
+        "ends_cm": [
+          [
+            78849.0669,
+            80548.6074,
+            36658.7099
+          ],
+          [
+            80551.0289,
+            80512.2024,
+            35969.6213
+          ]
+        ]
+      },
+      {
+        "SMPath_SetupID": 10179,
+        "bSMPath_Reversed": true,
+        "bSMPath_AllowHookableAnywhere": true,
+        "bSMPath_AllowManualExit": true,
+        "length_cm": 2716.202637,
+        "ends_cm": [
+          [
+            80551.0297,
+            80512.2037,
+            35969.6213
+          ],
+          [
+            78849.0677,
+            80548.6086,
+            36658.7099
+          ]
+        ]
+      }
+    ]
+  },
+  "before": {
+    "camera_initial_deg": [
+      40.855777,
+      20.640995
+    ],
+    "camera_deg": [
+      70.075747,
+      17.377001
+    ],
+    "feet_cm": [
+      78634.876653,
+      79906.379485,
+      36273.006169
+    ],
+    "camera_events": 9,
+    "confirmed_samples": 5,
+    "interaction": {
+      "selected_id": 187,
+      "id_type": "move_point",
+      "kind": "spline_hook",
+      "usable": true,
+      "source": "valid_prompt"
+    },
+    "map_match": {
+      "map_id": "SP_OW_Main",
+      "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+      "map_version": "1.0.0.28",
+      "source_bundle": "pc-1.0.0.25",
+      "source": "offline_geometry",
+      "device": "special:100001002006:10179",
+      "setup_id": 10179,
+      "marker_error_cm": 0.212,
+      "marker_cm": [
+        78859,
+        80723,
+        36659
+      ],
+      "track": {
+        "a_cm": [
+          78849.0669,
+          80548.6074,
+          36658.7099
+        ],
+        "b_cm": [
+          80551.0289,
+          80512.2024,
+          35969.6213
+        ],
+        "length_cm": 2716.149,
+        "attach_cm": [
+          78858.84,
+          80723.014,
+          36658.862
+        ],
+        "from_a_cm": 174.737,
+        "from_b_cm": 2541.412,
+        "fraction": 0.064333,
+        "travel_direction": null
+      }
+    },
+    "tangent_in_deg": 84.155364,
+    "approximate_exit_b_deg": -94.702801,
+    "hypothesis": "near A, look primarily along A to B; expect B",
+    "ground_under_b": {
+      "surface": 5526643,
+      "feet_cm": [
+        80551.031494,
+        80512.200928,
+        34843.826294
+      ]
+    },
+    "b_plus_300_cm": {
+      "ref": 5526689,
+      "xyz": [
+        80526.434326,
+        80213.214111,
+        35501.452637
+      ]
+    },
+    "b_plus_300_to_stop_xy_cm": 175.121578,
+    "key": "F",
+    "presses": 1,
+    "input_ms": 100.7272
+  },
+  "timeline": {
+    "first_displacement": {
+      "t_ms": 347.688,
+      "feet_cm": [
+        78667.938515,
+        80026.915472,
+        36298.697107
+      ],
+      "camera_deg": [
+        70.075747,
+        17.377001
+      ]
+    },
+    "first_busy": {
+      "t_ms": 842.347,
+      "feet_cm": [
+        78842.617772,
+        80663.806197,
+        36434.066227
+      ],
+      "camera_deg": [
+        70.082823,
+        17.360789
+      ]
+    },
+    "first_direction": {
+      "t_ms": 975.902,
+      "feet_cm": [
+        78861.380155,
+        80777.083677,
+        36444.988888
+      ],
+      "camera_deg": [
+        72.122151,
+        16.245157
+      ]
+    },
+    "slide_begin": {
+      "t_ms": 942.547,
+      "feet_cm": [
+        78861.074016,
+        80749.875765,
+        36444.632286
+      ],
+      "camera_deg": [
+        71.024947,
+        16.691599
+      ]
+    },
+    "slide_end": {
+      "t_ms": 4081.053,
+      "feet_cm": [
+        80551.052575,
+        80512.481544,
+        35755.622501
+      ],
+      "camera_deg": [
+        -71.849089,
+        -14.775154
+      ]
+    },
+    "falling_busy": {
+      "t_ms": 4611.931,
+      "feet_cm": [
+        80526.705087,
+        80225.050835,
+        35731.408759
+      ],
+      "camera_deg": [
+        -93.657631,
+        -11.31126
+      ]
+    },
+    "first_free_fall": {
+      "t_ms": 4647.681,
+      "feet_cm": [
+        80525.477781,
+        80210.562059,
+        35724.851469
+      ],
+      "camera_deg": [
+        -93.809428,
+        -12.425584
+      ]
+    },
+    "first_ground": {
+      "t_ms": 5076.143,
+      "feet_cm": [
+        80511.713576,
+        80048.070746,
+        35491.15
+      ],
+      "camera_deg": [
+        -94.396014,
+        -20.61492
+      ]
+    },
+    "settled": {
+      "t_ms": 5343.955,
+      "feet_cm": [
+        80510.926626,
+        80038.780518,
+        35491.15
+      ],
+      "camera_deg": [
+        -94.5547,
+        -23.046426
+      ]
+    },
+    "last_sample": {
+      "t_ms": 16076.854,
+      "feet_cm": [
+        80510.926626,
+        80038.780518,
+        35491.15
+      ],
+      "camera_deg": [
+        -94.566295,
+        -21.745416
+      ]
+    }
+  },
+  "slide": {
+    "direction": "A_to_B",
+    "direction_windows": 67,
+    "ready_samples": 83,
+    "stationary_game_velocity_samples": 83,
+    "min_station_cm": 201.698175,
+    "max_station_cm": 2715.868306,
+    "mean_arc_speed_cm_s": 801.072272,
+    "median_below_rope_cm": 213.999679,
+    "peak_xy_error_cm": 0.084837
+  },
+  "exit": {
+    "b_to_free_xy_cm": 302.720589,
+    "b_to_first_ground_xy_cm": 465.793825,
+    "b_to_stop_xy_cm": 475.117323,
+    "b_to_stop_yaw_deg": -94.84181,
+    "terminal_segment_cm": [
+      [
+        80551.8563,
+        80521.97,
+        35970.0799
+      ],
+      [
+        80551.0289,
+        80512.2024,
+        35969.6213
+      ]
+    ],
+    "terminal_tangent_deg": -94.841888,
+    "terminal_ray_lateral_cm": 0.000642,
+    "post_ground_drift_xy_cm": 9.323499,
+    "speed_xy_cm_s": 385.878,
+    "first_floor": 5526689,
+    "stop_floor": 5526689,
+    "floor_levels_at_stop_cm": [
+      35496.987915,
+      34843.826294,
+      33363.827515
+    ]
+  },
+  "replay": {
+    "cutoff_ms": 4748.703,
+    "first_ground_lead_ms": 327.44,
+    "states": [
+      {
+        "t_ms": 4647.681,
+        "feet_cm": [
+          80525.477781,
+          80210.562059,
+          35724.851469
+        ],
+        "v_cm_s": [
+          -32.57,
+          -384.501,
+          -190.136
+        ]
+      },
+      {
+        "t_ms": 4681.412,
+        "feet_cm": [
+          80524.304467,
+          80196.710668,
+          35716.332561
+        ],
+        "v_cm_s": [
+          -32.57,
+          -384.501,
+          -251.918
+        ]
+      },
+      {
+        "t_ms": 4714.841,
+        "feet_cm": [
+          80523.196788,
+          80183.634125,
+          35706.277168
+        ],
+        "v_cm_s": [
+          -32.57,
+          -384.501,
+          -310.243
+        ]
+      },
+      {
+        "t_ms": 4748.703,
+        "feet_cm": [
+          80522.102293,
+          80170.713228,
+          35694.39916
+        ],
+        "v_cm_s": [
+          -32.57,
+          -384.501,
+          -367.875
+        ]
+      }
+    ],
+    "surface_queries": [
+      [
+        80521.089434,
+        80158.75605,
+        35499.966431
+      ],
+      [
+        80520.076575,
+        80146.798871,
+        35499.639893
+      ],
+      [
+        80519.063716,
+        80134.841693,
+        35499.313354
+      ],
+      [
+        80518.050857,
+        80122.884514,
+        35498.986816
+      ],
+      [
+        80517.037998,
+        80110.927336,
+        35498.657227
+      ],
+      [
+        80516.025139,
+        80098.970157,
+        35498.330688
+      ],
+      [
+        80515.01228,
+        80087.012979,
+        35498.00415
+      ],
+      [
+        80513.999421,
+        80075.0558,
+        35497.70813
+      ],
+      [
+        80512.986562,
+        80063.098622,
+        35497.470093
+      ],
+      [
+        80511.973703,
+        80051.141443,
+        35497.232056
+      ],
+      [
+        80511.979553,
+        80051.210501,
+        35497.235107
+      ]
+    ],
+    "prediction": {
+      "expected_feet_cm": [
+        80511.979553,
+        80051.210501,
+        35497.232056
+      ],
+      "expected_surface": 5526689,
+      "gravity_cm_s2": 1715.00758,
+      "time_to_contact_s": 0.3108
+    },
+    "predicted_time_ms": 5059.502522,
+    "ground_error_xy_cm": 3.151001,
+    "ground_error_z_cm": 6.082056,
+    "stop_check": {
+      "surface_ok": true,
+      "error_xy_cm": 12.4745,
+      "delta_z_cm": -6.0821,
+      "position_ok": true
+    }
+  },
+  "sample_quality": {
+    "total": 475,
+    "counts": {
+      "interaction_read_failed": 22,
+      "special_move_active": 102,
+      "stale": 9,
+      "no_selection": 342
+    }
+  }
+}

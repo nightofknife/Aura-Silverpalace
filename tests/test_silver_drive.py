@@ -153,6 +153,15 @@ class LeaseTests(unittest.TestCase):
     def apply(self, command, ms=600, **options):
         self.sender.apply(command, decision=1, until_ms=self.log.now()+ms, **options)
 
+    def test_expired_during_focus_check_does_not_post_a_key(self):
+        sender = DriveInputs(self.game, self.log)
+        sender.now = Mock(side_effect=[100, 141])
+        sender._until = 135
+        with self.assertRaises(TargetRuntimeError) as exc:
+            sender._press("w")
+        self.assertEqual(exc.exception.code, "drive_expired")
+        self.assertFalse(self.game.calls)
+
     def test_shared_keys_and_single_shift_release(self):
         self.apply(Drive(forward=1), sprint=True)
         self.apply(Drive(forward=1, right=1), sprint=True)

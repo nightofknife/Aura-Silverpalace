@@ -5,6 +5,7 @@
   status
   pose [--fields character_location,camera_rotation] [--field ...]
   motion [--hz 20] [--duration-ms 1000] [--stream | --follow]
+  interaction [--hz 20] [--follow | --duration-ms 1000] [--changes-only]
   request --json '{"command":"pose","fields":["camera_rotation"]}'
 
 默认连接已提前注入的 aura_tab_bridge，不在运行期重新注入 DLL。
@@ -130,6 +131,7 @@ def pose_command(ctx: click.Context, fields: str | None, field_items: tuple[str,
 
 
 @cli.command("motion")
+@click.option("--interaction", is_flag=True, help="同次读取互动目标、可用性与证据。")
 @click.option("--hz", type=click.IntRange(1, 60), default=20, show_default=True, help="目标采样频率。")
 @click.option("--duration-ms", type=click.IntRange(100, 60000), default=1000, show_default=True)
 @click.option("--read-timeout-ms", type=click.IntRange(100, 2000), default=250, show_default=True,
@@ -138,7 +140,7 @@ def pose_command(ctx: click.Context, fields: str | None, field_items: tuple[str,
 @click.option("--stream", is_flag=True, help="每次观测立即输出一行 JSON。")
 @click.option("--follow", is_flag=True, help="持续逐行输出，按 Ctrl+C 结束。")
 @click.pass_context
-def motion_command(ctx, hz, duration_ms, read_timeout_ms, samples, stream, follow):
+def motion_command(ctx, hz, duration_ms, read_timeout_ms, samples, stream, follow, interaction):
     """实时移动状态。仅读取现有桥接，不发送游戏输入。"""
     from plans.aura_base.src.platform.contracts import TargetRuntimeError
     from plans.silver_city.src.actions.motion_actions import build_motion_sampler
@@ -147,7 +149,8 @@ def motion_command(ctx, hz, duration_ms, read_timeout_ms, samples, stream, follo
         raise click.UsageError("--samples is for summary output only.")
     mock = _make_service(ctx).backend if ctx.obj["backend"] == "mock" else None
     try:
-        sampler = build_motion_sampler(pid=ctx.obj["pid"], mock=mock, timeout_ms=read_timeout_ms)
+        sampler = build_motion_sampler(pid=ctx.obj["pid"], mock=mock, timeout_ms=read_timeout_ms,
+                                       interaction=interaction)
         if stream or follow:
             ok = False
             for state in sampler.stream(hz=hz, duration_ms=None if follow else duration_ms):
@@ -161,6 +164,52 @@ def motion_command(ctx, hz, duration_ms, read_timeout_ms, samples, stream, follo
         _emit({"ok": False, **exc.to_dict()}, True)
         raise click.exceptions.Exit(1) from exc
     if not ok:
+        raise click.exceptions.Exit(1)
+
+
+@cli.command("interaction")
+@click.option("--hook-map", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="可选的钩索静态索引。匹配结果单列，不能替代实时许可。")
+@click.option("--hz", type=click.IntRange(1, 60), default=20, show_default=True)
+@click.option("--read-timeout-ms", type=click.IntRange(100, 2000), default=250, show_default=True)
+@click.option("--duration-ms", type=click.IntRange(100, 60000), help="持续读取指定毫秒数，默认只读一次。")
+@click.option("--follow", is_flag=True, help="持续观察，Ctrl+C 停止。")
+@click.option("--changes-only", is_flag=True, help="相同读数只输出第一次。")
+@click.pass_context
+def interaction_command(ctx, hz, read_timeout_ms, duration_ms, follow, changes_only, hook_map):
+    """只读当前互动目标和可用性。候选与实际选中分列，不发送互动输入。"""
+    from plans.aura_base.src.platform.contracts import TargetRuntimeError
+    from plans.silver_city.src.actions.motion_actions import build_motion_sampler
+
+    if follow and duration_ms is not None:
+        raise click.UsageError("--follow and --duration-ms are mutually exclusive.")
+    if hook_map is not None:
+        from plans.silver_city.src.services.interaction_map import HookMap
+        try:
+            hook_map = HookMap(hook_map)
+        except (OSError, ValueError, KeyError, AttributeError, TypeError) as exc:
+            raise click.ClickException("Invalid hook map") from exc
+    mock = _make_service(ctx).backend if ctx.obj["backend"] == "mock" else None
+    streaming = follow or duration_ms is not None
+    previous = None
+    read_ok = False
+    try:
+        sampler = build_motion_sampler(pid=ctx.obj["pid"], mock=mock, timeout_ms=read_timeout_ms,
+                                       interaction=True)
+        states = sampler.stream(hz=hz, duration_ms=duration_ms) if streaming else [sampler.sample()]
+        for state in states:
+            value = state["interaction"]
+            read_ok = state["quality"] != "invalid" and value["reason"] != "interaction_read_failed"
+            if not changes_only or value != previous:
+                row = dict(ok=read_ok, **value, sample=state["sample"], pose=state["pose"])
+                if hook_map is not None:
+                    row["map_match"] = hook_map.match(state)
+                _emit(row, streaming or ctx.obj["compact"])
+            previous = value
+    except TargetRuntimeError as exc:
+        _emit({"ok": False, **exc.to_dict()}, True)
+        raise click.exceptions.Exit(1) from exc
+    if not read_ok:
         raise click.exceptions.Exit(1)
 
 

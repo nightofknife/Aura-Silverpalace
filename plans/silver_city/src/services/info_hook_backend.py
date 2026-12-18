@@ -169,14 +169,20 @@ def _flatten_lua(text: str) -> str:
     return text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ").strip()
 
 
-def _build_pose_lua(fields: list[str], *, motion=False) -> str:
+def _build_pose_lua(fields: list[str], *, motion=False, interaction=False) -> str:
+    if type(interaction) is not bool or (interaction and not motion):
+        raise ValueError("Interaction observations require the motion probe")
     unknown = [name for name in fields if name not in FIELD_ORDER]
     if unknown:
         raise ValueError(f"unsupported field name: {unknown[0]}")
     selected = list(fields) if fields else list(FIELD_ORDER)
     literal = "{" + ",".join(f'["{name}"]=true' for name in selected) + "}"
     source = _POSE_LUA_TEMPLATE.replace("__ATB_FIELDS__", literal)
-    return _flatten_lua(source.replace("__ATB_MOTION__", _MOTION_LUA if motion else ""))
+    extra = _MOTION_LUA if motion else ""
+    if interaction:
+        from .interaction_query import INTERACTION_LUA
+        extra += INTERACTION_LUA
+    return _flatten_lua(source.replace("__ATB_MOTION__", extra))
 
 
 def _parse_motion_lua(result: Any) -> dict[str, Any]:
@@ -425,11 +431,11 @@ class HookInfoController:
             "detail": None if eval_supported else "bridge does not expose the eval transport",
         }
 
-    def pose(self, fields: list[str], *, motion: bool = False) -> dict[str, Any]:
+    def pose(self, fields: list[str], *, motion: bool = False, interaction: bool = False) -> dict[str, Any]:
         pid, reason, detail = self._resolve_target()
         if pid is None:
             raise BridgeUnavailable(reason or "target_not_running", detail or "")
-        script = _build_pose_lua(fields, motion=motion)
+        script = _build_pose_lua(fields, motion=motion, interaction=interaction)
         payload = self._request(pid, f"E {self.timeout_ms} {script}")
         if payload.get("ok") is not True:
             return {
@@ -444,4 +450,7 @@ class HookInfoController:
         parsed["target_pid"] = pid
         if motion and parsed["ok"]:
             parsed["motion"] = _parse_motion_lua(payload.get("result"))
+            if interaction:
+                from .interaction_state import parse_interaction
+                parsed["motion"]["interaction"] = parse_interaction(payload.get("result"))
         return parsed

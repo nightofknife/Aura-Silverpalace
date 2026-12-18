@@ -8,10 +8,10 @@ from ..services.motion_reader import MockMotionReader, MotionReader
 from ..services.motion_sampler import MotionSampler, validate_sampling
 
 
-def build_motion_sampler(*, pid=None, timeout_ms=250, mock=None):
+def build_motion_sampler(*, pid=None, timeout_ms=250, mock=None, interaction=False):
     if mock is not None:
-        return MotionSampler(MockMotionReader(mock), source="mock")
-    return MotionSampler(MotionReader(pid, timeout_ms=timeout_ms))
+        return MotionSampler(MockMotionReader(mock, interaction=interaction), source="mock")
+    return MotionSampler(MotionReader(pid, timeout_ms=timeout_ms, interaction=interaction))
 
 
 @action_info(name="silver_motion_state", public=False, read_only=True, timeout=25,

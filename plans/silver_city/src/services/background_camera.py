@@ -18,7 +18,7 @@ from .camera_hud import world_hud
 from .info_hook_backend import HookInfoController
 
 
-def _background(target):
+def _background(target, *, check_cancel=None):
     target.ensure_valid()
     pid = target.binding.pid
     if type(pid) is not int or pid <= 0:
@@ -27,6 +27,20 @@ def _background(target):
         raise TargetRuntimeError("window_not_visible", "Camera input requires an unminimized game.")
     try:
         hwnd = win32gui.GetForegroundWindow()
+        # A window transition can briefly have no foreground HWND. Only an
+        # active drive with a cancellation check may wait for a fresh reading.
+        # No input may be dispatched on the strength of a previous HWND.
+        if not hwnd and check_cancel is not None:
+            deadline = monotonic() + .040
+            while not hwnd and monotonic() < deadline:
+                sleep(.002)
+                check_cancel()
+                if monotonic() >= deadline:
+                    break
+                target.ensure_valid()
+                if target.binding.pid != pid or target.is_minimized():
+                    raise TargetRuntimeError("motion_target_changed", "Game changed while verifying focus.")
+                hwnd = win32gui.GetForegroundWindow()
         owner = win32process.GetWindowThreadProcessId(hwnd)[1] if hwnd else None
     except pywintypes.error as exc:
         raise TargetRuntimeError("bridge_foreground_conflict", "Could not verify foreground window.") from exc

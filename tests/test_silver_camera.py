@@ -315,6 +315,47 @@ class AdapterTests(unittest.TestCase):
             b"LOOK -0.30000000 0.65000000 0 800\n", b"LOOK 0.00000000 0.00000000 0 800\n"])
         self.target.focus.assert_not_called()
 
+    def test_drive_can_recheck_only_an_empty_foreground_handle(self):
+        self.fg.side_effect = [0, None, 65]
+        cancel = Mock()
+        with patch.object(camera, "sleep"), patch.object(camera, "monotonic", return_value=0):
+            self.assertEqual(camera._background(self.target, check_cancel=cancel), 1234)
+        self.assertEqual(cancel.call_count, 2)
+        self.link.assert_not_called()
+        self.target.focus.assert_not_called()
+
+    def test_unknown_focus_never_uses_a_cached_window(self):
+        self.fg.return_value = 0
+        with self.assertRaises(TargetRuntimeError):
+            camera._background(self.target)
+        with patch.object(camera, "sleep"), patch.object(camera, "monotonic", side_effect=[0, 0, .041]):
+            with self.assertRaises(TargetRuntimeError) as exc:
+                camera._background(self.target, check_cancel=Mock())
+        self.assertEqual(exc.exception.code, "bridge_foreground_conflict")
+        self.link.assert_not_called()
+
+    def test_transfer_to_game_or_esc_during_focus_check_aborts(self):
+        with patch.object(camera, "sleep"), patch.object(camera, "monotonic", return_value=0):
+            for handles in ([42, 65], [None, 42, 65]):
+                self.fg.side_effect = handles
+                with self.assertRaises(TargetRuntimeError) as exc:
+                    camera._background(self.target, check_cancel=Mock())
+                self.assertEqual(exc.exception.code, "bridge_foreground_conflict")
+            self.fg.side_effect = [None, 65]
+            stop = Mock(side_effect=TargetRuntimeError("movement_interrupted", "Esc"))
+            with self.assertRaises(TargetRuntimeError) as exc:
+                camera._background(self.target, check_cancel=stop)
+            self.assertEqual(exc.exception.code, "movement_interrupted")
+        self.link.assert_not_called()
+
+    def test_focus_retry_does_not_survive_minimizing_the_window(self):
+        self.fg.side_effect = [None, 65]
+        self.target.is_minimized.side_effect = [False, True]
+        with patch.object(camera, "sleep"), patch.object(camera, "monotonic", return_value=0):
+            with self.assertRaises(TargetRuntimeError):
+                camera._background(self.target, check_cancel=Mock())
+        self.link.assert_not_called()
+
     def test_stop_on_foreground_change_during_hud_read(self):
         io = camera.BackgroundCamera(self.session)
         self.hud.side_effect = lambda _: setattr(self.fg, "return_value", 42) or "compact"

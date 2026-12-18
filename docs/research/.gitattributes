@@ -1,0 +1,2 @@
+# The return forecast records the SHA-256 of the outbound field report.
+pc-linear-hook*.json text eol=lf

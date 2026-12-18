@@ -1,0 +1,323 @@
+{
+  "schema": "pc_special_move_prompt.v1",
+  "client": "1.0.0.33",
+  "inputs_sent": 0,
+  "source": "replayed_read_only_observations",
+  "frames": 2464,
+  "totals": {
+    "selected": 823,
+    "empty": 202,
+    "player_context_unknown": 1438,
+    "stale": 1
+  },
+  "fixed_position": {
+    "frames": 671,
+    "duration_s": 33.498,
+    "max_displacement_cm": 0.0,
+    "point_changes": 22,
+    "trace": [
+      {
+        "time_s": 0.0,
+        "n": 20,
+        "point": 187,
+        "yaw_deg": 43.478
+      },
+      {
+        "time_s": 0.998,
+        "n": 17,
+        "point": 186,
+        "yaw_deg": -4.804
+      },
+      {
+        "time_s": 1.849,
+        "n": 32,
+        "point": 187,
+        "yaw_deg": 4.685
+      },
+      {
+        "time_s": 3.447,
+        "n": 16,
+        "point": 186,
+        "yaw_deg": -7.819
+      },
+      {
+        "time_s": 4.244,
+        "n": 21,
+        "point": 187,
+        "yaw_deg": 18.735
+      },
+      {
+        "time_s": 5.299,
+        "n": 3,
+        "point": 186,
+        "yaw_deg": -5.494
+      },
+      {
+        "time_s": 5.449,
+        "n": 15,
+        "point": 187,
+        "yaw_deg": 29.408
+      },
+      {
+        "time_s": 6.199,
+        "n": 2,
+        "point": 186,
+        "yaw_deg": -3.148
+      },
+      {
+        "time_s": 6.295,
+        "n": 17,
+        "point": 187,
+        "yaw_deg": 26.087
+      },
+      {
+        "time_s": 7.145,
+        "n": 35,
+        "point": 186,
+        "yaw_deg": -6.141
+      },
+      {
+        "time_s": 8.902,
+        "n": 32,
+        "point": 187,
+        "yaw_deg": 12.427
+      },
+      {
+        "time_s": 10.502,
+        "n": 64,
+        "point": null,
+        "yaw_deg": 132.171
+      },
+      {
+        "time_s": 13.697,
+        "n": 31,
+        "point": 187,
+        "yaw_deg": 96.777
+      },
+      {
+        "time_s": 15.245,
+        "n": 22,
+        "point": null,
+        "yaw_deg": 128.684
+      },
+      {
+        "time_s": 16.349,
+        "n": 55,
+        "point": 187,
+        "yaw_deg": 109.053
+      },
+      {
+        "time_s": 19.094,
+        "n": 17,
+        "point": null,
+        "yaw_deg": 132.684
+      },
+      {
+        "time_s": 19.949,
+        "n": 19,
+        "point": 186,
+        "yaw_deg": -66.062
+      },
+      {
+        "time_s": 20.893,
+        "n": 22,
+        "point": null,
+        "yaw_deg": -94.191
+      },
+      {
+        "time_s": 21.998,
+        "n": 26,
+        "point": 186,
+        "yaw_deg": -66.53
+      },
+      {
+        "time_s": 23.301,
+        "n": 77,
+        "point": null,
+        "yaw_deg": -94.72
+      },
+      {
+        "time_s": 27.144,
+        "n": 24,
+        "point": 187,
+        "yaw_deg": 111.151
+      },
+      {
+        "time_s": 28.35,
+        "n": 4,
+        "point": 186,
+        "yaw_deg": -1.466
+      },
+      {
+        "time_s": 28.549,
+        "n": 100,
+        "point": 187,
+        "yaw_deg": -0.127
+      }
+    ]
+  },
+  "fixed_hook": {
+    "observed": {
+      "selection": "selected",
+      "selected_id": 186,
+      "id_type": "move_point",
+      "usable": true,
+      "kind": "hook",
+      "source": "valid_prompt",
+      "setup_id": null,
+      "runtime_id": null,
+      "point_id": 186,
+      "reason": null,
+      "evidence": {
+        "normal": true,
+        "blocked": false,
+        "hidden": false,
+        "current": -1,
+        "cache": true,
+        "tick": true,
+        "busy": false,
+        "has": true,
+        "count": 1,
+        "unique": 186,
+        "listed": true,
+        "state": 2,
+        "ui_type": 0,
+        "x": 79032,
+        "y": 79892,
+        "z": 36622,
+        "ascent": false,
+        "descent": false,
+        "spline": false,
+        "menu": true,
+        "instance": null
+      }
+    },
+    "map_match": {
+      "map_id": "SP_OW_Main",
+      "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+      "map_version": "1.0.0.28",
+      "source_bundle": "pc-1.0.0.25",
+      "source": "offline_geometry",
+      "device": "special:100001002006:10178",
+      "setup_id": 10178,
+      "marker_error_cm": 0.48,
+      "marker_cm": [
+        79032,
+        79892,
+        36622
+      ]
+    },
+    "frames": 175,
+    "fixed_position_frames": 122,
+    "distinct_markers": 1,
+    "span_cm": 0.0,
+    "max_marker_error_cm": 0.48,
+    "examples": [
+      [
+        79032,
+        79892,
+        36622
+      ]
+    ]
+  },
+  "spline_hook": {
+    "observed_station_range_cm": [
+      0.389,
+      343.887
+    ],
+    "observed": {
+      "selection": "selected",
+      "selected_id": 187,
+      "id_type": "move_point",
+      "usable": true,
+      "kind": "spline_hook",
+      "source": "valid_prompt",
+      "setup_id": null,
+      "runtime_id": null,
+      "point_id": 187,
+      "reason": null,
+      "evidence": {
+        "normal": true,
+        "blocked": false,
+        "hidden": false,
+        "current": -1,
+        "cache": true,
+        "tick": true,
+        "busy": false,
+        "has": true,
+        "count": 1,
+        "unique": 187,
+        "listed": true,
+        "state": 2,
+        "ui_type": 3,
+        "x": 78849,
+        "y": 80549,
+        "z": 36659,
+        "ascent": false,
+        "descent": false,
+        "spline": true,
+        "menu": true,
+        "instance": null
+      }
+    },
+    "map_match": {
+      "map_id": "SP_OW_Main",
+      "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+      "map_version": "1.0.0.28",
+      "source_bundle": "pc-1.0.0.25",
+      "source": "offline_geometry",
+      "device": "special:100001002006:10179",
+      "setup_id": 10179,
+      "marker_error_cm": 0.303,
+      "marker_cm": [
+        78849,
+        80549,
+        36659
+      ],
+      "track": {
+        "a_cm": [
+          78849.0669,
+          80548.6074,
+          36658.7099
+        ],
+        "b_cm": [
+          80551.0289,
+          80512.2024,
+          35969.6213
+        ],
+        "length_cm": 2716.149,
+        "attach_cm": [
+          78849.088,
+          80548.996,
+          36658.71
+        ],
+        "from_a_cm": 0.389,
+        "from_b_cm": 2715.76,
+        "fraction": 0.000143,
+        "travel_direction": null
+      }
+    },
+    "frames": 648,
+    "fixed_position_frames": 347,
+    "distinct_markers": 20,
+    "span_cm": 343.216,
+    "max_marker_error_cm": 0.607,
+    "examples": [
+      [
+        78849,
+        80549,
+        36659
+      ],
+      [
+        78861,
+        80892,
+        36661
+      ]
+    ]
+  },
+  "p95_ms": 23.607,
+  "sha256": {
+    "hook03-frames.jsonl": "764fab1520b6d1b9899c5544be70a85c2f80559204521b40f4639ed60589ce38",
+    "hook-map-v7.json": "9af45ca3bdb43bf908783c58b59f10d96533d30b68234c809360ff3a41e8b06f"
+  }
+}

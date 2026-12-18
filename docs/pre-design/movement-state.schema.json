@@ -7,6 +7,26 @@
                "support", "control", "stamina", "world", "progress", "quality"],
   "properties": {
     "schema": {"const": "silver_motion.v1"},
+    "interaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["selection", "selected_id", "id_type", "usable", "kind", "source", "setup_id", "runtime_id", "point_id", "reason", "evidence"],
+      "properties": {
+        "selection": {"enum": ["selected", "none", "unknown", "ambiguous", "unique_valid"]},
+        "selected_id": {"type": ["integer", "null"], "minimum": 1},
+        "id_type": {"enum": ["move_point", "interaction_instance", null]},
+        "point_id": {"type": ["integer", "null"], "minimum": 1},
+        "usable": {"type": ["boolean", "null"]},
+        "kind": {"type": ["string", "null"]},
+        "source": {"type": ["string", "null"]},
+        "setup_id": {"type": ["integer", "null"], "minimum": 1},
+        "runtime_id": {"type": ["integer", "null"], "minimum": 1},
+        "reason": {"type": ["string", "null"]},
+        "evidence": {"type": ["object", "null"], "additionalProperties": {"type": ["integer", "boolean", "null"]}},
+        "candidate_id": {"type": "integer", "minimum": 1},
+        "candidate_usable": {"type": ["boolean", "null"]}
+      }
+    },
     "quality": {"enum": ["invalid", "partial", "ready"]},
     "sample": {
       "type": "object",

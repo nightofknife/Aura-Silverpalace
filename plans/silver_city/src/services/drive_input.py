@@ -15,7 +15,7 @@ from .walk_mode import request_gait
 class WindowDrive:
     """Only the main thread holds the session and window mutexes."""
 
-    def __init__(self, session, stop, *, hz=20):
+    def __init__(self, session, stop, *, hz=20, interaction=False):
         self.target = session.target
         self.hz = hz
         self.pid = background_camera._background(self.target)
@@ -24,10 +24,10 @@ class WindowDrive:
         self.keyboard = session._keys()
         self.scope = current_operation_scope()
         self.service = background_camera._status(self.pid)
-        self.sampler = session.motion_sampler()
+        self.sampler = session.motion_sampler(interaction=interaction)
         self.check()
 
-    def check(self):
+    def _check_cancel(self):
         control = self.scope.run_control if self.scope else None
         if control is not None and (control.stopped or control.paused or control.epoch != self.scope.input_epoch):
             raise TargetRuntimeError("movement_interrupted", "Control interrupted or paused.")
@@ -35,7 +35,10 @@ class WindowDrive:
             raise TargetRuntimeError("movement_interrupted", "Movement was stopped.")
         if win32api.GetAsyncKeyState(win32con.VK_ESCAPE) & 0x8000:
             raise TargetRuntimeError("movement_interrupted", "Manual cancellation.")
-        if background_camera._background(self.target) != self.pid:
+
+    def check(self):
+        self._check_cancel()
+        if background_camera._background(self.target, check_cancel=self._check_cancel) != self.pid:
             raise TargetRuntimeError("motion_target_changed", "The game window changed.")
 
     def bound(self):
@@ -159,6 +162,8 @@ class DriveInputs:
         if self.closed or self.now() >= self._until:
             raise TargetRuntimeError("drive_expired", "Control expired before input could be sent.")
         self.io.check()
+        if self.now() >= self._until:
+            raise TargetRuntimeError("drive_expired", "Control expired while checking the game window.")
 
     def stop(self):
         with self._keys:

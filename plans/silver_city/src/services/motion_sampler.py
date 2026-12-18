@@ -76,6 +76,9 @@ class MotionSampler:
         state = self._estimate.update(
             pose, (midpoint-self._origin)*1000, (end-start)*1000,
             generation=self.reader.generation, raw=raw, reset=reset, error=error)
+        if getattr(self.reader, "interaction", False) is True:
+            from .interaction_state import interaction_state
+            state["interaction"] = interaction_state(state, raw.get("interaction"))
         self._recent.append((midpoint, state))
         return state, pose
 
@@ -125,6 +128,9 @@ class MotionSampler:
                 result[field]["age_ms"] = max(result[field]["age_ms"], age)
         if age > 150:
             result["quality"] = "partial"
+            if "interaction" in result:
+                from .interaction_state import unavailable
+                result["interaction"] = unavailable("stale")
         return result
 
     def recent(self):

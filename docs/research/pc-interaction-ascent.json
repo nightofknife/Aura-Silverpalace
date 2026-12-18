@@ -1,0 +1,327 @@
+{
+  "schema": "pc_movement_interaction_evidence.v1",
+  "client": "1.0.0.33",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "observation": {
+    "count": 2844,
+    "time_s": 142.309,
+    "p50_read_ms": 15.159500000000001,
+    "p95_read_ms": 23.258,
+    "transitions": [
+      {
+        "start_ms": 16.278,
+        "count": 633,
+        "result": [
+          "selected",
+          344,
+          true,
+          null
+        ]
+      },
+      {
+        "start_ms": 31757.984,
+        "count": 125,
+        "result": [
+          "none",
+          null,
+          false,
+          "no_selection"
+        ]
+      },
+      {
+        "start_ms": 38006.019,
+        "count": 167,
+        "result": [
+          "selected",
+          344,
+          true,
+          null
+        ]
+      },
+      {
+        "start_ms": 46358.286,
+        "count": 125,
+        "result": [
+          "none",
+          null,
+          false,
+          "no_selection"
+        ]
+      },
+      {
+        "start_ms": 52615.675,
+        "count": 146,
+        "result": [
+          "selected",
+          344,
+          true,
+          null
+        ]
+      },
+      {
+        "start_ms": 59911.822,
+        "count": 32,
+        "result": [
+          "unknown",
+          null,
+          null,
+          "player_context_unknown"
+        ]
+      },
+      {
+        "start_ms": 61517.561,
+        "count": 1,
+        "result": [
+          "unknown",
+          null,
+          null,
+          "stale"
+        ]
+      },
+      {
+        "start_ms": 61560.74,
+        "count": 812,
+        "result": [
+          "unknown",
+          null,
+          null,
+          "player_context_unknown"
+        ]
+      },
+      {
+        "start_ms": 102206.673,
+        "count": 803,
+        "result": [
+          "selected",
+          344,
+          true,
+          null
+        ]
+      }
+    ]
+  },
+  "before": {
+    "selection": "selected",
+    "selected_id": 344,
+    "id_type": "interaction_instance",
+    "usable": true,
+    "kind": "rapid_ascent",
+    "source": "special_event",
+    "setup_id": 70004,
+    "runtime_id": 344,
+    "point_id": 177,
+    "reason": null,
+    "evidence": {
+      "normal": true,
+      "blocked": false,
+      "hidden": false,
+      "current": -1,
+      "cache": true,
+      "tick": true,
+      "busy": false,
+      "has": true,
+      "count": 1,
+      "unique": 177,
+      "listed": true,
+      "state": 2,
+      "ui_type": 1,
+      "x": 74526,
+      "y": 72937,
+      "z": 33154,
+      "ascent": true,
+      "descent": false,
+      "spline": false,
+      "menu": true,
+      "instance": null,
+      "matches": 1,
+      "setup": 70004,
+      "template": 241503101,
+      "runtime": 344,
+      "created": true,
+      "event": 10,
+      "up_event": true,
+      "down_event": false
+    }
+  },
+  "confirmed_empty": {
+    "selection": "none",
+    "selected_id": null,
+    "id_type": null,
+    "usable": false,
+    "kind": null,
+    "source": null,
+    "setup_id": null,
+    "runtime_id": null,
+    "point_id": null,
+    "reason": "no_selection",
+    "evidence": {
+      "normal": true,
+      "blocked": false,
+      "hidden": false,
+      "current": -1,
+      "cache": true,
+      "tick": true,
+      "busy": false,
+      "has": false,
+      "count": 0,
+      "menu": true,
+      "instance": null
+    }
+  },
+  "forecast_utc": "2026-12-18T12:45:27.353963+00:00",
+  "forecast": {
+    "link_id": "SMRapidAscent|special:100001002005:70004:trigger|special:100001002005:70004:target",
+    "setup_id": 70004,
+    "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+    "map_version": "1.0.0.28",
+    "map_id": "SP_OW_Main",
+    "configured_target_cm": [
+      74987.203448,
+      72843.271136,
+      36106.932145
+    ],
+    "expected_feet_cm": [
+      74987.20092773438,
+      72843.27392578125,
+      35957.16552734375
+    ],
+    "expected_surface": 5642347,
+    "projection_offset_cm": 149.767,
+    "prediction_only": true
+  },
+  "action": {
+    "presses": 1,
+    "key": "F",
+    "hold_ms": 101.176,
+    "count": 240,
+    "duplicate": 1,
+    "initial_feet_cm": [
+      74518.724228,
+      72844.387282,
+      33023.248388
+    ],
+    "rise_cm": 2922.9016,
+    "first_busy": {
+      "dt_ms": 125.732,
+      "feet_cm": [
+        74520.145378,
+        72852.681737,
+        33023.248388
+      ],
+      "grounded": false,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "peak": {
+      "dt_ms": 2574.542,
+      "feet_cm": [
+        74747.39143,
+        72891.09205,
+        36389.523722
+      ],
+      "grounded": false,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "suspended": {
+      "dt_ms": 4777.111,
+      "feet_cm": [
+        74987.169879,
+        72843.106136,
+        36109.082147
+      ],
+      "grounded": false,
+      "falling": false,
+      "stationary": true,
+      "special": true,
+      "can_move": true
+    },
+    "fall": {
+      "dt_ms": 5270.129,
+      "feet_cm": [
+        74987.202881,
+        72843.268349,
+        36109.082147
+      ],
+      "grounded": false,
+      "falling": true,
+      "stationary": false,
+      "special": false,
+      "can_move": true
+    },
+    "first_grounded": {
+      "dt_ms": 5871.208,
+      "feet_cm": [
+        74987.202881,
+        72843.268349,
+        35946.150002
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": false,
+      "special": false,
+      "can_move": true
+    },
+    "settled": {
+      "dt_ms": 6071.343,
+      "feet_cm": [
+        74987.202881,
+        72843.268349,
+        35946.150002
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": false,
+      "can_move": true
+    },
+    "last": {
+      "dt_ms": 12072.032,
+      "feet_cm": [
+        74987.202881,
+        72843.268349,
+        35946.150002
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": false,
+      "can_move": true
+    }
+  },
+  "surfaces": [
+    {
+      "ref": 5642347,
+      "height_cm": 35957.16552734375
+    },
+    {
+      "ref": 5642388,
+      "height_cm": 35493.82629394531
+    },
+    {
+      "ref": 5642377,
+      "height_cm": 33023.82507324219
+    }
+  ],
+  "predicted_floor_error": {
+    "surface_ok": true,
+    "error_xy_cm": 0.0059,
+    "delta_z_cm": -11.0155,
+    "position_ok": true
+  },
+  "configured_xy_error_cm": 0.00284,
+  "configured_dz_cm": -160.78214,
+  "sha256": {
+    "ascent-prediction.json": "1a7cdeada7dcc5dfc5fc4d7f3d5a541394709d7cd7f2279229deac617c8f5076",
+    "field02-frames.jsonl": "fc9fab7182233513f7835176f4e5a91547c56e34c90d8a977b6f44c9040d2b12",
+    "ascent-submitted.json": "e24cad566c8cc94cfa8b29218618d0e2142c5c6d0836d68c0c05aab40cb897a0",
+    "ascent-sent.json": "5f9ed5c96d6ec4a06548d2be36de0c6acbc83194b6d416db7709f24b022f3b00",
+    "ascent-after.jsonl": "2e50b18e073dbdcb429ae695de07580a4485f17bf8cf5e4b407d584b1d0cd1a2",
+    "ascent-locate.json": "29955efe0cdeae7355fdff2addf5d470c6d417a913fd3ded6fdde590cfec46c5"
+  }
+}

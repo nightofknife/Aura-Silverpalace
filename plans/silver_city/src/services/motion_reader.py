@@ -56,7 +56,10 @@ def unpack_pose(result):
 class MotionReader:
     """The PID is resolved once. A disconnected stream never selects another client."""
 
-    def __init__(self, pid=None, *, target=None, timeout_ms=250, closed=None):
+    def __init__(self, pid=None, *, target=None, timeout_ms=250, closed=None, interaction=False):
+        if type(interaction) is not bool:
+            raise TargetRuntimeError("motion_invalid", "Expected a boolean interaction option.")
+        self.interaction = interaction
         if pid is None:
             pids = find_game_pids()
             if len(pids) != 1:
@@ -74,8 +77,13 @@ class MotionReader:
         self._info = HookInfoController(pid=pid, timeout_ms=timeout_ms, request=self._request)
 
     def _request(self, pid, line):
-        return bridge_io.exchange(pid, (line + "\n").encode("utf8"), operation="motion_pose", kind="motion",
-                                  timeout_ms=self._timeout_ms + 100, mutating=False)
+        reply = bridge_io.exchange(pid, (line + "\n").encode("utf8"), operation="motion_pose", kind="motion",
+                                   timeout_ms=self._timeout_ms + 100, mutating=False)
+        if self.interaction and (reply.get("pid", pid) != pid
+                                 or reply.get("generation", self.generation) != self.generation):
+            self._next_status = 0.
+            raise TargetRuntimeError("motion_target_changed", "Motion observation came from another session.")
+        return reply
 
     def prepare(self):
         if self.closed is not None and self.closed():
@@ -97,7 +105,7 @@ class MotionReader:
         self._next_status = monotonic() + .5
 
     def read(self):
-        result = self._info.pose(list(FIELDS), motion=True)
+        result = self._info.pose(list(FIELDS), motion=True, interaction=self.interaction)
         if result.get("target_pid") != self.pid:
             raise TargetRuntimeError("motion_target_changed", "Unexpected pose source.")
         raw = result.get("motion") or {}
@@ -110,8 +118,9 @@ class MotionReader:
 class MockMotionReader:
     pid = generation = None
 
-    def __init__(self, mock):
+    def __init__(self, mock, *, interaction=False):
         self.mock = mock
+        self.interaction = interaction
 
     def prepare(self):
         pass
