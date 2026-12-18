@@ -336,6 +336,30 @@ exports:
       type: Any
       required: false
       default: false
+  - name: red_vine
+    module: plans.silver_city.src.actions.red_vine_actions
+    function: red_vine
+    public: false
+    read_only: false
+    timeout: null
+    description: 红藤秘弈自动通关并跳过奖励，或按关卡和次数领取竞秘奖励。
+    parameters:
+    - name: mode
+      type: Any
+      required: false
+      default: 通关模式
+    - name: stage
+      type: Any
+      required: false
+      default: 101
+    - name: times
+      type: Any
+      required: false
+      default: 1
+    - name: copies
+      type: Any
+      required: false
+      default: 1
   - name: silver_tab_status
     module: plans.silver_city.src.actions.tab_actions
     function: silver_tab_status
@@ -419,6 +443,12 @@ exports:
     description: 默认用 W、步态和双轴镜头沿可走的路线移动，途中自动回线。只判定终点到达，另报停稳位置及可选的终点视角。
     role: user_tool
     domain: 导航
+  - id: red_vine
+    title: 红藤秘弈
+    source: tasks/red_vine.yaml
+    description: 从红藤秘弈活动页开始。通关模式补齐未通过的关卡并跳过奖励。领奖模式反复挑战指定关卡并消耗空闲行程。游戏需失焦且未最小化。
+    role: user_task
+    domain: 小游戏
   - id: silver_info_pose
     title: 角色信息 - 坐标与镜头
     source: tasks/silver_info_pose.yaml
@@ -463,4 +493,4 @@ exports:
     domain: 导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-18T18:12:45Z'
+  generated_at: '2026-12-18T18:15:28Z'
