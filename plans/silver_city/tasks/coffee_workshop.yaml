@@ -1,0 +1,56 @@
+meta:
+  role: user_task
+  domain: 小游戏
+  title: 咖啡工坊
+  description: 从咖啡工坊选关页启动。自动打关补齐三星，自动刷任务领取指定关卡奖励，峰值营业按分数或单量冲刺。游戏需失焦且未最小化。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: mode
+      type: string
+      enum: [自动打关, 自动刷任务, 峰值营业刷分]
+      default: 自动打关
+      description: 自动打关只补未满星的关卡并跳过奖励。自动刷任务每次领奖。峰值营业刷分按目标主动结束。
+    - name: stage
+      type: number
+      strict_integer: true
+      min: 1
+      max: 7
+      default: 1
+      description: 自动刷任务使用的日常营业关卡编号，从 1 到 7。
+    - name: times
+      type: number
+      strict_integer: true
+      min: 0
+      default: 1
+      description: 自动刷任务的领奖次数。填 0 持续刷到空闲行程不足或手动停止。
+    - name: metric
+      type: string
+      enum: [单量, 分数]
+      default: 单量
+      description: 峰值营业的目标类型，按本局成功单量或经营评分判断。
+    - name: target
+      type: number
+      strict_integer: true
+      min: 1
+      default: 100
+      description: 峰值营业的目标值。达到目标后主动结束。
+    - name: settlement
+      type: string
+      enum: [退出, 领取]
+      default: 退出
+      description: 仅峰值营业生效。退出跳过奖励，领取按页面满选份数扣除空闲行程，最多 100 点。
+
+steps:
+  play:
+    action: coffee_workshop
+    params:
+      mode: "{{ inputs.mode }}"
+      stage: "{{ inputs.stage }}"
+      times: "{{ inputs.times }}"
+      metric: "{{ inputs.metric }}"
+      target: "{{ inputs.target }}"
+      settlement: "{{ inputs.settlement }}"
+
+returns:
+  coffee: "{{ nodes.play.output }}"

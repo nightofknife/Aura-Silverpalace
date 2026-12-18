@@ -1,0 +1,361 @@
+"""Offline UMG protocol tests. Optional Lua fixture executes the actual game-thread query."""
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from packages.aura_core.scheduler.operation_scope import OperationTimeout
+from plans.aura_base.src.platform.contracts import TargetRuntimeError
+from plans.silver_city.src.services import umg
+
+
+PANEL = "CanvasPanel_LayerHigh,Test_C,Test_C_9,15,2"
+LIST = "panels|" + PANEL
+WRAP = "Group.Action"
+TEXT = "返回"
+
+
+def reply(s):
+    return {"ok": True, "result": s}
+
+
+@pytest.fixture
+def pair(monkeypatch):
+    target = Mock(binding=SimpleNamespace(pid=7, hwnd=11))
+    target.operation.side_effect = nullcontext
+    target.is_foreground.return_value = False
+    io = Mock(return_value=reply(LIST))
+    monkeypatch.setattr(umg.bridge_io, "exchange", io)
+    return umg.UmgClient(target), io
+
+
+def test_read_same_tick(pair):
+    client, io = pair
+    p = client.panel("Test_C")
+    token = "中文,\n|'".encode().hex()
+    io.return_value = reply("widgets|SPTextBlock,1,1,3,4.25,21,12," + token + "|-|Image,0,0,0,0,0,0,-")
+    label, absent, hidden = client.read(p, "Group.Action.Text_Info", "Missing", "Slot.0.Star")
+    assert label == umg.Widget("SPTextBlock", True, True, (3, 4.25, 21, 12), "中文,\n|'")
+    assert absent is None and not hidden.visible
+    assert io.call_count == 2
+    for call in io.call_args_list:
+        data = call.args[1]
+        assert call.args[0] == 7 and data.startswith(b"E ") and data.count(b"\n") == 1
+        assert b"Broadcast" not in data and not call.kwargs["mutating"]
+
+
+@pytest.mark.parametrize("path", ["", ".a", "a..b", "a.1", "a();", "a'b", "a\nb", "a." * 10 + "b"])
+def test_no_interpolated_scripts(pair, path):
+    client, io = pair
+    with pytest.raises(ValueError):
+        client.check_button(client.panel("Test_C"), path, label=TEXT)
+    assert io.call_count == 1
+
+
+def test_ambiguity_and_missing(pair):
+    client, io = pair
+    for data, code in [(LIST + "|" + PANEL.replace("_9", "_8"), "umg_ambiguous"), ("panels", "umg_missing")]:
+        io.return_value = reply(data)
+        with pytest.raises(TargetRuntimeError) as exc:
+            client.panel("Test_C")
+        assert exc.value.code == code
+
+
+def test_preview_and_click_are_distinct(pair):
+    client, io = pair
+    p = client.panel("Test_C")
+    label = "测试'\nreturn 'dispatched"
+    io.side_effect = list(map(reply, ["ready", "dispatched", LIST, "panels|Layer,Next_C,Next_1,14,0"]))
+    client.check_button(p, WRAP, label=label)
+    client.click(p, WRAP, label=label, expect_panel="Next_C")
+    writes = [c for c in io.call_args_list if c.kwargs["mutating"]]
+    assert len(writes) == 1
+    data = writes[0].args[1]
+    assert data.count(b"OnClicked:Broadcast()") == 1 and data.count(b"\n") == 1
+    assert label.encode().hex().encode() in data and label.encode() not in data
+    assert b"Broadcast" not in io.call_args_list[1].args[1]
+    with pytest.raises(TargetRuntimeError, match="latest query"):
+        client.read(p, "Group")
+
+
+@pytest.mark.parametrize("bad", ["widgets", "widgets|SPButton,1,1,NaN,0,2,3,-", "widgets|a,1,1,0,0,1,1,zz",
+                                 "widgets|-|-", "private", "X/unknown"])
+def test_malformed_or_private_response(pair, bad):
+    client, io = pair
+    p = client.panel("Test_C")
+    io.return_value = reply(bad)
+    with pytest.raises(TargetRuntimeError) as exc:
+        client.read(p, "Group")
+    assert exc.value.code == "umg_read_failed" and "private" not in str(exc.value)
+
+
+@pytest.mark.parametrize("response,code", [("X/blocked", "umg_blocked"), ("X/stale", "umg_stale"),
+                                           ("X/label", "umg_label"), ("bad", "input_result_unknown")])
+def test_never_retry_click(pair, response, code):
+    client, io = pair
+    p = client.panel("Test_C")
+    io.return_value = reply(response)
+    with pytest.raises(TargetRuntimeError) as exc:
+        client.click(p, WRAP, label=TEXT)
+    assert exc.value.code == code and io.call_count == 2
+    with pytest.raises(TargetRuntimeError):
+        client.click(p, WRAP, label=TEXT)
+    assert io.call_count == 2
+
+
+def test_changed_target_foreground_and_expiry(pair, monkeypatch):
+    client, io = pair
+    p = client.panel("Test_C")
+    client.target.binding.hwnd += 1
+    with pytest.raises(TargetRuntimeError, match="target changed"):
+        client.read(p, "Group")
+    client.target.binding.hwnd -= 1
+    scope = Mock()
+    monkeypatch.setattr(umg, "current_operation_scope", lambda: scope)
+    scope.checkpoint.side_effect = OperationTimeout()
+    with pytest.raises(OperationTimeout):
+        client.read(p, "Group")
+    scope.checkpoint.side_effect = None
+    client.target.is_foreground.return_value = True
+    with pytest.raises(TargetRuntimeError, match="unfocused"):
+        client.click(p, WRAP, label=TEXT)
+    assert io.call_count == 1
+
+
+def test_postcondition_timeout_never_repeats(pair):
+    client, io = pair
+    p = client.panel("Test_C")
+    io.side_effect = lambda *args, **kw: reply("dispatched" if kw["mutating"] else "panels")
+    with pytest.raises(TargetRuntimeError) as exc:
+        client.click(p, WRAP, label=TEXT, expect_panel="Next_C", timeout=.1)
+    assert exc.value.code == "input_result_unknown"
+    assert sum(c.kwargs["mutating"] for c in io.call_args_list) == 1
+
+
+def test_wait_for_input_blocker_to_leave(pair):
+    client, io = pair
+    p = client.panel("Test_C")
+    next_page = "panels|Layer,Next_C,Next_1,14,0"
+    busy = next_page + "|Image_DisableInput,Image,Image_DisableInput,39,0"
+    io.side_effect = list(map(reply, ["dispatched", busy, next_page]))
+    current = client.click(p, WRAP, label=TEXT, expect_panel="Next_C")
+    assert len(current) == 1 and current[0].kind == "Next_C"
+    assert sum(c.kwargs["mutating"] for c in io.call_args_list) == 1
+
+
+def test_discovery_checks_prefix_and_paths(pair):
+    client, io = pair
+    p = client.panel("Test_C")
+    with pytest.raises(ValueError):
+        client.discover(p, "';return")
+    io.return_value = reply("paths|Group.Action.Btn_ClickArea,SPButton")
+    assert client.discover(p, "Btn_") == {"Group.Action.Btn_ClickArea": "SPButton"}
+    assert b"Broadcast" not in io.call_args.args[1]
+    for row in ["paths|A.B,Button", "paths|A.Btn_x,Button|A.Btn_x,Button", "paths|Foo;Btn_x,Button"]:
+        io.return_value = reply(row)
+        with pytest.raises(TargetRuntimeError):
+            client.discover(p, "Btn_")
+
+
+def test_window_lost_after_click_is_not_a_precondition_failure(pair):
+    client, io = pair
+    panel = client.panel("Test_C")
+    client.target.ensure_valid.side_effect = [None, TargetRuntimeError("lost", "lost")]
+    io.return_value = reply("dispatched")
+    with pytest.raises(TargetRuntimeError) as exc:
+        client.click(panel, WRAP, label=TEXT)
+    assert exc.value.code == "input_result_unknown" and io.call_count == 2
+
+
+_LUA = """
+local methods={}
+local function node(name,parent,class,z)
+ local t=setmetatable({name=name,parent=parent,kind=class or name,z=z or 0,children={},vis=4},
+                      {__index=methods})
+ if parent then table.insert(parent.children,t) end
+ t.Slot={GetZOrder=function() return t.z end}
+ return t
+end
+function methods:GetClass() return {GetName=function()return self.kind end} end
+function methods:GetName() return self.name end
+function methods:IsVisible() return self.vis~=1 and self.vis~=2 end
+function methods:GetParent() return self.parent end
+function methods:GetOuter()
+ return {GetClass=function()return {GetName=function()return 'WidgetTree' end} end,
+         GetOuter=function()return self.parent end}
+end
+function methods:GetRenderOpacity() return 1 end
+function methods:GetVisibility() return self.vis end
+function methods:GetIsEnabled() return not self.disabled end
+function methods:GetChildrenCount() return #self.children end
+function methods:GetChildAt(j) return self.children[j+1] end
+function methods:GetWidgetFromName(key) for _,x in ipairs(self.children) do if x.name==key then return x end end end
+function methods:GetCachedGeometry() return self end
+function methods:IsA() return self.kind=='SPButton' end
+main=node('SPGameMainWidget')
+root=node('Root',main)
+main.WidgetTree={RootWidget=root}
+layer=node('CanvasPanel_LayerHigh',root,'CanvasPanel',15)
+panel=node('Test_C_9',layer,'Test_C',2)
+group=node('Group',panel)
+wrap=node('Action',group)
+btn=node('Btn_ClickArea',wrap,'SPButton')
+btn.vis=0
+lbl=node('Text_Info',wrap,'SPTextBlock')
+lbl.GetText=function() return '返回' end
+clicks=0
+btn.OnClicked={Broadcast=function() clicks=clicks+1 end}
+function popup() node('dialog',node('CanvasPanel_LayerDialogue',root,'CanvasPanel',17),'Dialog_C') end
+_SP={UIManager={GetMainWidget=function()return main end},GetWorld=function()return {} end}
+UE={UButton={StaticClass=function()return {} end},FVector2D=function(x,y)return {X=x,Y=y} end,
+ UWidgetLayoutLibrary={GetViewportSize=function()return {X=1280,Y=720} end},
+ USlateBlueprintLibrary={GetLocalSize=function()return {X=100,Y=40} end,
+ LocalToViewport=function(_,g,v)return {X=v.X+(g.x or 0),Y=v.Y} end}}
+"""
+
+
+def test_lua_discovery_and_read(pair):
+    runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
+    runtime.execute(_LUA)
+    client, io = pair
+    io.side_effect = lambda pid, data, **kw: reply(runtime.execute(data.decode().split(" ", 2)[2]))
+    panel = client.panel("Test_C")
+    assert client.discover(panel, "Btn_") == {WRAP + ".Btn_ClickArea": "SPButton"}
+    label, unknown = client.read(panel, WRAP + ".1", "Group.2")
+    assert label.text == TEXT and unknown is None
+    runtime.execute("group.vis=1")
+    assert client.discover(panel, "Btn_") == {}
+    assert not client.read(panel, WRAP + ".Text_Info")[0].visible
+    assert runtime.globals().clicks == 0
+
+
+@pytest.mark.parametrize("change,response", [
+    ("", "dispatched"), ("popup()", "X/blocked"), ("group.vis=1", "X/disabled"),
+    ("group.disabled=true", "X/disabled"), ("panel.name='Test_C_8'", "X/stale"),
+    ("btn.x=1250", "X/bounds"), ("lbl.GetText=function() return '其他' end", "X/label"),
+    ("btn.kind='CheckBox'", "X/not_button"), ("btn.vis=3", "X/disabled"),
+    ("btn.GetRenderOpacity=function() return 0 end", "X/disabled"),
+])
+def test_lua_guards(pair, change, response):
+    runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
+    runtime.execute(_LUA)
+    client, io = pair
+    p = client.panel("Test_C")
+
+    def run(command):
+        return runtime.execute(command.decode().split(" ", 2)[2])
+
+    assert run(umg.umg_query.command()) == LIST
+    assert run(umg.umg_query.command(p, (WRAP,), label=TEXT)) == "ready"
+    assert runtime.globals().clicks == 0
+    runtime.execute(change)
+    assert run(umg.umg_query.command(p, (WRAP,), label=TEXT, click=True)) == response
+    assert runtime.globals().clicks == int(response == "dispatched")
+
+
+@pytest.mark.parametrize("change,allowed", [
+    ("", True),
+    ("process.ProcessData.GameplayMode=1", False),
+    ("process.ProcessData.MatchedOrderCount=99", False),
+    ("process.bIsPaused=false", False),
+    ("content.GetText=function() return '领取奖励？' end", False),
+    ("lbl.GetText=function() return '领取奖励' end", False),
+    ("wrap.GetRenderOpacity=function() return 0 end", False),
+    ("popup()", False),
+])
+def test_peak_exit_confirmation(pair, monkeypatch, change, allowed):
+    from plans.silver_city.src.services import coffee_controls as cc
+
+    runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
+    runtime.execute(_LUA + """
+panel.kind='UMG_Popup_Decision_C'
+panel.name=panel.kind..'_9'
+node('Hud',layer,'UMG_CoffeeMake_Main_C')
+node('Pause',layer,'UMG_ConfirmAndPauseUI_Main_C')
+local top=node('UMG_Popup_Top_Decision',panel)
+node('TextBlock_Title',top).GetText=function() return '结束经营' end
+content=node('TextBlock_Content',panel)
+content.GetText=function() return '是否结束当前的日常营业关卡？' end
+group.name='UMG_Popup_Bottom_Button'
+wrap.name='Btn_1'
+lbl.GetText=function() return '确认' end
+btn.GetRenderOpacity=function() return 0 end
+process={bIsPaused=true,ProcessData={GameplayMode=2,MatchedOrderCount=100}}
+_SP.ModuleManager={GetSubModule=function()
+ return {GetCoffeeMakeProcessV2=function() return process end}
+end}
+""")
+    client, io = pair
+    client.target.is_minimized.return_value = False
+    monkeypatch.setattr(cc, "exchange", io)
+    io.side_effect = lambda pid, data, **kw: reply(runtime.execute(data.decode().split(" ", 2)[2]))
+    panel = client.panel(cc.DECISION)
+    runtime.execute(change)
+    if allowed:
+        assert cc.leave_peak(client.target, panel, cc.PeakGoal()) == "dispatched"
+    else:
+        with pytest.raises(TargetRuntimeError) as exc:
+            cc.leave_peak(client.target, panel, cc.PeakGoal())
+        assert exc.value.code == "coffee_ui"
+    assert runtime.globals().clicks == int(allowed)
+
+
+@pytest.mark.parametrize("mode,change,allowed", [
+    ("peak", "", True),
+    ("daily", "", True),
+    ("peak", "count.GetText=function() return '25/50' end", False),
+    ("daily", "count.GetText=function() return '2/2' end", False),
+    ("peak", "price=102", False),
+    ("peak", "balance=286", False),
+    ("daily", "process.ProcessData.GameplayMode=2", False),
+    ("peak", "process.ProcessData.Score=0", False),
+    ("peak", "lbl.GetText=function() return '重新挑战' end", False),
+    ("peak", "popup()", False),
+])
+def test_claim_rechecks_live_cost_and_label(pair, monkeypatch, mode, change, allowed):
+    from plans.silver_city.src.services import coffee_controls as cc
+
+    runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
+    runtime.execute(_LUA + """
+panel.kind='UMG_IntelCenter_CompleteSettlement_V2_C'
+panel.name=panel.kind..'_9'
+node('Text_Title',panel).GetText=function() return '营业完成' end
+group.name='CliamReward_Refresh'
+count=node('Text_Count_Complete',group)
+count.GetText=function() return '50/50' end
+local cost=node('Text_Cost',node('CurrencyCost',panel))
+price=100
+cost.GetText=function()
+ return '消耗：<img id="Icon_Stamina_IntelCenter"/><S_White20>'..price..'</>'
+end
+group.children={}
+table.insert(group.children,count)
+wrap.parent=panel
+table.insert(panel.children,wrap)
+wrap.name='Btn_Currency_Light'
+lbl.GetText=function() return '领取奖励' end
+btn.GetRenderOpacity=function() return 0 end
+balance=287
+process={ProcessData={GameplayMode=2,MatchedOrderCount=100,Score=29154}}
+_SP.ModuleManager={GetSubModule=function()
+ return {GetCoffeeMakeProcessV2=function() return process end,GetCurrentStamina=function() return balance end}
+end}
+""")
+    client, io = pair
+    client.target.is_minimized.return_value = False
+    monkeypatch.setattr(cc, "exchange", io)
+    io.side_effect = lambda pid, data, **kw: reply(runtime.execute(data.decode().split(" ", 2)[2]))
+    panel = client.panel(cc.RESULT)
+    if mode == "daily":
+        runtime.execute("process.ProcessData.GameplayMode=1 price=6 count.GetText=function() return '1/1' end")
+    runtime.execute(change)
+    report = dict(mode=mode, passed=True, score=29154, matched=100)
+    args = (client.target, panel, report, 100 if mode == "peak" else 6, 287)
+    if allowed:
+        assert cc.claim_reward(*args) == "dispatched"
+    else:
+        with pytest.raises(TargetRuntimeError) as exc:
+            cc.claim_reward(*args)
+        assert exc.value.code == "coffee_ui"
+    assert runtime.globals().clicks == int(allowed)

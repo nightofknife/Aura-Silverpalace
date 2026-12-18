@@ -60,6 +60,38 @@ exports:
       type: Any
       required: false
       default: true
+  - name: coffee_workshop
+    module: plans.silver_city.src.actions.coffee_actions
+    function: coffee_workshop
+    public: false
+    read_only: false
+    timeout: null
+    description: 后台补齐日常营业目标、循环领取指定关卡奖励或挑战峰值营业。
+    parameters:
+    - name: mode
+      type: Any
+      required: false
+      default: 自动打关
+    - name: stage
+      type: Any
+      required: false
+      default: 1
+    - name: times
+      type: Any
+      required: false
+      default: 1
+    - name: metric
+      type: Any
+      required: false
+      default: 单量
+    - name: target
+      type: Any
+      required: false
+      default: 100
+    - name: settlement
+      type: Any
+      required: false
+      default: 退出
   - name: background_gamepad
     module: plans.silver_city.src.actions.gamepad_actions
     function: background_gamepad
@@ -369,6 +401,12 @@ exports:
     description: 读取当前桥接的目标、取帧及输入能力。
     role: user_tool
     domain: 连接
+  - id: coffee_workshop
+    title: 咖啡工坊
+    source: tasks/coffee_workshop.yaml
+    description: 从咖啡工坊选关页启动。自动打关补齐三星，自动刷任务领取指定关卡奖励，峰值营业按分数或单量冲刺。游戏需失焦且未最小化。
+    role: user_task
+    domain: 小游戏
   - id: continuous_movement
     title: 连续后台移动与训练采样
     source: tasks/continuous_movement.yaml
@@ -425,4 +463,4 @@ exports:
     domain: 导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-16T19:10:55Z'
+  generated_at: '2026-12-18T18:12:45Z'
