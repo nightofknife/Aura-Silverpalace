@@ -31,15 +31,18 @@ export class NavigationPlanner {
   }
 
   check(req) {
-    for (const key of ['map_id', 'map_version', 'mesh_revision']) {
+    for (const key of ['map_id', 'map_version', 'mesh_revision', 'spline_hook_revision']) {
       if (req[key] !== undefined && req[key] !== this.mesh.meta[key]) return key + '_mismatch';
     }
     if (req.grounded === false) return 'airborne';
     if (req.grounded !== undefined && req.grounded !== true) return 'grounding_unknown';
     if (req.route_style !== undefined && !['stable', 'short'].includes(req.route_style)) return 'invalid_route_style';
+    if (req.spline_hooks != null && !['observed','estimated'].includes(req.spline_hooks)) return 'invalid_spline_hooks';
+    if (req.spline_hooks && !this.mesh.meta.spline_hook_revision) return 'spline_hooks_unavailable';
     if (!isNames(req.disabled ?? []) || !isNames(req.capabilities ?? [])) return 'invalid_request';
     for (const [key, state] of Object.entries(req.link_states ?? {})) {
-      if ((!this.mesh.links.has(key) && !this.mesh.vaults.has(key)) || !state || !isNames(state.requires ?? [])) return 'invalid_link_state';
+      if ((!this.mesh.links.has(key) && !this.mesh.vaults.has(key) && !this.mesh.splineHooks.has(key)) ||
+          !state || !isNames(state.requires ?? [])) return 'invalid_link_state';
     }
     return null;
   }
@@ -50,6 +53,7 @@ export class NavigationPlanner {
     let seconds = 0, offset = 0, origin = start.feet_cm;
     for (const move of [...path.moves, null]) {
       const end = move ? zone(this.mesh.polys[move.from].ref, move.trigger_cm, 'trigger') : target;
+      if (move?.kind === 'SMFP') end.aim_xyz_cm = move.aim_xyz_cm;
       const walk = this.mesh.walk(path.ids.slice(offset, move?.offset), origin, end, compact);
       if (!walk) return this.result('coverage_unknown', { reason: 'incomplete_corridor' });
       if (path.guides && !assignLine(walk, path.guides[leg], leg ? 0 : path.advance, origin, this.mesh.speed))
@@ -61,6 +65,9 @@ export class NavigationPlanner {
       const wait = Math.max(0, move.ready - seconds);
       const landing = zone(this.mesh.polys[move.to].ref, move.landing_cm, 'relocalize');
       segments.push({ kind: move.kind, link_id: move.link_id, from_surface: end.surface,
+        ...(move.kind === 'SMFP' ? { device: move.device, setup_id: move.setup_id, direction: move.direction,
+          aim_xyz_cm: move.aim_xyz_cm, evidence: move.evidence, observation: move.observation,
+          planning_only: move.planning_only === true, spline_hook_revision: move.spline_hook_revision } : {}),
         geometry: move.geometry,
         to_surface: landing.surface, trigger: end, end: landing, wait_seconds: wait,
         estimated_seconds: wait + move.seconds, recheck_before_use: true });
@@ -71,6 +78,7 @@ export class NavigationPlanner {
     this.active = { request, start: structuredClone(start), target: structuredClone(target), path };
     return this.result('ok', { compact, instance_id: request.instance_id ?? null, visit_id: request.visit_id ?? null,
       start, target, segments, estimated_seconds: seconds, cost_model: 'estimated', walk_speed_cm_s: this.mesh.speed,
+      ...(path.moves.some(m => m.planning_only) ? { planning_only: true } : {}),
       route_style: path.guides ? 'stable' : 'short' });
   }
 
@@ -161,7 +169,7 @@ export class NavigationPlanner {
     if (observation.route_revision !== this.revision) return this.result('discard_stale');
     if (!this.active) return this.result('no_active_route');
     const { request, start, path, target } = this.active;
-    for (const key of ['map_id', 'map_version', 'mesh_revision', 'instance_id', 'visit_id']) {
+    for (const key of ['map_id', 'map_version', 'mesh_revision', 'spline_hook_revision', 'instance_id', 'visit_id']) {
       const expected = this.mesh.meta[key] ?? request[key];
       if (observation[key] !== undefined && observation[key] !== expected) {
         this.cancel();
@@ -179,7 +187,7 @@ export class NavigationPlanner {
     // Availability and remaining cooldown are observations, never permanent grants.
     if (this.active.suspended || observation.replan || !isDeepStrictEqual(request.link_states ?? {}, next.link_states) ||
         ['disabled', 'capabilities', 'goal_cm', 'goal_surface', 'goal_snap_xy_cm', 'goal_snap_z_cm',
-          'radius_xy_cm', 'tolerance_z_cm', 'route_style'].some(k => !isDeepStrictEqual(request[k], next[k]))) return this.plan(next);
+          'radius_xy_cm', 'tolerance_z_cm', 'route_style', 'spline_hooks'].some(k => !isDeepStrictEqual(request[k], next[k]))) return this.plan(next);
     const current = this.mesh.locate(next.feet_cm, { surface: next.surface, previous: start.surface });
     if (current.status !== 'ok') return this.plan(next);
     const id = this.mesh.byRef.get(current.surface);

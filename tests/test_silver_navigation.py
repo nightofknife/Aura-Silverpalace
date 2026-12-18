@@ -4,8 +4,11 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
 
+from plans.silver_city.src.services.interaction_map import HookMap
 from plans.silver_city.src.services.navigation_planner import NavigationPlanner
 
 PLAN = Path(__file__).resolve().parents[1] / "plans/silver_city"
@@ -20,7 +23,7 @@ class TestSyntheticNavigation(unittest.TestCase):
         subprocess.run(
             ["node", "--test", *(str(VIEWER / "test" / name) for name in (
                 "silver_navigation.test.mjs", "recast_tiles.test.mjs", "stable_navigation.test.mjs",
-                "pc_obstacle_contacts.test.mjs",
+                "pc_obstacle_contacts.test.mjs", "spline_hooks.test.mjs",
             ))],
             check=True, timeout=60,
         )
@@ -121,6 +124,90 @@ class TestPCNavigation(unittest.TestCase):
         self.assertTrue(all(e["entrance"] for e in entrances["entrances"]))
         self.assertFalse(any(link["verified"] for link in entrances["links"]))
         self.assertEqual(self.nav.connections(-1)["status"], "unknown_surface")
+
+    @unittest.skipUnless((DATA / "navigation-spline-hooks.json").is_file(), "Build the PC hook survey first")
+    def test_spline_hook_ground_endpoints_and_unknown_device(self):
+        catalog = self.nav.spline_hooks()
+        self.assertEqual(catalog["status"], "ok")
+        self.assertEqual(len(catalog["links"]), self.nav.info["spline_hook_directions"])
+        self.assertEqual(len(catalog["unplaced"]), self.nav.info["unplaced_spline_directions"])
+        ids = {r["link_id"] for r in catalog["links"] + catalog["unplaced"]}
+        self.assertEqual(len(ids), len(catalog["links"]) + len(catalog["unplaced"]))
+        self.assertEqual(self.nav.spline_hooks(-1)["status"], "invalid_request")
+        self.assertEqual(self.nav.spline_hooks(999999999)["status"], "unknown_connection")
+        for link in catalog["links"]:
+            self.assertFalse(link["verified"])
+            self.assertEqual(link["kind"], "SMFP")
+            self.assertEqual(link["spline_hook_revision"], self.nav.info["spline_hook_revision"])
+            self.assertIn(link["direction"], ("A_to_B", "B_to_A"))
+            for key, point in (("from_surface", "trigger_cm"), ("to_surface", "landing_cm")):
+                self.assertEqual(self.nav.locate(link[point], surface=link[key])["status"], "ok")
+            self.assertNotEqual(link["trigger_cm"], link["aim_xyz_cm"])
+
+    def test_pc_10179_link_between_two_real_walks_in_both_directions(self):
+        if (self.nav.info["mesh_revision"] != "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7"
+                or not self.nav.info.get("spline_hook_revision")):
+            self.skipTest("Requires the v7 hook survey calibrated with PC 1.0.0.33")
+        a = [77159.177653, 79819.698079, 36250.493368]
+        b = [81283.452148, 79970.430908, 35505.827026]
+        seen = self.nav.spline_hooks(10179)["links"]
+        self.assertEqual({r["direction"] for r in seen}, {"A_to_B", "B_to_A"})
+        for start, end, direction in [(a, b, "A_to_B"), (b, a, "B_to_A")]:
+            self.assertNotEqual(self.nav.plan(start, end)["status"], "ok")
+            answer = self.nav.plan(start, end, spline_hooks="observed", grounded=True)
+            self.assertTrue(answer["planning_only"])
+            first, hook, last = answer["segments"]
+            self.assertEqual((first["kind"], hook["kind"], last["kind"]), ("walk", "SMFP", "walk"))
+            self.assertEqual(hook["direction"], direction)
+            self.assertEqual(hook["setup_id"], 10179)
+            self.assertEqual(hook["evidence"], "pc_observed")
+            self.assertEqual(hook["observation"]["client"], "1.0.0.33")
+            self.assertEqual(first["end"]["aim_xyz_cm"], hook["geometry"]["rail_cm"][0])
+            self.assertLess(hook["geometry"]["aim_distance_cm"], 200)
+            self.assertEqual(first["corners_cm"][-1], hook["trigger"]["feet_cm"])
+            self.assertEqual(last["corners_cm"][0], hook["end"]["feet_cm"])
+            self.assertGreater(min(first["length_cm"], last["length_cm"]), 700)
+            local = self.nav.connections(hook["from_surface"])
+            self.assertIn(hook["link_id"], {e["link_id"] for e in local["links"]})
+            revision = answer["route_revision"]
+            inside = self.nav.update(revision, hook["trigger"]["feet_cm"], grounded=True, compact=True)
+            self.assertEqual(inside["segments"][1]["link_id"], hook["link_id"])
+            air = self.nav.update(inside["route_revision"], hook["aim_xyz_cm"], grounded=False)
+            self.assertEqual(air["pending_link"], hook["link_id"])
+            # A measured landing is slightly off the map in Z. Reacquire the floor from real feet.
+            record = "pc-linear-hook.json" if direction == "A_to_B" else "pc-linear-hook-return.json"
+            field = json.loads((PLAN.parents[1] / "docs/research" / record).read_bytes())
+            feet = (field.get("timeline") or field["trajectory"])["settled"]["feet_cm"]
+            self.assertEqual(hook["observation"]["landing_feet_cm"], feet)
+            rest = self.nav.update(air["route_revision"], feet, grounded=True)
+            self.assertEqual(rest["start"]["surface"], hook["to_surface"])
+            self.assertEqual([s["kind"] for s in rest["segments"]], ["walk"])
+            self.assertNotIn("planning_only", rest)
+            self.assertEqual(self.nav.plan(start, end, spline_hooks="observed",
+                                          disabled=[hook["link_id"]])["status"], "temporarily_blocked")
+
+    @unittest.skipUnless((DATA / "navigation-spline-hooks.json").is_file(), "Build the PC hook survey first")
+    def test_endpoint_aims_match_integer_prompts_on_their_own_end(self):
+        """The display chord for the reverse of 50122 used to miss the 2 cm marker threshold."""
+        source = PLAN / "data/extracted/pc-1.0.0.25/navigation"
+        if not (source / ".work/logic").is_dir():
+            self.skipTest("Local hook configuration tables required")
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "hook-index.json"
+            subprocess.run([sys.executable, "-B", str(PLAN / "reproduction/python/export_hook_index.py"),
+                            str(DATA), str(source), str(target)], check=True, timeout=60)
+            index = HookMap(target)
+        for link in self.nav.spline_hooks()["links"]:
+            evidence = dict(zip("xyz", map(round, link["aim_xyz_cm"])))
+            item = dict(kind="spline_hook", selection="selected", id_type="move_point",
+                        selected_id=1, point_id=1, evidence=evidence)
+            hit = index.match(dict(world=dict(map_id="SP_OW_Main"), interaction=item))
+            self.assertIsNotNone(hit, link["link_id"])
+            self.assertEqual(hit["device"], link["device"])
+            track = hit["track"]
+            along = track["from_a_cm" if link["direction"] == "A_to_B" else "from_b_cm"]
+            self.assertIsNotNone(along, link["link_id"])
+            self.assertLess(along, min(250, track["length_cm"] * .2))
 
     def test_gap_lookup_and_reconstructed_ascent_with_simulated_permission(self):
         gaps = json.loads((DATA / "navigation-gaps.json").read_text(encoding="utf-8"))

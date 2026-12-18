@@ -6,31 +6,45 @@ function options(mesh, request) {
   const blocked = new Set(request.disabled ?? []);
   const affected = new Set();
   for (const id of blocked) {
-    if (mesh.links.has(id) || mesh.vaults.has(id) || mesh.entrances.has(id)) continue;
+    if (mesh.links.has(id) || mesh.vaults.has(id) || mesh.splineHooks.has(id) || mesh.entrances.has(id)) continue;
     const p = mesh.polys[mesh.byRef.get(Number(id.split('>')[0]))];
     if (!p?.outgoing.some(e => e.id === id)) return { status: 'unknown_connection', id };
     affected.add(p.region);
   }
   const capabilities = new Set(request.capabilities ?? []);
   const outgoing = new Map();
-  // Only index explicitly supplied traversal directions. The survey may contain
-  // tens of thousands of hypothetical links, none of which is a static portal.
+  // Add optional endpoints to this request only. Cached walking portals never
+  // contain a speculative jump, or an implicitly granted return direction.
   const extra = new Map();
   const links = [...mesh.links.values()];
-  for (const key of Object.keys(request.link_states ?? {})) {
-    const vault = mesh.vaults.get(key);
-    if (!vault) continue;
-    links.push(vault);
-    const p = mesh.polys[vault.from];
-    if (p.portal >= 0) continue;
+  const add = link => {
+    links.push(link);
+    const p = mesh.polys[link.from];
+    if (p.portal >= 0) return;
     if (!extra.has(p.region)) extra.set(p.region, new Set());
-    extra.get(p.region).add(vault.from);
+    extra.get(p.region).add(link.from);
+  };
+  for (const key of Object.keys(request.link_states ?? {})) {
+    const direction = mesh.vaults.get(key) ?? mesh.splineHooks.get(key);
+    if (direction) add(direction);
+  }
+  if (request.spline_hooks === 'estimated' || request.spline_hooks === 'observed') {
+    for (const link of mesh.splineHooks.values()) {
+      if (request.link_states?.[link.link_id] !== undefined) continue;
+      if (request.spline_hooks === 'observed' && link.evidence !== 'pc_observed') continue;
+      add({ ...link, planning_only: true });
+    }
   }
   let usable = 0;
   for (const link of links) {
     const state = request.link_states?.[link.link_id];
     let reason = null;
-    if (!state || state.verified !== true || state.mesh_revision !== mesh.meta.mesh_revision ||
+    if (link.planning_only) {
+      if (blocked.has(link.link_id)) reason = 'temporarily_blocked';
+      else if (request.capabilities !== undefined && !capabilities.has(link.kind)) reason = 'conditions_unmet';
+    } else if (!state || state.verified !== true || state.mesh_revision !== mesh.meta.mesh_revision ||
+        (link.kind === 'SMFP' && (!mesh.meta.spline_hook_revision ||
+          state.spline_hook_revision !== mesh.meta.spline_hook_revision)) ||
         (link.kind === 'vault' && (!mesh.meta.vault_revision || state.vault_revision !== mesh.meta.vault_revision)) ||
         !Number.isFinite(state.seconds) || state.seconds <= 0) reason = 'link_unverified';
     else if (blocked.has(link.link_id) || state.available === false) reason = 'temporarily_blocked';
@@ -40,8 +54,8 @@ function options(mesh, request) {
     if (!reason) usable++;
     const { from, to, trigger_cm, landing_cm } = link;
     if (!outgoing.has(from)) outgoing.set(from, []);
-    outgoing.get(from).push({ ...link, reason, seconds: reason ? 0 : state.seconds,
-      ready: reason ? 0 : (state.ready_in_ms ?? 0) / 1000,
+    outgoing.get(from).push({ ...link, reason, seconds: reason ? 0 : (state?.seconds ?? link.estimated_seconds),
+      ready: reason ? 0 : (state?.ready_in_ms ?? 0) / 1000,
       approach: distance(cm(mesh.polys[from].point), trigger_cm) / mesh.speed,
       departure: distance(cm(mesh.polys[to].point), landing_cm) / mesh.speed });
   }
@@ -56,7 +70,7 @@ export class PortalSearch {
 
   find(start, goal, request) {
     // Cache only the topology. Project both endpoints and rerun the funnel on every call.
-    const staticWalk = !request.disabled?.length && !Object.keys(request.link_states ?? {}).length;
+    const staticWalk = !request.spline_hooks && !request.disabled?.length && !Object.keys(request.link_states ?? {}).length;
     if (staticWalk && this.cached?.start === start && this.cached.goal === goal) return this.cached.route;
     const opts = staticWalk ? this.walkOnly : options(this.mesh, request);
     if (opts.status) return opts;

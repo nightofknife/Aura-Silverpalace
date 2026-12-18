@@ -2,6 +2,8 @@
 
 PC 1.0.0.28 优先参考 [v7 宽路规划及实机回执](navigation-railings.md)。[v6 碰撞与居中策略](navigation-stable.md)及下方 1.0.0.25 的路线编号和耗时仅供历史对照。
 
+线性钩锁使用[独立的双向端点索引](navigation-spline-hooks.md)。v7 可选用 `spline_hooks="observed"` 规划已实测方向，或 `"estimated"` 同时比较估算方向。仅预览得出的特殊段需要在站位重新确认。未传预览选项时，沿用原有的即时状态和能力检查。
+
 [Python 接口](../../plans/silver_city/src/services/navigation_planner.py)独立读取本地地图。它不连接客户端，不处理键鼠、步态或任务到达。每个实例维护一条活动路线，内部通过标准输入输出复用本地 Node 进程。请在任务开始前加载，退出时关闭。
 
 ## 2026-12-16 本机结果

@@ -79,6 +79,10 @@ class NavigationPlanner:
     def connections(self, surface: int) -> dict:
         return self._request("connections", surface=surface)
 
+    def spline_hooks(self, setup_id: int | None = None) -> dict:
+        """Inspect directed endpoint links. One setup includes the rails and rejected directions."""
+        return self._request("spline_hooks", **({} if setup_id is None else {"setup_id": setup_id}))
+
     def vault(self, link_id: str) -> dict:
         """Inspect one directed crossing candidate. This never grants permission."""
         return self._request("vault", link_id=link_id)
@@ -88,6 +92,11 @@ class NavigationPlanner:
         return self._request("region", surface=surface)
 
     def plan(self, feet_cm: Sequence[float], goal_cm: Sequence[float], **options: Any) -> dict:
+        """Use spline_hooks='observed' or 'estimated' for endpoint-only preview routes.
+
+        With no preview option, special links still need explicit, fresh link_states.
+        An explicit capabilities list must include SMFP to consider a sliding hook.
+        """
         return self._request("plan", feet_cm=feet_cm, goal_cm=goal_cm, **options)
 
     def update(self, route_revision: int, feet_cm: Sequence[float], *, grounded: bool, **changes: Any) -> dict:

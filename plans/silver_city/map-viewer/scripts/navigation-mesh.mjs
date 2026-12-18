@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { init, importNavMesh, NavMeshQuery } from 'recast-navigation';
 import { partition } from './portal-graph.mjs';
+import { attachHooks, readHookSurvey } from './spline-hooks.mjs';
 
 export function world([x, y, z]) {
   return { x: x * .01, y: z * .01, z: -y * .01 };
@@ -24,7 +25,7 @@ export function readVaults(root, meshRevision) {
   return data;
 }
 
-export async function loadMesh(root, { vaults = true } = {}) {
+export async function loadMesh(root, { vaults = true, splineHooks = true } = {}) {
   const index = JSON.parse(readFileSync(join(root, 'navigation-index.json')));
   const version = index.map_version;
   if (index.map_id !== 'SP_OW_Main' || !version) throw new Error('Invalid map index');
@@ -43,6 +44,8 @@ export async function loadMesh(root, { vaults = true } = {}) {
   mesh.defaultRouteStyle = mesh.meta.default_route_style;
   mesh.stablePathRevision = index.stable_path_revision ?? 1;
   if (candidates) mesh.attachVaults(candidates);
+  const hooks = splineHooks && readHookSurvey(root, mesh.meta);
+  if (hooks) attachHooks(mesh, hooks);
   return mesh;
 }
 
@@ -55,6 +58,8 @@ export class WalkMesh {
     Object.assign(this, partition(mesh, cellTiles, speed / 100));
     const nodes = new Map(anchors.nodes.map(n => [n.id, n]));
     this.links = new Map();
+    this.splineHooks = new Map();
+    this.unplacedHooks = [];
     this.vaults = new Map();
     this.vaultsByRegion = new Map();
     for (const row of anchors.links) {

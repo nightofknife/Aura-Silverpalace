@@ -11,10 +11,11 @@ modelTag.remove();
 const groupNames = {
   SMRapidAscent: '快速上升', SMRapidDescent: '快速下降', duct: '管道',
   elevator_floor: '升降梯楼层', tram_station: '电车站', cable_car_station: '缆车站',
-  SMHook: '钩索点', SMFP: '飞行道具候选', SMNP: '移动点候选',
+  SMHook: '钩索点', SMFP: '线性钩锁', SMNP: '移动点候选',
   SMCrouchBox: '蹲伏通道候选', SMShortCrouchBox: '短通道候选', duct_spline_end: '管道曲线终点',
 };
-const stateNames = { config: '配置连接', geometry: '样条连接 · 待实测', unverified: '候选 · 连接待确认' };
+const stateNames = { config: '配置连接', geometry: '样条连接 · 待实测', observed: '实机已通过', unverified: '候选 · 连接待确认' };
+const hookDirection = direction => direction === 'A_to_B' ? 'A → B' : 'B → A';
 const nf = new Intl.NumberFormat('zh-CN');
 const toView = ([x, y, z]) => new THREE.Vector3(x / 100, z / 100, -y / 100);
 const toGame = ({ x, y, z }) => [x * 100, -z * 100, y * 100];
@@ -155,12 +156,15 @@ function setDetailRows(title, entries) {
 
 function endpointName(point) {
   const parts = point.id.split(':');
+  if (point.kind === 'SMFP' && point.direction) return `线性钩锁 ${parts[2]} · ${hookDirection(point.direction)}`;
   if (point.kind === 'elevator_floor') return `${parts[1]} 号梯 · ${point.floor_id} 层`;
   if (point.kind === 'tram_station' || point.kind === 'cable_car_station') return `${displayName(point)} ${parts[1]} 线 ${parts.at(-1)} 号站`;
   return `${displayName(point)} ${parts.filter((part) => /^\d+$/.test(part)).at(-1) || ''}`.trim();
 }
 
 function endpointRoles(link) {
+  if (link.kind === 'SMFP') return ['出发站位', '落脚位置', link.client ?
+    `PC ${link.client}。站位与落脚按实测脚底投影，曲线为索线。` : '按出口方向和地形推算，未确认当前可用。'];
   if (link.kind === 'elevator') return ['上梯楼层参考', '目标楼层停靠点', '从同一梯厢的楼层配置换算。两端采用梯厢的停靠坐标。'];
   if (link.kind === 'tram' || link.kind === 'cable_car') return ['上车站停靠点', '下车站停靠点', '从班次表和样条上的站位换算。两端采用载具的到站坐标。'];
   if (link.kind === 'duct_spline') return ['管道互动点', '管道样条终点', '管口坐标与样条起点匹配。实际出口需进游戏核对。'];
@@ -203,6 +207,9 @@ function deviceDetails({ point, link, endpoint }) {
     ['选中位置', endpoint === 'arrival' ? exitLabel : entryLabel],
     ['出发 ID', from.id, 'measure'],
     [entryLabel, `${gameString(from.xyz_cm)} cm`, 'measure entry-value'],
+    ['镜头瞄准', link.aim && `${gameString(link.aim)} cm`, 'measure'],
+    ['滑行方向', link.rail && hookDirection(link.direction)],
+    ['触发至停稳', link.rail && `${link.client ? '实测' : '预计'} ${link.seconds.toFixed(2)} 秒`],
     ['目标 ID', to.id, 'measure'],
     [exitLabel, `${gameString(to.xyz_cm)} cm`, 'measure arrival-value'],
     ['高度差', `${delta > 0 ? '+' : ''}${delta.toFixed(2)} m`, 'measure'],
@@ -210,7 +217,8 @@ function deviceDetails({ point, link, endpoint }) {
     ['呼梯互动 ID', from.floor_call_interaction_id || '', 'measure'],
     ['梯厢互动 ID', link.cabin_interaction_id || '', 'measure'],
     ['到站间隔', link.arrival_to_arrival_seconds === undefined ? '' : `${link.arrival_to_arrival_seconds.toFixed(1)} 秒`],
-    ['步行网格接入', [from, to].map((node) => anchors[node.id] ? `偏移 ${Math.round(anchors[node.id].offset_cm)} cm` : '未定位').join(' → '), 'measure'],
+    ['步行网格接入', link.rail ? `${from.surface} → ${to.surface}` :
+      [from, to].map((node) => anchors[node.id] ? `偏移 ${Math.round(anchors[node.id].offset_cm)} cm` : '未定位').join(' → '), 'measure'],
     ['证据', `${stateNames[link.state]}。${basis}`],
     ['来源', fileName(link.source), 'measure', link.source],
   ]);
@@ -330,7 +338,8 @@ function renderList() {
     button.title = point.id;
     const name = document.createElement('span');
     name.className = 'result-type';
-    name.textContent = displayName(point);
+    name.textContent = point.direction && point.kind === 'SMFP' ?
+      `${displayName(point)} ${hookDirection(point.direction)}` : displayName(point);
     const caption = document.createElement('span');
     caption.className = 'result-id';
     caption.textContent = point.id.split(':').filter((part) => /^\d+$/.test(part)).at(-1) || point.id;
@@ -463,6 +472,7 @@ function splinePositions(link) {
 function routePositions(link, detailed) {
   const start = toView(nodes[link.from].xyz_cm);
   const end = toView(nodes[link.to].xyz_cm);
+  if (link.rail) return [start, ...link.rail.map(toView), end];
   const spline = detailed && splinePositions(link);
   return spline ? [start, ...spline, end] : [start, end];
 }
@@ -488,7 +498,7 @@ function routeGeometry(routes, detailed) {
   const segment = (a, b) => vertices.push(...a.toArray(), ...b.toArray());
   for (const link of routes) {
     const points = routePositions(link, detailed);
-    if (!detailed) segment(points[0], points[1]);
+    if (!detailed) for (let i = 1; i < points.length; i++) segment(points[i-1], points[i]);
     const arrow = pathArrow(points);
     if (!arrow) continue;
     const { tip, forward, size } = arrow;
@@ -888,6 +898,7 @@ class PlanMap {
     const oy = height / 2 - this.target.z * zoom;
     ctx.fillStyle = color;
     ctx.beginPath();
+    let pending = 0;
     for (let i = 0; i < indices.length; i += 3) {
       const a = indices[i] * 3;
       const b = indices[i + 1] * 3;
@@ -901,6 +912,14 @@ class PlanMap {
         ctx.moveTo(x1, y1); ctx.lineTo(x3, y3); ctx.lineTo(x2, y2);
       }
       ctx.closePath();
+      // The opaque PC collision layer can contain millions of overlapping
+      // triangles. A single giant winding fill stalls the 2D fallback before
+      // a hook can even be selected. Keep translucent floors in one pass.
+      if (points === data.gray && ++pending === 512) {
+        ctx.fill();
+        ctx.beginPath();
+        pending = 0;
+      }
     }
     ctx.fill();
   }
@@ -950,6 +969,15 @@ class PlanMap {
   }
 
   draw() {
+    if (this.redrawPending) return;
+    this.redrawPending = true;
+    requestAnimationFrame(() => {
+      this.redrawPending = false;
+      this.paint();
+    });
+  }
+
+  paint() {
     const { ctx, width, height } = this;
     ctx.fillStyle = '#151c19';
     ctx.fillRect(0, 0, width, height);
@@ -984,7 +1012,7 @@ class PlanMap {
       for (const point of this.points) {
         const [x, y] = this.project(toView(point.xyz_cm));
         const size = point.state === 'unverified' ? 3 : 5;
-        ctx.fillStyle = point.state === 'config' ? entryColor : point.state === 'geometry' ? '#cbae61' : '#8e794b';
+        ctx.fillStyle = point.state === 'geometry' ? '#cbae61' : point.state === 'unverified' ? '#8e794b' : entryColor;
         ctx.beginPath(); ctx.moveTo(x, y-size); ctx.lineTo(x+size, y); ctx.lineTo(x, y+size); ctx.lineTo(x-size, y); ctx.closePath(); ctx.fill();
       }
     }
