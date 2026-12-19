@@ -1,0 +1,512 @@
+{
+  "schema": "pc_spline_hook_field.v1",
+  "runs": [
+    {
+      "schema": "pc_hook_route_observation.v1",
+      "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+      "map_version": "1.0.0.28",
+      "map_id": "SP_OW_Main",
+      "setup_id": 30073,
+      "device": "special:100001001001:30073",
+      "link_id": "SMFP|special:100001001001:30073|B_to_A",
+      "point_id": 151,
+      "client": "1.0.0.36",
+      "model": "xyz-76eb9a6a46d5",
+      "source_mode": "estimated",
+      "source_revision": "b085d7ae11c9250e9713b13a47e52af52f45d89025af547b312b9c7d33217ab7",
+      "key": "F",
+      "presses": 1,
+      "forecast_utc": "2026-12-19T15:14:20.610091+00:00",
+      "before_f_utc": "2026-12-19T15:14:20.628992+00:00",
+      "hold_ms": 100.509,
+      "selected_to_pre_submit_ms": null,
+      "before": {
+        "feet_cm": [
+          145910.815378,
+          31935.919742,
+          32709.101168
+        ],
+        "surface": 6452444,
+        "selected": {
+          "selection": "selected",
+          "selected_id": 151,
+          "id_type": "move_point",
+          "usable": true,
+          "kind": "spline_hook",
+          "source": "valid_prompt",
+          "setup_id": null,
+          "runtime_id": null,
+          "point_id": 151,
+          "reason": null,
+          "evidence": {
+            "normal": true,
+            "blocked": false,
+            "hidden": false,
+            "current": -1,
+            "cache": true,
+            "tick": true,
+            "busy": false,
+            "has": true,
+            "count": 1,
+            "unique": 151,
+            "listed": true,
+            "state": 2,
+            "ui_type": 3,
+            "x": 145967,
+            "y": 31276,
+            "z": 33134,
+            "ascent": false,
+            "descent": false,
+            "spline": true,
+            "menu": true,
+            "instance": null
+          }
+        },
+        "camera_deg": [
+          -91.237653,
+          24.830228
+        ],
+        "aim_cm": [
+          145966.7155,
+          31281.676,
+          33134.2444
+        ],
+        "aim_error_deg": [
+          0.0012602829440595542,
+          0.13891047056986494
+        ]
+      },
+      "forecast": {
+        "link_id": "SMFP|special:100001001001:30073|B_to_A",
+        "expected_surface": 6452491,
+        "expected_feet_cm": [
+          143902.05078125,
+          31068.606567382812,
+          32343.826293945312
+        ],
+        "prediction_only": true,
+        "map_id": "SP_OW_Main",
+        "map_version": "1.0.0.28",
+        "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+        "device": "special:100001001001:30073",
+        "setup_id": 30073,
+        "origin_cm": [
+          145910.815378,
+          31935.919742,
+          32709.101168
+        ],
+        "aim_xyz_cm": [
+          145966.7155,
+          31281.676,
+          33134.2444
+        ],
+        "point_id": 151
+      },
+      "aim": [
+        {
+          "episode": "438b57d0ec4e4ffd9bf6d31e69219158",
+          "sha256": "b6d65627343b7a4abf82497eb07012660a42407cb9392ebb5810e1dd903d8893",
+          "released": true,
+          "elapsed_ms": 1251.008,
+          "error": null,
+          "path_xy_cm": 0.0
+        }
+      ],
+      "samples": 87,
+      "duplicate": 0,
+      "first_air_ms": 357.105,
+      "first_ground": {
+        "elapsed_ms": 4057.329,
+        "feet_cm": [
+          143905.568481,
+          31068.570957,
+          32343.721627
+        ],
+        "grounded": true,
+        "stationary": false,
+        "busy": false
+      },
+      "settled": {
+        "elapsed_ms": 4408.694,
+        "feet_cm": [
+          143902.051914,
+          31068.60578,
+          32343.721627
+        ],
+        "grounded": true,
+        "stationary": true,
+        "busy": false
+      },
+      "actual_stop_surface": 6452491,
+      "measured_check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.0014,
+        "delta_z_cm": -0.1047,
+        "position_ok": true
+      },
+      "delta_z_cm": -365.3795,
+      "walk_before": {
+        "start_cm": [
+          146094.0529,
+          32179.324421,
+          32709.101168
+        ],
+        "planned_cm": 312.26986443640277,
+        "episode": "5ddbae8e7d7a4f828a25e6c148879398",
+        "sha256": "8e454db0e0317ab597fe942c33d23df42bdc492875d47e9b33369fdb1a627f39",
+        "released": true,
+        "elapsed_ms": 3853.46,
+        "error": null,
+        "path_xy_cm": 306.999,
+        "active_ms": 3056.329,
+        "position_ok": true,
+        "error_xy_cm": 6.842,
+        "path_ok": true,
+        "peak_deviation_cm": 10.294,
+        "end_cm": [
+          145910.815378,
+          31935.919742,
+          32709.101168
+        ]
+      },
+      "sha256": {
+        "after.jsonl": "03e3dc6554863c864aadf03435f29a4869d2e97514b8dcccb091966687e10984",
+        "before.json": "5e07bacd20e0d08b7d751657c0b4e8cc10ae2aea7c5fed250035a9938933469b",
+        "landing.json": "e9b3756daa3e32bad56718adb7e5be27c6db7d6ce4671a13b4ca2b4e53396e04",
+        "route.json": "1d3bd555407a40a428696f9367224fc9902536fab43e3ac1aeeeb125c0278545"
+      },
+      "map_match": {
+        "map_id": "SP_OW_Main",
+        "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+        "map_version": "1.0.0.28",
+        "source_bundle": "pc-1.0.0.25",
+        "source": "offline_geometry",
+        "device": "special:100001001001:30073",
+        "setup_id": 30073,
+        "marker_error_cm": 0.325,
+        "marker_cm": [
+          145967,
+          31276,
+          33134
+        ],
+        "track": {
+          "a_cm": [
+            144401.9182,
+            31063.6558,
+            32884.3527
+          ],
+          "b_cm": [
+            145952.366,
+            31455.9602,
+            33139.0612
+          ],
+          "length_cm": 1879.998,
+          "attach_cm": [
+            145966.679,
+            31276.01,
+            33133.95
+          ],
+          "from_a_cm": 1699.324,
+          "from_b_cm": 180.674,
+          "fraction": 0.903896,
+          "travel_direction": null
+        }
+      },
+      "direction": "B_to_A",
+      "direction_windows": 44,
+      "first_direction_ms": 859.641,
+      "continuation": {
+        "planned_cm": 699.996186250277,
+        "start_cm": [
+          143902.051914,
+          31068.60578,
+          32343.721627
+        ],
+        "goal_cm": [
+          143295.83740234375,
+          30718.606567382812,
+          32343.826293945312
+        ],
+        "uninterrupted": false,
+        "interrupted": {
+          "episode": "8dd8202665e042ac82e82ffc68c17c1c",
+          "sha256": "0af82f083e40152b8387c4797dddbc50e4c60228759ec1adc7783f02b0f8d3b3",
+          "released": true,
+          "elapsed_ms": 1377.844,
+          "error": "drive_expired",
+          "path_xy_cm": 165.987,
+          "code": "navigation_not_ready",
+          "end_cm": [
+            143637.512992,
+            30942.337334,
+            32337.100118
+          ],
+          "net_xy_cm": 293.129,
+          "observation": "not_normal_world",
+          "user_confirmed_encounter": true
+        },
+        "resume": {
+          "start_cm": [
+            143456.330464,
+            30725.321084,
+            32337.100119
+          ],
+          "planned_cm": 160.63841092123977,
+          "presses": 0,
+          "episode": "ddd23f8934a046b5925212f72e1196c4",
+          "sha256": "ca2b8533a4c0b4d492eccebaa778116bf8bb4e7bc5369f7c9f57f371e28d2553",
+          "released": true,
+          "elapsed_ms": 2885.984,
+          "error": null,
+          "path_xy_cm": 141.301,
+          "active_ms": 2071.758,
+          "position_ok": true,
+          "error_xy_cm": 20.385,
+          "path_ok": true,
+          "peak_deviation_cm": 5.868,
+          "end_cm": [
+            143315.65271,
+            30713.819335,
+            32337.100119
+          ]
+        }
+      }
+    },
+    {
+      "schema": "pc_hook_route_observation.v1",
+      "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+      "map_version": "1.0.0.28",
+      "map_id": "SP_OW_Main",
+      "setup_id": 30073,
+      "device": "special:100001001001:30073",
+      "link_id": "SMFP|special:100001001001:30073|A_to_B",
+      "point_id": 151,
+      "client": "1.0.0.36",
+      "model": "xyz-76eb9a6a46d5",
+      "source_mode": "estimated",
+      "source_revision": "b085d7ae11c9250e9713b13a47e52af52f45d89025af547b312b9c7d33217ab7",
+      "key": "F",
+      "presses": 1,
+      "forecast_utc": "2026-12-19T15:18:07.826750+00:00",
+      "before_f_utc": "2026-12-19T15:18:07.845116+00:00",
+      "hold_ms": 100.423,
+      "selected_to_pre_submit_ms": 18.96,
+      "before": {
+        "feet_cm": [
+          143899.626288,
+          31053.390329,
+          32344.97986
+        ],
+        "surface": 6452491,
+        "selected": {
+          "selection": "selected",
+          "selected_id": 151,
+          "id_type": "move_point",
+          "usable": true,
+          "kind": "spline_hook",
+          "source": "valid_prompt",
+          "setup_id": null,
+          "runtime_id": null,
+          "point_id": 151,
+          "reason": null,
+          "evidence": {
+            "normal": true,
+            "blocked": false,
+            "hidden": false,
+            "current": -1,
+            "cache": true,
+            "tick": true,
+            "busy": false,
+            "has": true,
+            "count": 1,
+            "unique": 151,
+            "listed": true,
+            "state": 2,
+            "ui_type": 3,
+            "x": 144402,
+            "y": 31064,
+            "z": 32884,
+            "ascent": false,
+            "descent": false,
+            "spline": true,
+            "menu": true,
+            "instance": null
+          }
+        },
+        "camera_deg": [
+          29.670194,
+          -11.635448
+        ],
+        "aim_cm": [
+          144576.8897,
+          31061.0821,
+          32882.694
+        ],
+        "aim_error_deg": [
+          -26.091364257033177,
+          33.79502850817789
+        ]
+      },
+      "forecast": {
+        "link_id": "SMFP|special:100001001001:30073|A_to_B",
+        "expected_surface": 6452444,
+        "expected_feet_cm": [
+          145919.2626953125,
+          31906.1279296875,
+          32713.827514648438
+        ],
+        "prediction_only": true,
+        "map_id": "SP_OW_Main",
+        "map_version": "1.0.0.28",
+        "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+        "device": "special:100001001001:30073",
+        "setup_id": 30073,
+        "origin_cm": [
+          143899.626288,
+          31053.390329,
+          32344.97986
+        ],
+        "aim_xyz_cm": [
+          144576.8897,
+          31061.0821,
+          32882.694
+        ],
+        "point_id": 151
+      },
+      "aim": [],
+      "samples": 89,
+      "duplicate": 0,
+      "first_air_ms": 358.364,
+      "first_ground": {
+        "elapsed_ms": 4106.966,
+        "feet_cm": [
+          145919.594215,
+          31901.592148,
+          32709.10116
+        ],
+        "grounded": true,
+        "stationary": false,
+        "busy": false
+      },
+      "settled": {
+        "elapsed_ms": 4506.944,
+        "feet_cm": [
+          145919.11155,
+          31908.155431,
+          32709.10116
+        ],
+        "grounded": true,
+        "stationary": true,
+        "busy": false
+      },
+      "actual_stop_surface": 6452444,
+      "measured_check": {
+        "surface_ok": true,
+        "error_xy_cm": 2.0331,
+        "delta_z_cm": -4.7264,
+        "position_ok": true
+      },
+      "delta_z_cm": 364.1213,
+      "walk_before": {
+        "start_cm": [
+          143315.65271,
+          30713.819335,
+          32337.100119
+        ],
+        "planned_cm": 707.6365838128759,
+        "episode": "3cbb0341d823496fbaa7228c86b1e864",
+        "sha256": "3259c65ee4153b87bcae5dbc84d5456cec9f380fe9555860fcaf909c1c6e8a5f",
+        "released": true,
+        "elapsed_ms": 5658.659,
+        "error": null,
+        "path_xy_cm": 677.411,
+        "active_ms": 4856.542,
+        "position_ok": true,
+        "error_xy_cm": 32.119,
+        "path_ok": true,
+        "peak_deviation_cm": 10.785,
+        "end_cm": [
+          143899.626288,
+          31053.390329,
+          32344.97986
+        ]
+      },
+      "sha256": {
+        "after.jsonl": "f4d706f7d231aa7964bbef33a286720c8cf2996799921695afc5cb6117a870ba",
+        "before.json": "08a75545af1ecad560b23539450f970c35fe25c5fbbe58c78fc89a6649c9c625",
+        "landing.json": "93f5c4b72e2b97228b9f212c0b924629fa876f79d700d975d9c68bfffc3ffd80",
+        "route.json": "0317424e52ea1faaff400b69e9e543f3e7785b0754005425f6be43775ce6e621"
+      },
+      "map_match": {
+        "map_id": "SP_OW_Main",
+        "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+        "map_version": "1.0.0.28",
+        "source_bundle": "pc-1.0.0.25",
+        "source": "offline_geometry",
+        "device": "special:100001001001:30073",
+        "setup_id": 30073,
+        "marker_error_cm": 0.493,
+        "marker_cm": [
+          144402,
+          31064,
+          32884
+        ],
+        "track": {
+          "a_cm": [
+            144401.9182,
+            31063.6558,
+            32884.3527
+          ],
+          "b_cm": [
+            145952.366,
+            31455.9602,
+            33139.0612
+          ],
+          "length_cm": 1879.998,
+          "attach_cm": [
+            144401.996,
+            31063.655,
+            32884.353
+          ],
+          "from_a_cm": 0.078,
+          "from_b_cm": 1879.92,
+          "fraction": 4.2e-05,
+          "travel_direction": null
+        }
+      },
+      "direction": "A_to_B",
+      "direction_windows": 48,
+      "first_direction_ms": 856.306,
+      "continuation": {
+        "planned_cm": 533.7107019079526,
+        "start_cm": [
+          145919.11155,
+          31908.155431,
+          32709.10116
+        ],
+        "goal_cm": [
+          145919.2626953125,
+          32426.129150390625,
+          32713.827514648438
+        ],
+        "uninterrupted": true,
+        "episode": "61e66a777fea44c48aa8faa0115915f7",
+        "sha256": "abb02ce1c2e789c80e3086867844d16bb72a5f659fa169cabf8f50f85c852d0d",
+        "released": true,
+        "elapsed_ms": 4454.451,
+        "error": null,
+        "path_xy_cm": 527.89,
+        "active_ms": 3657.737,
+        "position_ok": true,
+        "error_xy_cm": 11.435,
+        "path_ok": true,
+        "peak_deviation_cm": 17.967,
+        "end_cm": [
+          145929.598948,
+          32431.019026,
+          32709.10116
+        ]
+      }
+    }
+  ]
+}

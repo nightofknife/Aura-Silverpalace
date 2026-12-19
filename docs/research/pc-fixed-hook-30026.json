@@ -1,0 +1,247 @@
+{
+  "schema": "pc_fixed_hook_field.v1",
+  "scope": "One activation of 30026 from a stationary stance. The second forecast was saved before input using only 30071. Times start at F dispatch. First ground is sampled after flight.",
+  "client": "1.0.0.36",
+  "map_id": "SP_OW_Main",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "device": "special:100001001001:30026",
+  "hook_type": 3,
+  "setup_id": 30026,
+  "point_id": 21,
+  "forecast_utc": "2026-12-19T13:43:00.710676+00:00",
+  "submitted_utc": "2026-12-19T13:43:00.758532+00:00",
+  "key": "F",
+  "presses": 1,
+  "key_duration_ms": 100.7309,
+  "checks_before_press": 7,
+  "goal_tolerances_cm": {
+    "horizontal": 35,
+    "vertical": 20
+  },
+  "before": {
+    "feet_cm": [
+      143687.651332,
+      29845.490932,
+      32902.039888
+    ],
+    "surface": 6532137,
+    "selected": {
+      "selection": "selected",
+      "selected_id": 21,
+      "id_type": "move_point",
+      "usable": true,
+      "kind": "hook",
+      "source": "valid_prompt",
+      "setup_id": null,
+      "runtime_id": null,
+      "point_id": 21,
+      "reason": null,
+      "evidence": {
+        "normal": true,
+        "blocked": false,
+        "hidden": false,
+        "current": -1,
+        "cache": true,
+        "tick": true,
+        "busy": false,
+        "has": true,
+        "count": 1,
+        "unique": 21,
+        "listed": true,
+        "state": 2,
+        "ui_type": 0,
+        "x": 143241,
+        "y": 29365,
+        "z": 33708,
+        "ascent": false,
+        "descent": false,
+        "spline": false,
+        "menu": true,
+        "instance": null
+      }
+    },
+    "aim_cm": [
+      143241.230104,
+      29364.671235,
+      33708.012438
+    ],
+    "configured_target_cm": [
+      143084.233753,
+      29369.177226,
+      33719.061205
+    ],
+    "expected_feet_cm": [
+      143084.228515625,
+      29369.17724609375,
+      33707.51037597656
+    ],
+    "expected_surface": 6531137,
+    "camera_yaw_deg": -145.008234,
+    "offset_hypothesis": "38 cm along stance-to-configured target in XY, unchanged Z. From PC hook 30071.",
+    "shifted_38cm": [
+      143054.40132159967,
+      29345.63285192921,
+      33707.51037597656
+    ]
+  },
+  "samples": 330,
+  "ready": 330,
+  "sample_rate_hz": 30,
+  "first_busy": {
+    "elapsed_ms": 110.899,
+    "feet_cm": [
+      143687.651332,
+      29845.490932,
+      32902.039888
+    ],
+    "grounded": true,
+    "busy": true,
+    "stationary": true,
+    "speed_xy_cm_s": 0.0,
+    "past_configured_xy_cm": -768.757128
+  },
+  "first_airborne": {
+    "elapsed_ms": 311.488,
+    "feet_cm": [
+      143669.844084,
+      29831.434603,
+      32964.728727
+    ],
+    "grounded": false,
+    "busy": true,
+    "stationary": false,
+    "speed_xy_cm_s": 1361.173,
+    "past_configured_xy_cm": -746.070601
+  },
+  "highest": {
+    "elapsed_ms": 976.155,
+    "feet_cm": [
+      143274.926407,
+      29519.702381,
+      33841.491509
+    ],
+    "grounded": false,
+    "busy": true,
+    "stationary": false,
+    "speed_xy_cm_s": 772.709,
+    "past_configured_xy_cm": -242.943431
+  },
+  "last_airborne": {
+    "elapsed_ms": 1276.319,
+    "feet_cm": [
+      143094.077866,
+      29376.947776,
+      33730.771936
+    ],
+    "grounded": false,
+    "busy": true,
+    "stationary": false,
+    "speed_xy_cm_s": 961.587,
+    "past_configured_xy_cm": -12.541452
+  },
+  "first_ground": {
+    "elapsed_ms": 1307.056,
+    "feet_cm": [
+      143082.285185,
+      29367.639104,
+      33714.834722
+    ],
+    "grounded": true,
+    "busy": false,
+    "stationary": false,
+    "speed_xy_cm_s": 108.793,
+    "past_configured_xy_cm": 2.482486
+  },
+  "final_coordinate_first_seen": {
+    "elapsed_ms": 1443.0,
+    "feet_cm": [
+      143054.406562,
+      29345.632834,
+      33713.698288
+    ],
+    "grounded": true,
+    "busy": false,
+    "stationary": false,
+    "speed_xy_cm_s": 0.0,
+    "past_configured_xy_cm": 37.999996
+  },
+  "settled": {
+    "elapsed_ms": 1643.096,
+    "feet_cm": [
+      143054.406562,
+      29345.632834,
+      33713.698288
+    ],
+    "grounded": true,
+    "busy": false,
+    "stationary": true,
+    "speed_xy_cm_s": 0.0,
+    "past_configured_xy_cm": 37.999996
+  },
+  "last": {
+    "elapsed_ms": 11078.444,
+    "feet_cm": [
+      143054.406562,
+      29345.632834,
+      33713.698288
+    ],
+    "grounded": true,
+    "busy": false,
+    "stationary": true,
+    "speed_xy_cm_s": 0.0,
+    "past_configured_xy_cm": 37.999996
+  },
+  "stable_ms": 9435.348,
+  "actual_contact_surface": 6531137,
+  "actual_stop_surface": 6531137,
+  "first_ground_error": {
+    "horizontal_cm": 2.4784,
+    "vertical_cm": 7.3243,
+    "distance_3d_cm": 7.7323
+  },
+  "settled_error": {
+    "horizontal_cm": 37.9959,
+    "vertical_cm": 6.1879,
+    "distance_3d_cm": 38.4965
+  },
+  "measured_check": {
+    "surface_ok": true,
+    "error_xy_cm": 37.9959,
+    "delta_z_cm": 6.1879,
+    "position_ok": false
+  },
+  "shifted_settled_error": {
+    "horizontal_cm": 0.0052,
+    "vertical_cm": 6.1879,
+    "distance_3d_cm": 6.1879
+  },
+  "shifted_measured_check": {
+    "surface_ok": true,
+    "error_xy_cm": 0.0052,
+    "delta_z_cm": 6.1879,
+    "position_ok": true
+  },
+  "travel": {
+    "horizontal_cm": 806.7571,
+    "vertical_cm": 811.6584,
+    "distance_3d_cm": 1144.3978
+  },
+  "after_contact": {
+    "horizontal_cm": 35.5175,
+    "vertical_cm": -1.1364,
+    "distance_3d_cm": 35.5357
+  },
+  "yaw_to_configured_deg": -141.713849,
+  "yaw_after_contact_deg": -141.71385,
+  "sha256": {
+    "before.json": "bdd44eacdb55b1cfe114f6c9ad9b24fbd3be89cf69114576e8bd2b9fc9cb97fb",
+    "confirmation.json": "052abb75b44cd90aa2e2fcb9b2eb6770f393b3c4a5b97d56df34f7717c45529d",
+    "submitted.json": "27c6b2f5fe2c32c0c2a3adbdd35addf8e36a7324592c1ee363e4c7d7adf236a9",
+    "sent.json": "2277078d53dafef06d6077d297836ec9f8821b832f5a7ead2d8d94b49e01460c",
+    "after.jsonl": "b05727571801e25ffa71362043315b41e39c57493d3e48eb6825a48b93546cd4",
+    "result.json": "1647c694181e4a68d9a05bd96f333ec194d805417c6e11e664b991e0f3459dfc",
+    "nav.json": "3293a0ee5b4cfb97323eeb4e47f34c2aa331ea6ecbb92a3aab14ff47dc639ead",
+    "trace.csv": "fa46eca812d9510fc409077c1492ff6169e8d0844f874891395987d2595c0631"
+  }
+}

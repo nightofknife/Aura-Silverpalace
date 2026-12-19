@@ -11,10 +11,10 @@ modelTag.remove();
 const groupNames = {
   SMRapidAscent: '快速上升', SMRapidDescent: '快速下降', duct: '管道',
   elevator_floor: '升降梯楼层', tram_station: '电车站', cable_car_station: '缆车站',
-  SMHook: '钩索点', SMFP: '线性钩锁', SMNP: '移动点候选',
+  SMHook: '固定点钩锁', SMFP: '线性钩锁', SMNP: '移动点候选',
   SMCrouchBox: '蹲伏通道候选', SMShortCrouchBox: '短通道候选', duct_spline_end: '管道曲线终点',
 };
-const stateNames = { config: '配置连接', geometry: '样条连接 · 待实测', observed: '实机已通过', unverified: '候选 · 连接待确认' };
+const stateNames = { config: '配置连接', geometry: '几何推算 · 待实测', observed: '实机已通过', unverified: '候选 · 连接待确认' };
 const hookDirection = direction => direction === 'A_to_B' ? 'A → B' : 'B → A';
 const nf = new Intl.NumberFormat('zh-CN');
 const toView = ([x, y, z]) => new THREE.Vector3(x / 100, z / 100, -y / 100);
@@ -163,6 +163,8 @@ function endpointName(point) {
 }
 
 function endpointRoles(link) {
+  if (link.kind === 'SMHook') return ['起钩站位', '补偿后落脚', link.client ?
+    `PC ${link.client} 验证了该站位。连线只示意方向。` : '按下层站位估算，待现场确认瞄准与通行。'];
   if (link.kind === 'SMFP') return ['出发站位', '落脚位置', link.client ?
     `PC ${link.client}。站位与落脚按实测脚底投影，曲线为索线。` : '按出口方向和地形推算，未确认当前可用。'];
   if (link.kind === 'elevator') return ['上梯楼层参考', '目标楼层停靠点', '从同一梯厢的楼层配置换算。两端采用梯厢的停靠坐标。'];
@@ -208,8 +210,10 @@ function deviceDetails({ point, link, endpoint }) {
     ['出发 ID', from.id, 'measure'],
     [entryLabel, `${gameString(from.xyz_cm)} cm`, 'measure entry-value'],
     ['镜头瞄准', link.aim && `${gameString(link.aim)} cm`, 'measure'],
+    ['配置目标', link.target && `${gameString(link.target)} cm`, 'measure'],
+    ['停点补偿', link.offset && `类型 3 · 沿站位指向目标的水平方向前移 ${link.offset} cm`],
     ['滑行方向', link.rail && hookDirection(link.direction)],
-    ['触发至停稳', link.rail && `${link.client ? '实测' : '预计'} ${link.seconds.toFixed(2)} 秒`],
+    ['触发至停稳', link.aim && `${link.client ? '实测' : '预计'} ${link.seconds.toFixed(2)} 秒`],
     ['目标 ID', to.id, 'measure'],
     [exitLabel, `${gameString(to.xyz_cm)} cm`, 'measure arrival-value'],
     ['高度差', `${delta > 0 ? '+' : ''}${delta.toFixed(2)} m`, 'measure'],
@@ -217,7 +221,7 @@ function deviceDetails({ point, link, endpoint }) {
     ['呼梯互动 ID', from.floor_call_interaction_id || '', 'measure'],
     ['梯厢互动 ID', link.cabin_interaction_id || '', 'measure'],
     ['到站间隔', link.arrival_to_arrival_seconds === undefined ? '' : `${link.arrival_to_arrival_seconds.toFixed(1)} 秒`],
-    ['步行网格接入', link.rail ? `${from.surface} → ${to.surface}` :
+    ['步行网格接入', link.aim ? `${from.surface} → ${to.surface}` :
       [from, to].map((node) => anchors[node.id] ? `偏移 ${Math.round(anchors[node.id].offset_cm)} cm` : '未定位').join(' → '), 'measure'],
     ['证据', `${stateNames[link.state]}。${basis}`],
     ['来源', fileName(link.source), 'measure', link.source],
@@ -473,6 +477,7 @@ function routePositions(link, detailed) {
   const start = toView(nodes[link.from].xyz_cm);
   const end = toView(nodes[link.to].xyz_cm);
   if (link.rail) return [start, ...link.rail.map(toView), end];
+  if (link.kind === 'SMHook') return [start, toView(link.aim), toView(link.target), end];
   const spline = detailed && splinePositions(link);
   return spline ? [start, ...spline, end] : [start, end];
 }

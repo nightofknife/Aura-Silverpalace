@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import struct
+import sys
 
 
 def _direction(move, spline):
@@ -64,7 +65,33 @@ def _directions(move, tags, names, setup, values, path_data, spline):
     return result
 
 
-def build(navigation: Path, source: Path, *, routes=False):
+def _fixed_approach(values):
+    """Read the original Vector4/optional float, including unset second sectors."""
+    sectors = []
+    for field in ("SMHook_ValidSteradian1", "SMHook_ValidSteradian2"):
+        prop = values[field]
+        if prop.nodes[:2] != ("StructProperty", "Vector4") or len(prop.data) != 32:
+            raise ValueError(f"Invalid fixed hook sector {field}")
+        sector = struct.unpack("<4d", prop.data)
+        if not all(map(math.isfinite, sector)) or not 0 <= sector[3] <= 4 * math.pi:
+            raise ValueError(f"Invalid fixed hook solid angle {field}")
+        if sector[3] > 0 and math.hypot(*sector[:3]) > .01:
+            sectors.append(sector)
+    prop = values.get("SMHook_ValidCheckDistance")
+    limit = None
+    if prop is not None and prop.data != bytes(4):
+        if (prop.nodes[:2] != ("OptionalProperty", "FloatProperty") or len(prop.data) != 8
+                or struct.unpack_from("<I", prop.data)[0] != 1):
+            raise ValueError("Invalid optional fixed hook distance")
+        limit = struct.unpack_from("<f", prop.data, 4)[0]
+        if not math.isfinite(limit) or limit <= 0:
+            raise ValueError("Invalid fixed hook distance")
+    return dict(sectors=sectors, check_distance_cm=limit)
+
+
+def build(navigation: Path, source: Path, *, routes=False, fixed_landings=False, fixed_routes=False):
+    if sum((routes, fixed_landings, fixed_routes)) > 1:
+        raise ValueError("Choose a single hook export mode")
     # The existing movement readers resolve their input roots at import time.
     os.environ.update(GRAYBOX_WORK=str(source / ".work"), GRAYBOX_ASSET_ROOT=str(source.parent),
                       GRAYBOX_NAV_SOURCE=str(navigation))
@@ -82,6 +109,9 @@ def build(navigation: Path, source: Path, *, routes=False):
     original = json.loads((source / "movement-links.json").read_bytes())
     if not selected or selected != hooks(original["unverified_candidates"]):
         raise ValueError("Source hook records do not match the navigation bundle.")
+    if fixed_routes:
+        selected = {key: row for key, row in selected.items()
+                    if row["kind"] == "SMHook" and row["fields"]["SMHook_Type"] == 3}
     result = {}
     for path in sorted((source / ".work/logic").glob("DT_SpecialMoveSetup_100*.uasset")):
         names, rows = move.table(path)
@@ -101,6 +131,18 @@ def build(navigation: Path, source: Path, *, routes=False):
                 if list(point) != config["fields"]["SMHook_HookableLocation"]:
                     raise ValueError(f"Hook point mismatch {key}")
                 result[key] = dict(kind="hook", points_cm=[point])
+                if fixed_landings or fixed_routes:
+                    fields = config["fields"]
+                    desired = move.field(values, "SMHook_DesiredLocation", names)
+                    hook_type = move.field(values, "SMHook_Type", names)
+                    if (move.field(values, "SMHook_SetupID", names) != setup
+                            or fields["SMHook_SetupID"] != setup or hook_type != fields["SMHook_Type"]
+                            or list(desired) != fields["SMHook_DesiredLocation"]):
+                        raise ValueError(f"Fixed hook destination mismatch {key}")
+                    if fixed_routes:
+                        result[key] = dict(aim_xyz_cm=point, configured_target_cm=desired, **_fixed_approach(values))
+                    else:
+                        result[key]["fixed"] = dict(hook_type=hook_type, configured_target_cm=list(desired))
             else:
                 path_data = move.substruct(values["SMFP_PathData"], names)
                 if (move.field(path_data, "SMPath_SetupID", names) != setup
@@ -122,24 +164,57 @@ def build(navigation: Path, source: Path, *, routes=False):
         raise ValueError("Incomplete special-move source tables.")
     if routes:
         result = {key: paths for key, paths in result.items() if selected[key]["kind"] == "SMFP"}
-    return dict(schema="silver_hook_paths.v1" if routes else "silver_hook_map.v1",
+    if fixed_landings:
+        from plans.silver_city.src.services.navigation_planner import NavigationPlanner
+        with NavigationPlanner(navigation) as planner:
+            for entry in result.values():
+                if "fixed" in entry:
+                    _project_fixed(entry["fixed"], planner, nav)
+    schema = "silver_fixed_paths.v1" if fixed_routes else "silver_hook_paths.v1" if routes else "silver_hook_map.v1"
+    return dict(schema=schema,
                 map_id=nav["map_id"], map_version=nav["map_version"],
                 mesh_revision=nav["mesh_revision"], movement_sha256=sha256(raw).hexdigest(),
                 source_bundle=source.parent.name, entries=result)
 
 
+def _project_fixed(fixed, planner, nav):
+    """Project only the configured destination, with the planner's ordinary foot tolerance."""
+    goal = fixed["configured_target_cm"]
+    hit = planner.locate(goal, snap_xy_cm=.5, snap_z_cm=45)
+    if any(hit.get(k) != nav[k] for k in ("map_id", "map_version", "mesh_revision")):
+        raise ValueError("Unexpected navigation revision during fixed-hook projection")
+    if hit["status"] == "ok":
+        fixed.update(status="projected", expected_surface=hit["surface"], expected_feet_cm=hit["feet_cm"])
+    elif hit["status"] == "outside_coverage":
+        # Diagnostic only. A remote lower street is not a landing on a roof.
+        column = planner.surfaces(goal, snap_xy_cm=.5)
+        if column["status"] not in ("ok", "outside_coverage"):
+            raise ValueError(f"Unexpected fixed hook column response {column['status']}")
+        fixed["status"] = "height_unresolved" if column["status"] == "ok" else "no_surface"
+    elif hit["status"] == "surface_ambiguous":
+        fixed["status"] = "surface_ambiguous"
+    else:
+        raise ValueError(f"Unexpected fixed hook location response {hit['status']}")
+
+
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("navigation", type=Path, help="Directory with navigation-index and movement-links")
     parser.add_argument("source", type=Path, help="Matching movement bundle with .work/logic")
     parser.add_argument("output", type=Path, nargs="?", help="New JSON file, never the navigation index")
-    parser.add_argument("--routes", action="store_true", help="Emit directed spline paths for the route builder on stdout")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--routes", action="store_true", help="Emit directed spline paths for the route builder on stdout")
+    mode.add_argument("--fixed-routes", action="store_true", help="Emit type 3 configurations for the route builder")
+    mode.add_argument("--fixed-landings", action="store_true",
+                      help="Include candidate fixed hook destinations from the matched offline walk map")
     args = parser.parse_args()
-    if args.routes == (args.output is not None):
-        parser.error("Specify one output file or --routes")
-    index = build(args.navigation.resolve(), args.source.resolve(), routes=args.routes)
+    if (args.routes or args.fixed_routes) == (args.output is not None):
+        parser.error("Specify one output file or choose --routes / --fixed-routes")
+    index = build(args.navigation.resolve(), args.source.resolve(), routes=args.routes,
+                  fixed_landings=args.fixed_landings, fixed_routes=args.fixed_routes)
     text = json.dumps(index, separators=(",", ":"), allow_nan=False)
-    if args.routes:
+    if args.routes or args.fixed_routes:
         print(text)
         raise SystemExit
     with args.output.open("x", encoding="utf8") as out:

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { init, importNavMesh, NavMeshQuery } from 'recast-navigation';
 import { partition } from './portal-graph.mjs';
 import { attachHooks, readHookSurvey } from './spline-hooks.mjs';
+import { attachFixedHooks, readFixedSurvey } from './fixed-hooks.mjs';
 
 export function world([x, y, z]) {
   return { x: x * .01, y: z * .01, z: -y * .01 };
@@ -25,7 +26,7 @@ export function readVaults(root, meshRevision) {
   return data;
 }
 
-export async function loadMesh(root, { vaults = true, splineHooks = true } = {}) {
+export async function loadMesh(root, { vaults = true, splineHooks = true, fixedHooks = true } = {}) {
   const index = JSON.parse(readFileSync(join(root, 'navigation-index.json')));
   const version = index.map_version;
   if (index.map_id !== 'SP_OW_Main' || !version) throw new Error('Invalid map index');
@@ -46,6 +47,12 @@ export async function loadMesh(root, { vaults = true, splineHooks = true } = {})
   if (candidates) mesh.attachVaults(candidates);
   const hooks = splineHooks && readHookSurvey(root, mesh.meta);
   if (hooks) attachHooks(mesh, hooks);
+  const fixed = fixedHooks && readFixedSurvey(root, mesh.meta);
+  if (fixed) attachFixedHooks(mesh, fixed);
+  for (const name of ['ascent','descent']) {
+    const file = join(root, 'navigation-rapid-' + name + 's.json');
+    if (existsSync(file)) mesh.attachRapids(readFileSync(file),name);
+  }
   return mesh;
 }
 
@@ -60,6 +67,12 @@ export class WalkMesh {
     this.links = new Map();
     this.splineHooks = new Map();
     this.unplacedHooks = [];
+    this.fixedHooks = new Map();
+    this.unplacedFixedHooks = [];
+    this.ascents = new Map();
+    this.unplacedAscents = [];
+    this.descents = new Map();
+    this.unplacedDescents = [];
     this.vaults = new Map();
     this.vaultsByRegion = new Map();
     for (const row of anchors.links) {
@@ -99,6 +112,103 @@ export class WalkMesh {
     for (const r of this.regions.values()) {
       for (const id of r.portals) this.polys[id].entryTable = this.localTree(id);
     }
+  }
+
+  descentStand(link, row) {
+    const [x,y,z] = link.source_trigger.xyz_cm;
+    const [dx,dy] = row.forward_xy;
+    const [ex,,ez] = row.trigger_extent_cm;
+    const source = this.polys[link.from].ref;
+    // Approach on the inside of the upper floor. Never target the lower
+    // exit with W and never walk past the lip to look for the trigger.
+    for (const fraction of [.60,.50,.70]) {
+      const d = ex * fraction;
+      const hit = this.locate([x-dx*d, y-dy*d, z-ez], {xy:.1,z:45});
+      if (hit.status !== 'ok' || Math.abs(hit.feet_cm[2]-link.trigger_cm[2]) > 35) continue;
+      if (hit.surface !== source) {
+        const a = world(link.trigger_cm), b = world(hit.feet_cm);
+        const ray = this.query.raycast(source,a,b);
+        const step = this.query.moveAlongSurface(source,a,b,{ maxVisitedSize:32 });
+        if (!ray.success || !(ray.t >= 1) || !step.success || step.visited.at(-1) !== hit.surface) continue;
+      }
+      return hit;
+    }
+    return null;
+  }
+
+  attachRapids(bytes, name) {
+    const down = name === 'descent';
+    const kind = down ? 'SMRapidDescent' : 'SMRapidAscent';
+    const index = down ? this.descents : this.ascents;
+    const unplaced = down ? this.unplacedDescents : this.unplacedAscents;
+    const version = 'rapid_' + name + '_revision';
+    const data = JSON.parse(bytes);
+    if (data.schema !== 'silver_rapid_' + name + 's.v1' ||
+        ['map_id','map_version','mesh_revision'].some(k => data[k] !== this.meta[k]))
+      throw Error('Rapid ' + name + ' survey revision mismatch');
+    const revision = createHash('sha256').update(bytes).digest('hex');
+    for (const link of this.links.values()) {
+      if (link.kind !== kind) continue;
+      const a = link.source_trigger, b = link.source_landing;
+      const device = a?.id?.replace(/:trigger$/, '');
+      const row = data.entries[device];
+      if (!row || !device || b?.id !== device + ':target' || a.instance_id !== b.instance_id ||
+          a.interacting_object_id !== b.interacting_object_id || !xyz(a.xyz_cm) || !xyz(b.xyz_cm) ||
+          (!down && (!Number.isFinite(row.trigger_radius_cm) || row.trigger_radius_cm <= 0 || row.trigger_radius_cm > 1000)))
+        throw Error('Invalid rapid movement survey entry ' + device);
+      if (down) {
+        const [x,y] = a.xyz_cm, [u,v] = b.xyz_cm, d = Math.hypot(u-x,v-y);
+        if (!xyz(row.trigger_extent_cm) || !row.trigger_extent_cm.every(n=>n>0 && n<=1000) ||
+            !Number.isFinite(row.auto_trigger_threshold) || row.auto_trigger_threshold <= 0 || row.auto_trigger_threshold > 1 ||
+            !Array.isArray(row.forward_xy) || row.forward_xy.length !== 2 || !row.forward_xy.every(Number.isFinite) ||
+            d < 1 || Math.hypot(row.forward_xy[0]-(u-x)/d,row.forward_xy[1]-(v-y)/d) > .001)
+          throw Error('Invalid descent trigger ' + device);
+      }
+      const stand = down && !row.reason && this.descentStand(link,row);
+      if (row.reason || down && !stand) {
+        unplaced.push({ device, setup_id:a.instance_id, link_id:link.link_id, reason:row.reason ?? 'unsupported_stance' });
+        continue;
+      }
+      const observation = row.observation;
+      if ((link.landing_cm[2]-link.trigger_cm[2])*(down?-1:1) <= 0 ||
+          Math.hypot(link.landing_cm[0]-b.xyz_cm[0],link.landing_cm[1]-b.xyz_cm[1]) > 35 ||
+          (observation && (!(observation.seconds > 0) || !Number.isFinite(observation.seconds) ||
+            !xyz(observation.landing_feet_cm) || !xyz(observation.trigger_feet_cm) ||
+            this.locate(observation.landing_feet_cm).surface !== this.polys[link.to].ref)))
+        throw Error('Invalid rapid movement landing ' + device);
+      const [x,y,z] = a.xyz_cm;
+      // PC 30138's UI point is 120 cm ahead and 30 cm above the box centre.
+      // Aim there from the inner stand. The marker itself can be over empty space.
+      const marker = down ? [x+120*row.forward_xy[0], y+120*row.forward_xy[1], z+30] : [x,y,z+130];
+      if (down && observation?.marker_cm && (!xyz(observation.marker_cm) ||
+          distance(observation.marker_cm,marker) > 1))
+        throw Error('Mismatched descent prompt ' + device);
+      if (down && observation) {
+        const landing = this.locate(observation.landing_feet_cm);
+        if (!Number.isFinite(observation.forward_offset_cm) || Math.abs(observation.forward_offset_cm)>100 ||
+            distance(landing.feet_cm,link.landing_cm)>105) throw Error('Invalid descent exit ' + device);
+        // Only this device uses its field exit. The activation-time forecast
+        // also accounts for the actual lateral entry offset on that surface.
+        link.base_landing_cm = link.landing_cm;
+        link.landing_cm = landing.feet_cm;
+        link.landing_offset_cm = distance(landing.feet_cm,b.xyz_cm);
+      }
+      Object.assign(link, { setup_id:a.instance_id, device, template_id:a.interacting_object_id,
+        ...(down ? {
+          from:this.byRef.get(stand.surface), trigger_cm:stand.feet_cm,
+          trigger_offset_cm:distance(stand.feet_cm, a.xyz_cm), trigger_center_cm:a.xyz_cm,
+          trigger_extent_cm:row.trigger_extent_cm, forward_xy:row.forward_xy,
+          auto_trigger_threshold:row.auto_trigger_threshold,
+        } : { trigger_radius_cm:row.trigger_radius_cm }),
+        aim_xyz_cm:observation?.marker_cm ?? marker,
+        configured_target_cm:b.xyz_cm,
+        observation, evidence:observation ? 'pc_observed' : 'estimated',
+        estimated_seconds:observation?.seconds ?? (down ? 5 : 6.071343), [version]:revision });
+      index.set(link.link_id,link);
+    }
+    if (index.size+unplaced.length !== Object.keys(data.entries).length)
+      throw Error('Incomplete rapid movement index');
+    this.meta[version] = revision;
   }
 
   attachVaults(data) {

@@ -1,0 +1,207 @@
+{
+  "schema": "pc_rapid_ascent_field.v2",
+  "client": "1.0.0.36",
+  "map_id": "SP_OW_Main",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "observation": "Ascent used to reach the upper descent platform. A single F at a confirmed stationary stance.",
+  "before": {
+    "selection": "selected",
+    "selected_id": 314,
+    "id_type": "interaction_instance",
+    "usable": true,
+    "kind": "rapid_ascent",
+    "source": "special_event",
+    "setup_id": 30142,
+    "runtime_id": 314,
+    "point_id": 70,
+    "reason": null,
+    "evidence": {
+      "normal": true,
+      "blocked": false,
+      "hidden": false,
+      "current": -1,
+      "cache": true,
+      "tick": true,
+      "busy": false,
+      "has": true,
+      "count": 1,
+      "unique": 70,
+      "listed": true,
+      "state": 2,
+      "ui_type": 1,
+      "x": 138579,
+      "y": 20176,
+      "z": 33301,
+      "ascent": true,
+      "descent": false,
+      "spline": false,
+      "menu": true,
+      "instance": null,
+      "matches": 1,
+      "setup": 30142,
+      "template": 241503101,
+      "runtime": 314,
+      "created": true,
+      "event": 10,
+      "up_event": true,
+      "down_event": false
+    }
+  },
+  "forecast": {
+    "link_id": "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target",
+    "setup_id": 30142,
+    "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+    "map_version": "1.0.0.28",
+    "map_id": "SP_OW_Main",
+    "configured_target_cm": [
+      138581.497688,
+      19861.477994,
+      34318.333245
+    ],
+    "expected_feet_cm": [
+      138581.494140625,
+      19861.477661132812,
+      34323.82507324219
+    ],
+    "expected_surface": 6684858,
+    "projection_offset_cm": 5.492,
+    "prediction_only": true,
+    "device": "special:100001001001:30142",
+    "origin_cm": [
+      138527.91532,
+      20252.51529,
+      33170.852083
+    ],
+    "aim_xyz_cm": [
+      138578.524141,
+      20175.57196,
+      33298.133279
+    ],
+    "point_id": 70
+  },
+  "forecast_utc": "2026-12-19T14:38:32.189099+00:00",
+  "trigger_cm": [
+    138578.52783203125,
+    20175.572204589844,
+    33174.810791015625
+  ],
+  "aim_error_deg": [
+    -0.8776584310303406,
+    0.33401008315969705
+  ],
+  "action": {
+    "activation": "F",
+    "presses": 1,
+    "key": "F",
+    "marker_cm": [
+      138579,
+      20176,
+      33301
+    ],
+    "hold_ms": 100.58,
+    "count": 92,
+    "duplicate": 0,
+    "initial_feet_cm": [
+      138527.91532,
+      20252.51529,
+      33170.852083
+    ],
+    "rise_cm": 1146.6855,
+    "first_busy": {
+      "dt_ms": 107.502,
+      "feet_cm": [
+        138528.113635,
+        20249.95896,
+        33170.852083
+      ],
+      "grounded": false,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "peak": {
+      "dt_ms": 1807.451,
+      "feet_cm": [
+        138579.241135,
+        20031.283735,
+        34474.225404
+      ],
+      "grounded": false,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "first_grounded": {
+      "dt_ms": 3207.838,
+      "feet_cm": [
+        138581.159804,
+        19864.162088,
+        34317.53755
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "first_stationary": {
+      "dt_ms": 4057.58,
+      "feet_cm": [
+        138581.389597,
+        19861.476971,
+        34317.53755
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": true,
+      "can_move": true
+    },
+    "settled": {
+      "dt_ms": 4557.693,
+      "feet_cm": [
+        138581.493749,
+        19861.477957,
+        34317.53755
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": false,
+      "can_move": true
+    },
+    "confirmed": {
+      "dt_ms": 4657.797,
+      "feet_cm": [
+        138581.493749,
+        19861.477957,
+        34317.53755
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": false,
+      "can_move": true
+    }
+  },
+  "actual_surface": 6684858,
+  "predicted_floor_error": {
+    "surface_ok": true,
+    "error_xy_cm": 0.0005,
+    "delta_z_cm": -6.2875,
+    "position_ok": true
+  },
+  "sha256": {
+    "ascent-after.jsonl": "cbf8122278c6c2d6a7056c192394dd9f2c6b56210bfeae8d60287abde5e8fa1f",
+    "before_f.json": "48d729222e6fe84c84defe04ca2481980407dec2ed0555b8c4693df5397dba7e",
+    "forecast.json": "54d832c8c4f4c36b84b68eafae84051b5a2e10ebc8f17bb08b3055950fe4a8af",
+    "flight.jsonl": "cf1ed09c7b03fda167b63fcf64d7106a5b7352658298e7f37b88dac4ed124364",
+    "sent.json": "e839d7481a0ce839c106924296e6c62e78ad09822de79dcad8d502979bfbb3c9",
+    "landed.json": "f48577cba6a8cb4cde4a763c17a5148c3acc4c14d81a39a13310a4d50ba4ce7b",
+    "plan-0.json": "776bc905dbe23d1ab4e167d6131e2e48377762c69ddb4b70b13d2abeaebced11"
+  },
+  "trigger_radius_cm": 200
+}

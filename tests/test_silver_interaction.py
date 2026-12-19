@@ -1,18 +1,20 @@
 """PC interaction reads and landing checks. No game connection or input."""
 import json
 import os
+import struct
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import fastjsonschema
 from click.testing import CliRunner
 
+from plans.silver_city.reproduction.python.export_hook_index import _fixed_approach, _project_fixed
 from plans.silver_city.src.services import motion_reader
 from plans.silver_city.src.services.info_hook_backend import _build_pose_lua
-from plans.silver_city.src.services.interaction_landing import check_landing, predict_landing
+from plans.silver_city.src.services.interaction_landing import check_landing, predict_fixed_landing, predict_landing
 from plans.silver_city.src.services.interaction_map import HookMap
 from plans.silver_city.src.services.interaction_state import parse_interaction, interaction_state
 from plans.silver_city.src.services.motion_sampler import MotionSampler
@@ -226,6 +228,117 @@ class HookFocusTests(unittest.TestCase):
         self.assertNotIn("track", index.match(replay(self.fixed["evidence"])))
         self.assertEqual(sliding["interaction"]["selected_id"], 187)
         self.assertIsNone(index.match(replay(dict(self.spline["evidence"], x=78860))))
+
+    def test_fixed_prediction_uses_destination_not_marker_and_requires_current_permission(self):
+        state = replay(self.fixed["evidence"])
+        key = "special:100001002006:10178"
+        entry = self.data["entries"][key]
+        self.assertIsNone(predict_fixed_landing(state, HookMap(self.path)))  # legacy marker-only index
+        target = [79290.400076, 79869.524304, 36505.503157]
+        expected = [79290.39917, 79869.525146, 36513.827515]
+        fixed = dict(hook_type=2, configured_target_cm=target)
+        nav = {k: self.data[k] for k in ("map_id", "map_version", "mesh_revision")}
+        planner = Mock()
+        planner.locate.return_value = dict(**nav, status="ok", surface=5526673, feet_cm=expected)
+        _project_fixed(fixed, planner, nav)
+        planner.locate.assert_called_once_with(target, snap_xy_cm=.5, snap_z_cm=45)
+        entry["fixed"] = fixed
+        self.path.write_text(json.dumps(self.data), "utf8")
+        index = HookMap(self.path)
+        f = predict_fixed_landing(state, index)
+        self.assertTrue(f["prediction_only"])
+        self.assertEqual((f["device"], f["setup_id"], f["point_id"]), (key, 10178, 186))
+        self.assertEqual(f["aim_xyz_cm"], entry["points_cm"][0])
+        self.assertEqual(f["expected_feet_cm"], expected)
+        self.assertEqual(f["configured_target_cm"], target)
+        f["expected_feet_cm"][0] = -1
+        self.assertEqual(index.match(state)["fixed"]["expected_feet_cm"], expected)
+        self.assertIsNone(predict_fixed_landing(replay(self.spline["evidence"]), index))
+        for fields in (dict(usable=False), dict(usable=None), dict(point_id=185),
+                       dict(selection="ambiguous"), dict(evidence=dict(self.fixed["evidence"], busy=True))):
+            item = dict(state["interaction"], **fields)
+            self.assertIsNone(predict_fixed_landing(dict(state, interaction=item), index))
+        self.assertIsNone(predict_fixed_landing(dict(state, sample=dict(state["sample"], duplicate=True)), index))
+        self.assertIsNone(predict_fixed_landing(dict(state, world=dict(map_id="elsewhere")), index))
+        self.assertIsNone(predict_fixed_landing(dict(state, quality="invalid"), index))
+        self.assertIsNone(predict_fixed_landing(dict(state, sample=dict(state["sample"], read_ms=151)), index))
+
+    def test_fixed_sector_export_rejects_short_vectors_and_invalid_optional_distance(self):
+        def sector(*args):
+            return Mock(nodes=("StructProperty", "Vector4"), data=struct.pack("<4d", *args))
+
+        values = dict(SMHook_ValidSteradian1=sector(300, 0, 0, 6.283185),
+                      SMHook_ValidSteradian2=sector(0, 0, 0, 0))
+        self.assertEqual(_fixed_approach(values), dict(sectors=[(300, 0, 0, 6.283185)], check_distance_cm=None))
+        limit = Mock(nodes=("OptionalProperty", "FloatProperty"), data=struct.pack("<If", 1, 1500))
+        values["SMHook_ValidCheckDistance"] = limit
+        self.assertEqual(_fixed_approach(values)["check_distance_cm"], 1500)
+        limit.data = struct.pack("<If", 1, float("nan"))
+        with self.assertRaises(ValueError):
+            _fixed_approach(values)
+        limit.data = bytes(4)
+        values["SMHook_ValidSteradian1"].data = bytes(24)
+        with self.assertRaises(ValueError):
+            _fixed_approach(values)
+
+    def test_type3_compensates_from_current_feet_and_never_modifies_the_index(self):
+        state = replay(self.fixed["evidence"])
+        key = "special:100001002006:10178"
+        self.data["entries"][key]["fixed"] = dict(hook_type=3, configured_target_cm=[300, 400, 230],
+            status="projected", expected_surface=43, expected_feet_cm=[300, 400, 234])
+        self.path.write_text(json.dumps(self.data), "utf8")
+        index = HookMap(self.path)
+        for origin, expected in (([0, 0, 0], [322.8, 430.4, 234]), ([300, 700, 25], [300, 362, 234])):
+            state["pose"]["feet_xyz_cm"] = origin
+            result = predict_fixed_landing(state, index)
+            self.assertEqual(result["expected_feet_cm"], expected)
+            self.assertEqual(result["base_feet_cm"], [300, 400, 234])
+            self.assertEqual(result["offset_cm"], 38)
+            self.assertEqual(result["surface_basis"], "base_projection")
+        self.assertEqual(index.match(state)["fixed"]["expected_feet_cm"], [300, 400, 234])
+        planner = Mock()
+        planner.fixed_landing.return_value = {"status": "unsupported_offset"}
+        self.assertIsNone(predict_fixed_landing(state, index, planner=planner))
+        for origin in (None, [300, 400, -300], [1, 2, float("nan")]):
+            state["pose"]["feet_xyz_cm"] = origin
+            self.assertIsNone(predict_fixed_landing(state, index))
+
+    def test_ambiguous_or_remote_floor_keeps_fixed_id_but_no_forecast(self):
+        state = replay(self.fixed["evidence"])
+        key = "special:100001002006:10178"
+        nav = {k: self.data[k] for k in ("map_id", "map_version", "mesh_revision")}
+        for code, column, result in [("surface_ambiguous", None, "surface_ambiguous"),
+                                     ("outside_coverage", "outside_coverage", "no_surface"),
+                                     ("outside_coverage", "ok", "height_unresolved")]:
+            item = dict(hook_type=0, configured_target_cm=[79032, 79892, 36382])
+            planner = Mock()
+            planner.locate.return_value = dict(**nav, status=code)
+            planner.surfaces.return_value = dict(**nav, status=column, candidates=[{"feet_cm": [79032, 79892, 32000]}])
+            _project_fixed(item, planner, nav)
+            self.data["entries"][key]["fixed"] = item
+            self.path.write_text(json.dumps(self.data), "utf8")
+            index = HookMap(self.path)
+            self.assertEqual(index.match(state)["fixed"]["status"], result)
+            self.assertIsNone(predict_fixed_landing(state, index))
+            self.assertTrue(state["interaction"]["usable"])
+        planner.locate.return_value["mesh_revision"] = "stale"
+        with self.assertRaises(ValueError):
+            _project_fixed(item, planner, nav)
+
+    def test_fixed_index_rejects_wrong_height_and_conflicting_geometry(self):
+        good = dict(hook_type=2, configured_target_cm=[100,200,300], status="projected",
+                    expected_surface=42, expected_feet_cm=[100,200,302])
+        for change in (dict(expected_feet_cm=[100,200,0]), dict(expected_feet_cm=[120,200,300]),
+                       dict(expected_surface=True), dict(status="no_surface"), dict(hook_type=-1)):
+            self.data["entries"]["special:100001002006:10178"]["fixed"] = dict(good, **change)
+            self.path.write_text(json.dumps(self.data), "utf8")
+            with self.assertRaises(ValueError):
+                HookMap(self.path)
+        self.data["entries"]["special:100001002006:10178"]["fixed"] = good
+        self.data["entries"]["special:100001002006:10179"]["fixed"] = good
+        self.path.write_text(json.dumps(self.data), "utf8")
+        with self.assertRaises(ValueError):
+            HookMap(self.path)
 
     def test_linear_hook_can_be_selected_all_along_a_bent_path(self):
         points = [[0, 0, 0], [80, 0, 0], [80, 60, 0], [80, 60, 60]]

@@ -116,6 +116,21 @@ class GroundPath:
         end_pitch=None,
     ):
         """Convert an already checked, unobstructed walk. Never execute a special link."""
+        return cls._walk_segment(route, arrival="settled", map_version=map_version,
+                                 mesh_revision=mesh_revision, pass_radius_cm=pass_radius_cm,
+                                 corridor_cm=corridor_cm, allow_grade=allow_grade, planner=planner,
+                                 aim_xyz_cm=aim_xyz_cm, end_yaw=end_yaw, end_pitch=end_pitch)
+
+    @classmethod
+    def from_trigger_walk(cls, route, *, map_version, mesh_revision, planner):
+        """An isolated approach ends at a device handoff, not a trip completion."""
+        return cls._walk_segment(route, arrival="trigger", map_version=map_version,
+                                 mesh_revision=mesh_revision, allow_grade=True, planner=planner)
+
+    @classmethod
+    def _walk_segment(cls, route, *, arrival, map_version, mesh_revision, allow_grade,
+                      planner, pass_radius_cm=60, corridor_cm=120, aim_xyz_cm=None,
+                      end_yaw=None, end_pitch=None):
         if (
             not isinstance(route, dict)
             or route.get("status") != "ok"
@@ -139,10 +154,10 @@ class GroundPath:
         end = part.get("end")
         if (
             not isinstance(end, dict)
-            or end.get("arrival") != "settled"
+            or end.get("arrival") != arrival
             or end.get("require_grounded") is not True
         ):
-            raise ValueError("Only a grounded, settled destination can finish this route")
+            raise ValueError(f"Expected a grounded {arrival} destination")
         path = cls(
             part.get("corners_cm"),
             route.get("route_revision"),

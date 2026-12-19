@@ -1,12 +1,31 @@
 """Optional map identity for a selected hook. This is not an availability signal."""
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 import math
 from pathlib import Path
 import re
 
 from .interaction_landing import _xyz
+
+
+def _fixed_destination(record):
+    if not isinstance(record, dict) or type(record.get("hook_type")) is not int or record["hook_type"] not in range(4):
+        raise ValueError("Invalid fixed hook type")
+    target = record.get("configured_target_cm")
+    if not _xyz(target):
+        raise ValueError("Invalid fixed hook destination")
+    surface, feet = record.get("expected_surface"), record.get("expected_feet_cm")
+    if record.get("status") == "projected":
+        if (type(surface) is not int or surface <= 0 or not _xyz(feet)
+                or math.dist(feet[:2], target[:2]) > .501 or abs(feet[2]-target[2]) > 45.001):
+            raise ValueError("Invalid fixed hook projection")
+    elif (record.get("status") not in ("height_unresolved", "no_surface", "surface_ambiguous")
+          or feet is not None or surface is not None):
+        raise ValueError("Unexpected ground for an unresolved fixed hook")
+    return dict(hook_type=record["hook_type"], status=record["status"], configured_target_cm=target,
+                expected_surface=surface, expected_feet_cm=feet, prediction_only=True)
 
 
 def _project(p, a, b):
@@ -34,11 +53,16 @@ class HookMap:
         self.meta = {name: data[name] for name in ("map_id", "mesh_revision", "map_version", "source_bundle")}
         self._cells = {}
         self._paths = {}
+        self._fixed = {}
         for key, entry in data["entries"].items():
             kind, points = entry["kind"], entry["points_cm"]
             if (not re.fullmatch(r"special:[0-9]+:[1-9][0-9]*", key) or kind not in ("hook", "spline_hook")
                     or not points or (kind == "hook") != (len(points) == 1) or not all(map(_xyz, points))):
                 raise ValueError("Invalid hook record")
+            if "fixed" in entry:
+                if kind != "hook":
+                    raise ValueError("A sliding hook cannot carry a fixed landing")
+                self._fixed[key] = dict(_fixed_destination(entry["fixed"]), aim_xyz_cm=points[0])
             distance = 0.
             for a, b in zip(points, points[1:] or points):
                 length = math.dist(a, b)
@@ -86,6 +110,8 @@ class HookMap:
         result = dict(**self.meta, source="offline_geometry", device=key,
                       setup_id=int(key.split(":")[-1]), marker_error_cm=round(error, 3),
                       marker_cm=point)
+        if key in self._fixed:
+            result["fixed"] = deepcopy(self._fixed[key])
         if key in self._paths:
             # A and B are the exported order only. A hook can attach in the
             # middle. At a self-crossing identity can be known but arc length not.

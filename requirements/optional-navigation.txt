@@ -1,0 +1,2 @@
+# Optional parallel PC movement predictions. Serial planning needs no joblib.
+joblib>=1.5,<2

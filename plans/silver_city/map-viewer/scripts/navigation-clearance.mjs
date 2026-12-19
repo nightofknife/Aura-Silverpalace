@@ -14,9 +14,29 @@ function segment(a, b) {
   return { a, b, dx, dy, inv: 1 / Math.max(1e-9, dx*dx+dy*dy) };
 }
 
+// Large walk polygons can have hundreds of nearby obstacle edges. Queries
+// in the same spatial bin share an exact broad phase. Expand the bin by
+// the entire reach, keeping all segments which could affect any point in it.
+const spatialBins = new WeakMap();
+function candidates(walls, p) {
+  if (walls.segments.length<40) return walls.segments;
+  const size=walls.reach, x=Math.floor(p[0]/size), y=Math.floor(p[1]/size);
+  if (!spatialBins.has(walls)) spatialBins.set(walls,new Map());
+  const bins=spatialBins.get(walls);
+  const key=x+','+y;
+  let near=bins.get(key);
+  if (near) return near;
+  const left=(x-1)*size, right=(x+2)*size, bottom=(y-1)*size, top=(y+2)*size;
+  near=walls.segments.filter(({a,b})=>!(
+    (a[0]<left && b[0]<left) || (a[0]>right && b[0]>right) ||
+    (a[1]<bottom && b[1]<bottom) || (a[1]>top && b[1]>top)));
+  bins.set(key,near);
+  return near;
+}
+
 export function room(walls, p) {
   let best = walls.reach * walls.reach;
-  for (const {a, b, dx, dy, inv} of walls.segments) {
+  for (const {a, b, dx, dy, inv} of candidates(walls,p)) {
     const x = p[0]-a[0], y = p[1]-a[1], t = clamp((x*dx+y*dy)*inv);
     const ex = x-dx*t, ey = y-dy*t;
     const d = ex*ex + ey*ey;

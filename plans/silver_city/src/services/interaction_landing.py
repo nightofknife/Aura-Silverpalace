@@ -7,6 +7,50 @@ def _xyz(p):
             and all(type(v) in (float, int) and isfinite(v) for v in p))
 
 
+def predict_fixed_landing(state, index, *, planner=None):
+    """Predict from a fresh prompt. A planner also resolves the shifted type 3 floor."""
+    obs = state.get("interaction") or {}
+    sample = state.get("sample") or {}
+    # A single fresh prompt can precede the stationary window. Only check_landing
+    # needs a full history to verify settling.
+    if (state.get("quality") not in ("ready", "partial") or sample.get("source") != "live"
+            or sample.get("duplicate") or sample.get("game_time_s") is None
+            or type(sample.get("read_ms")) not in (float, int) or not 0 <= sample["read_ms"] <= 150
+            or sample.get("reset") or sample.get("error") or obs.get("kind") != "hook"
+            or obs.get("usable") is not True or (obs.get("evidence") or {}).get("busy") is not False):
+        return None
+    match = index.match(state)
+    fixed = (match or {}).get("fixed")
+    if not fixed or fixed["status"] != "projected":
+        return None
+    result = dict(**{k: match[k] for k in ("device", "setup_id", "map_id", "map_version", "mesh_revision")},
+                  point_id=obs["point_id"], **fixed)
+    if fixed["hook_type"] != 3:
+        return result
+    origin = (state.get("pose") or {}).get("feet_xyz_cm")
+    target, base = fixed["configured_target_cm"], fixed["expected_feet_cm"]
+    if not _xyz(origin) or (length := dist(origin[:2], target[:2])) < .01:
+        return None
+    # The measured overshoot starts at the configured XY, along the vector
+    # from the activation stance. Do not extend the camera or aim vector.
+    offset = 38.0
+    shifted = [target[i] + offset * (target[i]-origin[i])/length for i in (0, 1)] + [base[2]]
+    result.update(origin_cm=list(origin), offset_cm=offset, base_feet_cm=base,
+                  base_surface=fixed["expected_surface"], expected_feet_cm=shifted,
+                  surface_basis="base_projection")
+    if planner is not None:
+        scope = {k: match[k] for k in ("map_id", "map_version", "mesh_revision")}
+        stop = planner.fixed_landing(match["device"], origin, **scope)
+        if (stop.get("status") != "ok" or any(stop.get(k) != v for k, v in scope.items())
+                or stop.get("device") != match["device"] or stop.get("hook_type") != 3
+                or not _xyz(stop.get("expected_feet_cm")) or dist(shifted, stop["expected_feet_cm"]) > .01):
+            return None
+        result.update(expected_surface=stop["expected_surface"], landing_cm=stop["landing_cm"],
+                      link_id=stop["link_id"], fixed_hook_revision=stop["fixed_hook_revision"],
+                      surface_basis="compensated_projection")
+    return result
+
+
 def predict_landing(state, connections):
     """Use nav.connections(current_surface) outside the drive loop. No nearest-POI fallback."""
     obs = state.get("interaction") or {}
@@ -42,6 +86,12 @@ def predict_landing(state, connections):
     # For ascent, the observed marker is above the entrance. Its Z is not the floor.
     if kind == "SMRapidAscent" and (None in point or dist(start[:2], point) > 1.0):
         return None
+    if kind == "SMRapidDescent":
+        aim = link.get("aim_xyz_cm")
+        marker = [*point, evidence.get("z")]
+        if (evidence.get("descent") is not True or evidence.get("down_event") is not True
+                or not _xyz(aim) or not _xyz(marker) or dist(aim, marker) > 2):
+            return None
     return dict(link_id=link["link_id"], setup_id=obs["setup_id"], mesh_revision=connections["mesh_revision"],
                 map_version=connections.get("map_version"), map_id=connections["map_id"],
                 configured_target_cm=list(target), expected_feet_cm=list(floor),

@@ -69,6 +69,69 @@ test('walk cache stays separate, return and unmeasured routes require explicit s
   assert.notEqual(nav.plan(req).status, 'ok');
 });
 
+test('ordered transfers cannot take a shortcut or replay the completed prefix', () => {
+  const via_devices = [ab.link_id, ba.link_id];
+  const args = { ...observed, goal_cm: A.feet_cm, spline_hooks: 'estimated', via_devices };
+  assert.equal(nav.plan({ ...args, via_devices: [] }).status, 'invalid_request');
+  assert.equal(nav.plan({ ...args, via_devices: [ab.link_id, ab.link_id] }).status, 'invalid_request');
+  assert.equal(nav.plan({ ...args, via_device: ba.link_id }).status, 'invalid_request');
+  assert.equal(nav.plan({ ...args, via_devices: ['unknown'] }).status, 'unknown_connection');
+  assert.equal(nav.plan({ ...args, spline_hooks: 'observed' }).status, 'link_unverified');
+  assert.equal(nav.plan({ ...args, disabled: [ba.link_id] }).status, 'temporarily_blocked');
+  assert.notEqual(nav.plan({ ...args, via_devices: [...via_devices].reverse() }).status, 'ok');
+  const chain = nav.plan(args);
+  assert.equal(chain.status, 'ok');
+  assert.deepEqual(chain.segments.filter(s => s.link_id).map(s => s.link_id), via_devices);
+  const { route_revision } = chain;
+  assert.equal(nav.update({ route_revision, grounded: false, feet_cm: ab.geometry.aim_xyz_cm }).pending_link,
+    ab.link_id);
+  const next = nav.update({ route_revision, grounded: true, feet_cm: B.feet_cm,
+    disabled: [ab.link_id], via_devices: [ba.link_id] });
+  assert.deepEqual(next.segments.filter(s => s.link_id).map(s => s.link_id), [ba.link_id]);
+  const tail = nav.update({ route_revision: next.route_revision, grounded: true,
+    feet_cm: ba.landing.feet_cm, via_devices: null, disabled: via_devices, capabilities: [] });
+  assert.deepEqual(tail.segments.map(s => s.kind), ['walk']);
+});
+
+test('airborne preview stays inactive until the verified origin and exact suffix are committed', () => {
+  const args = { ...observed, goal_cm: [7000,700,200], via_devices:[ab.link_id,bc.link_id],
+      spline_hooks:'estimated' };
+  const suffix = { via_devices:[bc.link_id], disabled:[ab.link_id] };
+  const depart = () => {
+    const { route_revision } = nav.plan(args);
+    const prep = { route_revision, feet_cm:B.feet_cm, link_id:ab.link_id, ...suffix };
+    assert.equal(nav.prepareLanding(prep).status, 'invalid_request');
+    nav.update({route_revision, feet_cm:ab.geometry.aim_xyz_cm, grounded:false});
+    assert.equal(nav.prepareLanding({...prep, link_id:bc.link_id}).status, 'invalid_request');
+    assert.equal(nav.prepareLanding({...prep, feet_cm:C.feet_cm}).status, 'landing_surface_mismatch');
+    const trial = nav.prepareLanding(prep);
+    assert.equal(trial.status, 'ok');
+    assert.equal(trial.preview, true);
+    assert.equal(trial.route_revision, route_revision);
+    assert.equal(nav.probe({route_revision, feet_cm:B.feet_cm}).status, 'airborne');
+    assert.equal(nav.update({route_revision, grounded:false, feet_cm:B.feet_cm}).pending_link, ab.link_id);
+    return {route_revision, grounded:true, landing_token:trial.landing_token, ...suffix};
+  };
+  const update = depart();
+  const real = [B.feet_cm[0]+4,B.feet_cm[1],B.feet_cm[2]];
+  const result = nav.update({...update, feet_cm:real});
+  assert.equal(result.landing_token, update.landing_token);
+  assert.equal(result.route_revision, update.route_revision+1);
+  assert.deepEqual(result.start.requested_cm, real);
+  assert.deepEqual(result.segments[0].corners_cm[0], result.start.feet_cm);
+  assert.equal(result.segments[1].link_id, bc.link_id);
+  assert.equal(nav.update({...update, feet_cm:real}).status, 'discard_stale');
+  const miss = nav.update({...depart(), feet_cm:[B.feet_cm[0]+50,B.feet_cm[1],B.feet_cm[2]]});
+  assert.equal(miss.status,'ok');
+  assert.equal(miss.landing_token,undefined);
+  const changed = nav.update({...depart(), feet_cm:real, via_devices:null, goal_cm:B.feet_cm});
+  assert.equal(changed.landing_token,undefined);
+  assert.equal(changed.segments.length,1);
+  const stale = depart();
+  nav.cancel();
+  assert.equal(nav.update({...stale,feet_cm:real}).status, 'discard_stale');
+});
+
 test('multiple transfers split ground legs, probe stops at the first exit, landing is replanned', () => {
   const route = nav.plan({ ...observed, goal_cm: [7000,700,200], spline_hooks: 'estimated' });
   assert.equal(route.status, 'ok');

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { readVaults } from './navigation-mesh.mjs';
 import { readHookSurvey } from './spline-hooks.mjs';
+import { readFixedSurvey } from './fixed-hooks.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const pc = process.argv.includes('--pc');
@@ -46,7 +47,7 @@ function inMainWorld(object) {
   return object.mobile_regions?.some((id) => String(id).startsWith('100')) === true;
 }
 
-function movementData(hooks) {
+function movementData(hooks, fixed) {
   const graph = json(join(source, 'movement-links.json'));
   const anchors = json(join(source, 'movement-walk-anchors.json'));
   const splineData = json(join(source, 'movement-splines.json'));
@@ -86,15 +87,18 @@ function movementData(hooks) {
       kind: entry?.kind ?? candidate.kind, source: entry?.source ?? candidate.source, links: [], state: 'unverified',
     });
   }
-  for (const row of hooks?.links ?? []) {
+  for (const row of [...(hooks?.links ?? []), ...(fixed?.links ?? [])]) {
     // A departure stance can be metres from a return landing on the same platform.
     candidates.delete(row.device);
-    const key = row.device + ':' + row.direction;
+    const sliding = !!row.direction;
+    const key = row.device + ':' + (row.direction ?? 'type3');
     const from = key + ':start', to = key + ':end';
     const state = row.evidence === 'pc_observed' ? 'observed' : 'geometry';
-    const base = { kind: 'SMFP', direction: row.direction, device: row.device, state };
-    const link = { ...base, from, to, rail: row.geometry.rail_cm, seconds: row.seconds,
-      aim: row.geometry.aim_xyz_cm, client: row.observation?.client, source: 'navigation-spline-hooks.json' };
+    const base = { kind: sliding ? 'SMFP' : 'SMHook', direction: row.direction, device: row.device, state };
+    const link = { ...base, from, to, seconds: row.seconds, aim: row.geometry.aim_xyz_cm,
+      client: row.observation?.client, ...(sliding
+        ? { rail: row.geometry.rail_cm, source: 'navigation-spline-hooks.json' }
+        : { target: row.geometry.configured_target_cm, offset: fixed.offset_cm, source: 'navigation-fixed-hooks.json' }) };
     const entry = { ...base, id: from, xyz_cm: row.trigger.feet_cm, surface: row.trigger.surface, links: [link] };
     markers.push(entry);
     allPoints.set(from, entry);
@@ -147,7 +151,7 @@ try {
     collisionIndices: pack(readFileSync(join(temp, 'collision-indices.bin'))),
     navPositions: pack(displayPositions), navIndices: pack(displayIndices),
     review: Object.fromEntries(Object.entries(reviewLayers).map(([key, layer]) => [key, packReviewLayer(layer)])),
-    build: buildData, movement: movementData(index && readHookSurvey(source, index)),
+    build: buildData, movement: movementData(index && readHookSurvey(source, index), index && readFixedSurvey(source, index)),
   };
   const { outputFiles } = await build({ entryPoints: [join(project, 'src/viewer.js')], bundle: true, format: 'iife',
     legalComments: 'inline', minify: true, target: 'es2022', write: false });

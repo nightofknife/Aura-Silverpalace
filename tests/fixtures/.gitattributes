@@ -1,0 +1,2 @@
+# Preserve the SHA-256 recorded in docs/research/pc-fastest-planner.json.
+silver_time_routes.json text eol=lf

@@ -7,7 +7,7 @@ from .ground_pilot import GroundGoal
 SPACING_CM = 25.0
 
 
-def sample_heights(planner, route, points):
+def sample_heights(planner, route, points, *, profiles=None):
     """Sample only the approved walk, preserving its ordered XY geometry."""
     identity = ("map_id", "map_version", "mesh_revision")
     if any(planner.info.get(k) != route[k] for k in identity):
@@ -25,6 +25,18 @@ def sample_heights(planner, route, points):
     ):
         raise ValueError("Expected a complete walking corridor with its planning origin")
     allowed = set(corridor)
+    if route.get("route_style") == "fastest":
+        hit = planner.walk_heights(route, points, corridor)
+        if hit["status"] == "discard_stale":
+            raise ValueError("Stale planned ground heights")
+        if hit["status"] == "ok":
+            if any(hit.get(k) != route[k] for k in (*identity, "route_revision")):
+                raise ValueError("Height source does not match the route mesh")
+            rows = tuple(tuple(row) for row in hit["heights"])
+            if profiles is not None and route.get("landing_token") is not None:
+                key = (route["mesh_revision"], route["landing_token"], tuple(corridor))
+                profiles.setdefault(key, {}).update(zip(zip(points, points[1:]), rows, strict=True))
+            return rows
 
     def profile(a, b, n, refine):
         samples = [a[2]]
@@ -50,6 +62,19 @@ def sample_heights(planner, route, points):
             samples.append(p[2] if i < n else b[2])
         return tuple(samples)
 
-    return tuple(
-        profile(a, b, ceil(dist(a[:2], b[:2]) / SPACING_CM), True) for a, b in zip(points, points[1:])
-    )
+    # One flight owns this cache. Reuse only fully identical chords on the
+    # approved corridor. The first chord typically changes at real touchdown.
+    cache = None
+    if profiles is not None and route.get("landing_token") is not None:
+        key = (route["mesh_revision"], route["landing_token"], tuple(corridor))
+        cache = profiles.setdefault(key, {})
+    heights = []
+    for a, b in zip(points, points[1:]):
+        if cache is not None and (a, b) in cache:
+            heights.append(cache[a, b])
+        else:
+            result = profile(a, b, ceil(dist(a[:2], b[:2]) / SPACING_CM), True)
+            if cache is not None:
+                cache[a, b] = result
+            heights.append(result)
+    return tuple(heights)

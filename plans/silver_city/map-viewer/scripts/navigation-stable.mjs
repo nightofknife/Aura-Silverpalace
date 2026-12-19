@@ -227,7 +227,7 @@ function relaxNodes(field, ids, nodes) {
 
 // Enumerate all clipped gates crossed by a chord. Convexity proves that the
 // portions between consecutive gates are on their designated walk faces.
-function chord(a, b, gates, visit) {
+export function chord(a, b, gates, visit) {
   let last = 0, p = a.p;
   for (let i = a.after; i < b.before; i++) {
     const gate = gates[i], hit = crossing(a.p, b.p, gate);
@@ -319,7 +319,7 @@ function roundTurns(field, ids, gates, nodes) {
   return result;
 }
 
-function solve(field, ids, start, end) {
+export function solve(field, ids, start, end) {
   const gates = ids.slice(1).map((id,i) => field.gate(ids[i],id));
   if (gates.some(gate => !gate)) return null;
   const nodes = initialNodes(field, ids, gates, start, end);

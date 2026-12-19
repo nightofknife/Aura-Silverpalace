@@ -1,0 +1,297 @@
+{
+  "schema": "pc_rapid_ascent_field.v2",
+  "client": "1.0.0.36",
+  "map_id": "SP_OW_Main",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "observation": "One PC ascent. The approach resumed from measured feet after a drive expiry. Initial camera alignment timed out before F. A fresh absolute aim, one F and the upper walk completed together.",
+  "before": {
+    "selection": "selected",
+    "selected_id": 327,
+    "id_type": "interaction_instance",
+    "usable": true,
+    "kind": "rapid_ascent",
+    "source": "special_event",
+    "setup_id": 30145,
+    "runtime_id": 327,
+    "point_id": 73,
+    "reason": null,
+    "evidence": {
+      "normal": true,
+      "blocked": false,
+      "hidden": false,
+      "current": -1,
+      "cache": true,
+      "tick": true,
+      "busy": false,
+      "has": true,
+      "count": 1,
+      "unique": 73,
+      "listed": true,
+      "state": 2,
+      "ui_type": 1,
+      "x": 135686,
+      "y": 19845,
+      "z": 32272,
+      "ascent": true,
+      "descent": false,
+      "spline": false,
+      "menu": true,
+      "instance": null,
+      "matches": 1,
+      "setup": 30145,
+      "template": 241503101,
+      "runtime": 327,
+      "created": true,
+      "event": 10,
+      "up_event": true,
+      "down_event": false
+    }
+  },
+  "forecast": {
+    "link_id": "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+    "setup_id": 30145,
+    "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+    "map_version": "1.0.0.28",
+    "map_id": "SP_OW_Main",
+    "configured_target_cm": [
+      135696.23593669522,
+      20201.375535065945,
+      33238.358015687154
+    ],
+    "expected_feet_cm": [
+      135696.240234375,
+      20201.37481689453,
+      33243.82629394531
+    ],
+    "expected_surface": 6683908,
+    "projection_offset_cm": 5.468,
+    "prediction_only": true,
+    "device": "special:100001001001:30145",
+    "origin_cm": [
+      135741.868635,
+      19771.667246,
+      32143.292991
+    ],
+    "aim_xyz_cm": [
+      135686.12323135784,
+      19844.96115536927,
+      32271.739303687154
+    ],
+    "point_id": 73
+  },
+  "forecast_utc": "2026-12-19T14:20:40.914333+00:00",
+  "initial_route": "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+  "trials": [
+    {
+      "trial": "run01",
+      "error": "drive_expired",
+      "f_sent": false,
+      "start_cm": [
+        141509.446192,
+        30292.306534,
+        32337.100095
+      ]
+    },
+    {
+      "trial": "run02",
+      "error": "input_result_unknown",
+      "f_sent": false,
+      "start_cm": [
+        140192.375616,
+        25940.826282,
+        32152.192303
+      ]
+    },
+    {
+      "trial": "run03",
+      "error": null,
+      "f_sent": true,
+      "start_cm": [
+        135741.868635,
+        19771.667246,
+        32143.292991
+      ]
+    }
+  ],
+  "episodes": [
+    {
+      "trial": "run01",
+      "phase": "interrupted",
+      "episode": "a73bdb5cdf1f4e87a3af2f2fab6354b3",
+      "path_xy_cm": 4577.487,
+      "released": true,
+      "sha256": "755c1bde650d1e44eeb3eb3366a1d49db4bf04176a498fe3efbb1d842ab6a4d8"
+    },
+    {
+      "trial": "run02",
+      "phase": "walk_end",
+      "episode": "718d6139ff5e4488a6cdb3c586fac9f6",
+      "path_xy_cm": 8644.705,
+      "released": true,
+      "sha256": "59713dc4fc6b1c8c966a807ebab4f9171c039ace3957bab7574227f5aa7519cc"
+    },
+    {
+      "trial": "run02",
+      "phase": "interrupted",
+      "episode": "8fec0fb0b2774805bdb22a9634185e7c",
+      "path_xy_cm": 0.0,
+      "released": true,
+      "sha256": "e06ab3c3e105feaba1436489bab92b25ef600782e3909a1a4a07909ff0c66608"
+    },
+    {
+      "trial": "run03",
+      "phase": "aim_end",
+      "episode": "268d0223471a4194905d95c62e0a25f6",
+      "path_xy_cm": 0.0,
+      "released": true,
+      "sha256": "da5fc05a217bc6ff0bfa234eda959c66da5ced06e91e9ea07950c9d2a15003c9"
+    },
+    {
+      "trial": "run03",
+      "phase": "walk_end",
+      "episode": "bb8972a0545543e4b9b34d0cf2af04f6",
+      "path_xy_cm": 473.083,
+      "released": true,
+      "sha256": "528e4a1016ed3752192125a2b8511b7f07fb98bbadc9f5e82a2f5d5955f4ae0a"
+    }
+  ],
+  "trigger_radius_cm": 200,
+  "trigger_cm": [
+    135686.12060546875,
+    19844.961547851562,
+    32153.826904296875
+  ],
+  "aim_error_deg": [
+    -0.9075254463285773,
+    0.2274355904037666
+  ],
+  "trigger_xy_cm": 92.0845,
+  "action": {
+    "presses": 1,
+    "key": "F",
+    "hold_ms": 100.699,
+    "count": 91,
+    "duplicate": 0,
+    "initial_feet_cm": [
+      135741.868635,
+      19771.667246,
+      32143.292991
+    ],
+    "rise_cm": 1099.2121,
+    "first_busy": {
+      "dt_ms": 108.406,
+      "feet_cm": [
+        135741.669668,
+        19775.28472,
+        32143.292991
+      ],
+      "grounded": false,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "peak": {
+      "dt_ms": 1809.544,
+      "feet_cm": [
+        135691.792727,
+        20020.293625,
+        33444.697853
+      ],
+      "grounded": false,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "first_grounded": {
+      "dt_ms": 3210.309,
+      "feet_cm": [
+        135696.55059,
+        20200.856547,
+        33242.505122
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "first_stationary": {
+      "dt_ms": 3960.349,
+      "feet_cm": [
+        135696.369749,
+        20201.371738,
+        33242.505122
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": true,
+      "can_move": true
+    },
+    "settled": {
+      "dt_ms": 4510.853,
+      "feet_cm": [
+        135696.239183,
+        20201.375443,
+        33242.505122
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": false,
+      "can_move": true
+    },
+    "confirmed": {
+      "dt_ms": 4610.904,
+      "feet_cm": [
+        135696.239183,
+        20201.375443,
+        33242.505122
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": false,
+      "can_move": true
+    }
+  },
+  "actual_surface": 6683908,
+  "predicted_floor_error": {
+    "surface_ok": true,
+    "error_xy_cm": 0.0012,
+    "delta_z_cm": -1.3212,
+    "position_ok": true
+  },
+  "tail": {
+    "planned_cm": 450,
+    "walked_cm": 473.083,
+    "goal_cm": [
+      135696.240234375,
+      20651.37481689453,
+      33243.82629394531
+    ],
+    "actual_cm": [
+      135697.173774,
+      20674.400429,
+      33242.369315
+    ],
+    "surface": 6683908,
+    "error_xy_cm": 23.0445,
+    "error_z_cm": 1.457,
+    "gait": "run",
+    "stationary": true
+  },
+  "sha256": {
+    "forecast.json": "a357306d6f3e8b32b9d3f0a7860e6a3fdfc1104a5b156fb9a265e23b2e023d5c",
+    "before_f.json": "a16d3c72d0e0cae04ef1cce7e6b6a887e2a71c944f09d4f5f8207c0c41612168",
+    "sent.json": "2f13b8adc9b948139571c06a671961a6090144318cd4d48d705ce0232777cd25",
+    "landed.json": "dfe2493e82f368212fa0ef7c4720e7002e25da206a47d1d1fa0dbae900d58580",
+    "plan-0.json": "29ad689790a9f415a1ed7fa08589fa18d7e5c5b6dc92babce9fed09eab26fe1c",
+    "plan-1.json": "7e6544456e8380f1c2331c211de38da25caf0ec65a58adc1cab52e3c32e3cb24",
+    "ascent-after.jsonl": "a314ab80b2e56f270038871c4a8680784fcf0bfba54974a6761f44048840d29d",
+    "flight.jsonl": "16bbc40c4be403e5f10815dbc767e8c7e5c546e6e286779eb4a1e690769f088f"
+  }
+}

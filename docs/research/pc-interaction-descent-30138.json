@@ -1,0 +1,242 @@
+{
+  "schema": "pc_rapid_descent_field.v2",
+  "client": "1.0.0.36",
+  "map_id": "SP_OW_Main",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "observation": "First test. Initial marker mismatch stopped before F. A new observation confirmed 30138. One F took the player down to the intended polygon. The original 35 cm position test failed and the controller stopped.",
+  "before": {
+    "selection": "selected",
+    "selected_id": 318,
+    "id_type": "interaction_instance",
+    "usable": true,
+    "kind": "rapid_descent",
+    "source": "special_event",
+    "setup_id": 30138,
+    "runtime_id": 318,
+    "point_id": 72,
+    "reason": null,
+    "evidence": {
+      "normal": true,
+      "blocked": false,
+      "hidden": false,
+      "current": -1,
+      "cache": true,
+      "tick": true,
+      "busy": false,
+      "has": true,
+      "count": 1,
+      "unique": 72,
+      "listed": true,
+      "state": 2,
+      "ui_type": 2,
+      "x": 140731,
+      "y": 18925,
+      "z": 34361,
+      "ascent": false,
+      "descent": true,
+      "spline": false,
+      "menu": true,
+      "instance": null,
+      "matches": 1,
+      "setup": 30138,
+      "template": 241503001,
+      "runtime": 318,
+      "created": true,
+      "event": 15,
+      "up_event": false,
+      "down_event": true
+    }
+  },
+  "forecast": {
+    "link_id": "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target",
+    "setup_id": 30138,
+    "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+    "map_version": "1.0.0.28",
+    "map_id": "SP_OW_Main",
+    "configured_target_cm": [
+      141297.862584,
+      18935.633325,
+      31860.941994
+    ],
+    "expected_feet_cm": [
+      141297.86376953125,
+      18935.633850097656,
+      31869.305419921875
+    ],
+    "expected_surface": 6759600,
+    "projection_offset_cm": 8.363,
+    "prediction_only": true,
+    "device": "special:100001001001:30138",
+    "origin_cm": [
+      140477.563001,
+      18914.273619,
+      34285.099943
+    ],
+    "aim_xyz_cm": [
+      140730.52165101058,
+      18925.377733844598,
+      34360.628195
+    ],
+    "point_id": 72
+  },
+  "forecast_utc": "2026-12-19T14:45:53.613954+00:00",
+  "trigger_cm": [
+    140520.556640625,
+    18921.58203125,
+    34294.329833984375
+  ],
+  "aim_error_deg": [
+    0.4367278553683889,
+    -0.28492090799948144
+  ],
+  "action": {
+    "activation": "F",
+    "presses": 1,
+    "key": "F",
+    "marker_cm": [
+      140731,
+      18925,
+      34361
+    ],
+    "hold_ms": 100.384,
+    "count": 118,
+    "duplicate": 0,
+    "initial_feet_cm": [
+      140477.563001,
+      18914.273619,
+      34285.099943
+    ],
+    "rise_cm": -2414.8425,
+    "first_busy": {
+      "dt_ms": 106.476,
+      "feet_cm": [
+        140477.563001,
+        18914.273619,
+        34285.099943
+      ],
+      "grounded": false,
+      "falling": false,
+      "stationary": true,
+      "special": true,
+      "can_move": true
+    },
+    "peak": {
+      "dt_ms": 510.729,
+      "feet_cm": [
+        140873.60344,
+        18921.432681,
+        34351.909034
+      ],
+      "grounded": false,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "first_grounded": {
+      "dt_ms": 3959.639,
+      "feet_cm": [
+        141338.81179,
+        18929.842063,
+        31870.257468
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": false,
+      "special": true,
+      "can_move": true
+    },
+    "first_stationary": {
+      "dt_ms": 4159.72,
+      "feet_cm": [
+        141338.692345,
+        18929.839904,
+        31870.257468
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": true,
+      "can_move": true
+    },
+    "settled": {
+      "dt_ms": 5858.822,
+      "feet_cm": [
+        141354.518986,
+        18930.125996,
+        31870.257468
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": false,
+      "can_move": true
+    },
+    "confirmed": {
+      "dt_ms": 5959.763,
+      "feet_cm": [
+        141354.518986,
+        18930.125996,
+        31870.257468
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": false,
+      "can_move": true
+    }
+  },
+  "actual_surface": 6759600,
+  "predicted_floor_error": {
+    "surface_ok": true,
+    "error_xy_cm": 56.9223,
+    "delta_z_cm": 0.952,
+    "position_ok": false
+  },
+  "sha256": {
+    "descent-after.jsonl": "ded5a7502b4ce7b7fd1378628b14510b36776da2a41a51d32a44d46c1b04672a",
+    "before_f.json": "64ec86414119544483c026f3b3ddaff85015ecdf1bc447217ceb04e4bf619321",
+    "forecast.json": "f91dac4760831af1c541e0f70f4a2cc52599be6530441f7e6202f9a2e50fb111",
+    "flight.jsonl": "b960a7a18ba8037263c6c8a245da639a905eef2ce85da37e6a19c111c6087ae8",
+    "sent.json": "b406f7fa14a3f3d97093d6394cad7adf1bb555a5e61101b35eeff260115d7341",
+    "landed.json": "fde67cfa79e92a51f534c17b2a0fa845106dcc5cdb7f67aa650377758fd9c888",
+    "plan-0.json": "95fe20fc077dbff48a316e9055a546ca1bf1815db106b3c543448de12482ca34"
+  },
+  "trigger_center_cm": [
+    140610.541252,
+    18923.208897,
+    34330.628195
+  ],
+  "trigger_extent_cm": [
+    150,
+    200,
+    50
+  ],
+  "auto_trigger_threshold": 0.3330000042915344,
+  "forward_xy": [
+    0.9998366584216228,
+    0.018073640371631342
+  ],
+  "prompt_local_cm": [
+    120.47144382946745,
+    -0.3863176525605383,
+    30.371805000002496
+  ],
+  "start_local_cm": [
+    -133.11802312377756,
+    -6.530417411766674,
+    -45.52825199999643
+  ],
+  "contact_relative_cm": [
+    40.837848,
+    -6.530417,
+    9.315474
+  ],
+  "stop_relative_cm": [
+    56.54761,
+    -6.530417,
+    9.315474
+  ],
+  "controller_status": "device_landing_mismatch"
+}

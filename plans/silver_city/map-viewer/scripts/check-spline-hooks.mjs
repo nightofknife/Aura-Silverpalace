@@ -59,7 +59,8 @@ try {
       assert.equal(tour.status, 'ok');
       assert.deepEqual(row.actions, [link_id]);
       assert.equal(tour.segments.length, 3);
-      save('cross-' + direction, tour);
+      save('cross-' + link.setup_id + '-' + direction, tour);
+      if (link.setup_id === 10179) save('cross-' + direction, tour);
       const [first, action, last] = tour.segments;
       assert.deepEqual(action.aim_xyz_cm, first.end.aim_xyz_cm);
       assert.deepEqual(first.corners_cm.at(-1), action.trigger.feet_cm);

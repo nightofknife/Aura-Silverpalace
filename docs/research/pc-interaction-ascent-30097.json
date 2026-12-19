@@ -1,0 +1,148 @@
+{
+  "schema": "pc_rapid_ascent_field.v2",
+  "client": "1.0.0.36",
+  "map_id": "SP_OW_Main",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "observation": "Triggered on approach with 150 cm/s reported before F. The first continuation passed the goal and stopped outside the 35 cm radius. Subsequent manual combat and the final ground-only retry are reported separately.",
+  "before": {
+    "selection": "selected",
+    "selected_id": 549,
+    "id_type": "interaction_instance",
+    "usable": true,
+    "kind": "rapid_ascent",
+    "source": "special_event",
+    "setup_id": 30097,
+    "runtime_id": 549,
+    "point_id": 169,
+    "reason": null,
+    "evidence": {
+      "normal": true,
+      "blocked": false,
+      "hidden": false,
+      "current": -1,
+      "cache": true,
+      "tick": true,
+      "busy": false,
+      "has": true,
+      "count": 1,
+      "unique": 169,
+      "listed": true,
+      "state": 2,
+      "ui_type": 1,
+      "x": 145437,
+      "y": 32821,
+      "z": 32837,
+      "ascent": true,
+      "descent": false,
+      "spline": false,
+      "menu": true,
+      "instance": null,
+      "matches": 1,
+      "setup": 30097,
+      "template": 241503101,
+      "runtime": 549,
+      "created": true,
+      "event": 10,
+      "up_event": true,
+      "down_event": false
+    }
+  },
+  "forecast": {
+    "link_id": "SMRapidAscent|special:100001001001:30097:trigger|special:100001001001:30097:target",
+    "setup_id": 30097,
+    "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+    "map_version": "1.0.0.28",
+    "map_id": "SP_OW_Main",
+    "configured_target_cm": [
+      145427.480106,
+      32531.189513,
+      33605.777179
+    ],
+    "expected_feet_cm": [
+      145427.47802734375,
+      32531.18896484375,
+      33573.82507324219
+    ],
+    "expected_surface": 6452382,
+    "projection_offset_cm": 31.952,
+    "prediction_only": true,
+    "device": "special:100001001001:30097",
+    "origin_cm": [
+      145593.448181,
+      32916.862102,
+      32709.101162
+    ],
+    "aim_xyz_cm": [
+      145437.16227,
+      32820.675726,
+      32836.951262
+    ],
+    "point_id": 169
+  },
+  "forecast_utc": "2026-12-19T15:30:04.379699+00:00",
+  "trigger_cm": [
+    145437.158203125,
+    32820.67565917969,
+    32713.827514648438
+  ],
+  "aim_error_deg": [
+    -4.5897683088353745,
+    6.175980463252583
+  ],
+  "trigger_radius_cm": 200,
+  "action": {
+    "activation": "F",
+    "presses": 1,
+    "key": "F",
+    "hold_ms": 100.334,
+    "initial_feet_cm": [
+      145593.448181,
+      32916.862102,
+      32709.101162
+    ],
+    "count": 95,
+    "duplicate": 0,
+    "rise_cm": 863.589,
+    "first_grounded": {
+      "dt_ms": 4461.659,
+      "feet_cm": [
+        145427.48522,
+        32531.189342,
+        33572.689929
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": false,
+      "special": false,
+      "can_move": true
+    },
+    "settled": {
+      "dt_ms": 4805.172,
+      "feet_cm": [
+        145427.48522,
+        32531.189342,
+        33572.689929
+      ],
+      "grounded": true,
+      "falling": false,
+      "stationary": true,
+      "special": false,
+      "can_move": true
+    }
+  },
+  "actual_surface": 6452382,
+  "predicted_floor_error": {
+    "surface_ok": true,
+    "error_xy_cm": 0.0072,
+    "delta_z_cm": -1.1351,
+    "position_ok": true
+  },
+  "sha256": {
+    "ascent-after.jsonl": "79dcab897b5f390454d0131c8dcb4df239664e0fdee6b054bca62a95620b4aff",
+    "before-2.json": "2f653ac0271688ee4a6f87b563f1bab411b6013b6a550fca0bc0dfe342b9c755",
+    "landing-2.json": "14c11bd2b10df85a3a36428aa256b22149c89058275a0fa2a147e4041ebd2448",
+    "plan-4.json": "4350155c20066ccb6752aa78b5ec706b7df22f0df60db69213adc93a996f4eb3",
+    "events.jsonl": "af2bfc84017e0947949d8b47fe6ea28d66b9e4ee0e349489a208783e681f21fa"
+  }
+}

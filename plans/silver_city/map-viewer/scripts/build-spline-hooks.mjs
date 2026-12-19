@@ -16,14 +16,15 @@ const read = name => JSON.parse(readFileSync(join(plan, '../../docs/research', n
 const paths = JSON.parse(execFileSync(process.env.GRAYBOX_PYTHON || 'python', [
   '-B', '-X', 'utf8', join(plan, 'reproduction/python/export_hook_index.py'), root, source, '--routes',
 ], { maxBuffer: 16*1024*1024 }));
-const mesh = await loadMesh(root, { vaults: false, splineHooks: false });
+const mesh = await loadMesh(root, { vaults: false, splineHooks: false, fixedHooks: false });
 if (paths.schema !== 'silver_hook_paths.v1' || paths.mesh_revision !== mesh.meta.mesh_revision ||
     paths.map_version !== mesh.meta.map_version || paths.map_id !== mesh.meta.map_id)
   throw Error('Hook paths and walk map disagree');
 
-// Reuse the two individual PC observations only on the exact field mesh.
+// Reuse individual PC observations only on the exact field mesh.
 // Measured standing and landing feet are independent; do not swap them on reversal.
 const out = read('pc-linear-hook.json'), back = read('pc-linear-hook-return.json');
+const fieldRuns = read('pc-linear-hook-30073.json').runs;
 const samples = [
   { match: out.before.map_match, direction: out.slide.direction, start: out.before.feet_cm,
     contact: out.timeline.first_ground.feet_cm, stop: out.timeline.settled, surface: out.exit.stop_floor,
@@ -31,6 +32,15 @@ const samples = [
   { match: back.input.map_match, direction: back.trajectory.direction, start: back.forecast.expected_origin_feet_cm,
     contact: back.trajectory.contact.feet_cm, stop: back.trajectory.settled, surface: back.measured.stop_surface,
     client: back.forecast.client, sha256: back.sha256['after.jsonl'] },
+  ...fieldRuns.map(s => {
+    if (!s.measured_check?.position_ok || !s.settled.grounded || !s.settled.stationary || s.settled.busy ||
+        s.map_match.mesh_revision !== s.mesh_revision || s.map_match.device !== s.device ||
+        s.link_id !== ['SMFP', s.device, s.direction].join('|') || !s.direction_windows ||
+        s.forecast.expected_surface !== s.actual_stop_surface) throw Error('Invalid PC spline observation');
+    return { match: s.map_match, direction: s.direction, start: s.before.feet_cm,
+      contact: s.first_ground.feet_cm, stop: { feet_cm: s.settled.feet_cm, t_ms: s.settled.elapsed_ms },
+      surface: s.actual_stop_surface, client: s.client, sha256: s.sha256['after.jsonl'] };
+  }),
 ];
 const flight = out.replay.states[0];
 const model = {
@@ -157,6 +167,8 @@ try {
       (row.reason ? unplaced : links).push(row);
     }
   }
+  if (links.filter(l => l.observation).length !== samples.filter(s => s.match.mesh_revision === mesh.meta.mesh_revision).length)
+    throw Error('Missing or duplicate field direction on this mesh');
   const body = { schema: 'silver_spline_hooks.v1', map_id: paths.map_id, map_version: paths.map_version,
     mesh_revision: paths.mesh_revision, movement_sha256: paths.movement_sha256,
     source_bundle: paths.source_bundle, devices: Object.keys(paths.entries).length, model, links, unplaced };

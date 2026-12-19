@@ -1,0 +1,230 @@
+{
+  "schema": "pc_fixed_hook_field.v1",
+  "scope": "One activation of 30071 from a stationary stance. First grounded sample follows observed flight.",
+  "client": "1.0.0.36",
+  "map_id": "SP_OW_Main",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "device": "special:100001001001:30071",
+  "hook_type": 3,
+  "setup_id": 30071,
+  "point_id": 16,
+  "forecast_utc": "2026-12-19T13:02:37.315215+00:00",
+  "submitted_utc": "2026-12-19T13:04:23.971690+00:00",
+  "key": "F",
+  "presses": 1,
+  "key_duration_ms": 100.5648,
+  "checks_before_press": 6,
+  "goal_tolerances_cm": {
+    "horizontal": 35,
+    "vertical": 20
+  },
+  "before": {
+    "feet_cm": [
+      142285.527422,
+      33717.011699,
+      32337.390065
+    ],
+    "surface": 6451235,
+    "selected": {
+      "selection": "selected",
+      "selected_id": 16,
+      "id_type": "move_point",
+      "usable": true,
+      "kind": "hook",
+      "source": "valid_prompt",
+      "setup_id": null,
+      "runtime_id": null,
+      "point_id": 16,
+      "reason": null,
+      "evidence": {
+        "normal": true,
+        "blocked": false,
+        "hidden": false,
+        "current": -1,
+        "cache": true,
+        "tick": true,
+        "busy": false,
+        "has": true,
+        "count": 1,
+        "unique": 16,
+        "listed": true,
+        "state": 2,
+        "ui_type": 0,
+        "x": 142718,
+        "y": 33816,
+        "z": 32924,
+        "ascent": false,
+        "descent": false,
+        "spline": false,
+        "menu": true,
+        "instance": null
+      }
+    },
+    "aim_cm": [
+      142717.89047,
+      33816.290806,
+      32924.143276
+    ],
+    "configured_target_cm": [
+      142855.213462,
+      33818.606211,
+      32932.523893
+    ],
+    "expected_feet_cm": [
+      142855.21240234375,
+      33818.60656738281,
+      32933.82568359375
+    ],
+    "expected_surface": 6451248
+  },
+  "samples": 330,
+  "ready": 330,
+  "sample_rate_hz": 30,
+  "first_busy": {
+    "elapsed_ms": 111.601,
+    "feet_cm": [
+      142285.527422,
+      33717.011699,
+      32337.390065
+    ],
+    "grounded": true,
+    "busy": true,
+    "stationary": true,
+    "speed_xy_cm_s": 0.0,
+    "past_configured_xy_cm": -578.674027
+  },
+  "first_airborne": {
+    "elapsed_ms": 311.648,
+    "feet_cm": [
+      142303.732216,
+      33720.258236,
+      32401.440899
+    ],
+    "grounded": false,
+    "busy": true,
+    "stationary": false,
+    "speed_xy_cm_s": 1109.518,
+    "past_configured_xy_cm": -560.182014
+  },
+  "highest": {
+    "elapsed_ms": 777.85,
+    "feet_cm": [
+      142649.595363,
+      33781.937469,
+      33018.744331
+    ],
+    "grounded": false,
+    "busy": true,
+    "stationary": false,
+    "speed_xy_cm_s": 831.69,
+    "past_configured_xy_cm": -208.862154
+  },
+  "last_airborne": {
+    "elapsed_ms": 1040.017,
+    "feet_cm": [
+      142844.74024,
+      33816.738477,
+      32940.75245
+    ],
+    "grounded": false,
+    "busy": true,
+    "stationary": false,
+    "speed_xy_cm_s": 1041.208,
+    "past_configured_xy_cm": -10.638459
+  },
+  "first_ground": {
+    "elapsed_ms": 1080.49,
+    "feet_cm": [
+      142860.39778,
+      33819.530752,
+      32934.673895
+    ],
+    "grounded": true,
+    "busy": false,
+    "stationary": false,
+    "speed_xy_cm_s": 162.598,
+    "past_configured_xy_cm": 5.266111
+  },
+  "final_coordinate_first_seen": {
+    "elapsed_ms": 1180.635,
+    "feet_cm": [
+      142892.623871,
+      33825.277767,
+      32934.673895
+    ],
+    "grounded": true,
+    "busy": false,
+    "stationary": false,
+    "speed_xy_cm_s": 150.054,
+    "past_configured_xy_cm": 38.000636
+  },
+  "settled": {
+    "elapsed_ms": 1413.57,
+    "feet_cm": [
+      142892.623871,
+      33825.277767,
+      32934.673895
+    ],
+    "grounded": true,
+    "busy": false,
+    "stationary": true,
+    "speed_xy_cm_s": 0.0,
+    "past_configured_xy_cm": 38.000636
+  },
+  "last": {
+    "elapsed_ms": 11080.524,
+    "feet_cm": [
+      142892.623871,
+      33825.277767,
+      32934.673895
+    ],
+    "grounded": true,
+    "busy": false,
+    "stationary": true,
+    "speed_xy_cm_s": 0.0,
+    "past_configured_xy_cm": 38.000636
+  },
+  "stable_ms": 9666.954,
+  "actual_contact_surface": 6451248,
+  "actual_stop_surface": 6451248,
+  "first_ground_error": {
+    "horizontal_cm": 5.2671,
+    "vertical_cm": 0.8482,
+    "distance_3d_cm": 5.335
+  },
+  "settled_error": {
+    "horizontal_cm": 38.0016,
+    "vertical_cm": 0.8482,
+    "distance_3d_cm": 38.0111
+  },
+  "measured_check": {
+    "surface_ok": true,
+    "error_xy_cm": 38.0016,
+    "delta_z_cm": 0.8482,
+    "position_ok": false
+  },
+  "travel": {
+    "horizontal_cm": 616.6747,
+    "vertical_cm": 597.2838,
+    "distance_3d_cm": 858.5078
+  },
+  "after_contact": {
+    "horizontal_cm": 32.7345,
+    "vertical_cm": 0.0,
+    "distance_3d_cm": 32.7345
+  },
+  "yaw_to_configured_deg": 10.1115,
+  "yaw_after_contact_deg": 10.1115,
+  "sha256": {
+    "before.json": "dca0c619b6d6a84ac23dafe642783dcb1f4e0aa0fd5925e5edeccdb88f632fe3",
+    "confirmation.json": "978cf92c8b899c0c2895d3839f9295c460d9674aa6ecaab54b6776cf28ab3a8e",
+    "submitted.json": "30b2180c471a76f7f6a6625c3d3aa207e503cef5acfe22896e265704bcbd2573",
+    "sent.json": "f5c307630c762abc2609555385e5414575e149f15b96fbfb5fb60bcce9092a33",
+    "after.jsonl": "c3b8a090a3d907f587d39816df8fbb074355b209d9b2b229e9dab6937d7eae93",
+    "result.json": "0234162bfc1a0223fe6bed2a42f5a76866213a67ab2331db4f1a7ebb1f8cefd9",
+    "map-check.json": "0816f450822a72db7e6c65fda2cde600bcc141ed5a740ed1b9c6b6f403ead6a9",
+    "localized.json": "acaa5843e003a8240179ec21f57e0581d13a9cfba147e1db2918f8c547b91c0d",
+    "trace.csv": "92cc2d78c62fb6037a417bfb09734a6167efd4502be6db4197d4f5b5bf8e9c74"
+  }
+}

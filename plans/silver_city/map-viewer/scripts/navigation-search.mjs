@@ -2,11 +2,12 @@ import { Heap } from './portal-graph.mjs';
 import { cm, distance } from './navigation-mesh.mjs';
 
 // All links are directed. Configuration establishes a candidate, never permission.
-function options(mesh, request) {
+export function options(mesh, request) {
   const blocked = new Set(request.disabled ?? []);
   const affected = new Set();
   for (const id of blocked) {
-    if (mesh.links.has(id) || mesh.vaults.has(id) || mesh.splineHooks.has(id) || mesh.entrances.has(id)) continue;
+    if (mesh.links.has(id) || mesh.vaults.has(id) || mesh.splineHooks.has(id) ||
+        mesh.fixedHooks.has(id) || mesh.entrances.has(id)) continue;
     const p = mesh.polys[mesh.byRef.get(Number(id.split('>')[0]))];
     if (!p?.outgoing.some(e => e.id === id)) return { status: 'unknown_connection', id };
     affected.add(p.region);
@@ -16,7 +17,9 @@ function options(mesh, request) {
   // Add optional endpoints to this request only. Cached walking portals never
   // contain a speculative jump, or an implicitly granted return direction.
   const extra = new Map();
-  const links = [...mesh.links.values()];
+  // Both rapid moves already exist as directed configuration links. Replace only this
+  // request's copy with a preview, never insert a second or reverse edge.
+  const links = [];
   const add = link => {
     links.push(link);
     const p = mesh.polys[link.from];
@@ -24,14 +27,22 @@ function options(mesh, request) {
     if (!extra.has(p.region)) extra.set(p.region, new Set());
     extra.get(p.region).add(link.from);
   };
+  for (const link of mesh.links.values()) {
+    const mode = mesh.ascents.has(link.link_id) ? request.rapid_ascents :
+      mesh.descents.has(link.link_id) ? request.rapid_descents : null;
+    const preview = mode && request.link_states?.[link.link_id] === undefined &&
+      (mode === 'estimated' || link.evidence === 'pc_observed');
+    add(preview ? { ...link, planning_only:true } : link);
+  }
   for (const key of Object.keys(request.link_states ?? {})) {
-    const direction = mesh.vaults.get(key) ?? mesh.splineHooks.get(key);
+    const direction = mesh.vaults.get(key) ?? mesh.splineHooks.get(key) ?? mesh.fixedHooks.get(key);
     if (direction) add(direction);
   }
-  if (request.spline_hooks === 'estimated' || request.spline_hooks === 'observed') {
-    for (const link of mesh.splineHooks.values()) {
+  for (const [mode, catalog] of [[request.spline_hooks, mesh.splineHooks], [request.fixed_hooks, mesh.fixedHooks]]) {
+    if (mode !== 'estimated' && mode !== 'observed') continue;
+    for (const link of catalog.values()) {
       if (request.link_states?.[link.link_id] !== undefined) continue;
-      if (request.spline_hooks === 'observed' && link.evidence !== 'pc_observed') continue;
+      if (mode === 'observed' && link.evidence !== 'pc_observed') continue;
       add({ ...link, planning_only: true });
     }
   }
@@ -45,6 +56,10 @@ function options(mesh, request) {
     } else if (!state || state.verified !== true || state.mesh_revision !== mesh.meta.mesh_revision ||
         (link.kind === 'SMFP' && (!mesh.meta.spline_hook_revision ||
           state.spline_hook_revision !== mesh.meta.spline_hook_revision)) ||
+        (link.kind === 'SMHook' && (!mesh.meta.fixed_hook_revision ||
+          state.fixed_hook_revision !== mesh.meta.fixed_hook_revision)) ||
+        (link.kind === 'SMRapidDescent' && link.rapid_descent_revision &&
+          state.rapid_descent_revision !== link.rapid_descent_revision) ||
         (link.kind === 'vault' && (!mesh.meta.vault_revision || state.vault_revision !== mesh.meta.vault_revision)) ||
         !Number.isFinite(state.seconds) || state.seconds <= 0) reason = 'link_unverified';
     else if (blocked.has(link.link_id) || state.available === false) reason = 'temporarily_blocked';
@@ -69,8 +84,34 @@ export class PortalSearch {
   }
 
   find(start, goal, request) {
+    // A test route can require an ordered set of directions. Only the devices
+    // are mandatory; all intervening ground geometry is planned normally.
+    if (request.via_device != null || request.via_devices != null) {
+      const opts = options(this.mesh, request);
+      if (opts.status) return opts;
+      const ground = { disabled:request.disabled, capabilities:[] };
+      const ids = [], moves = [];
+      let origin = start;
+      for (const id of request.via_devices ?? [request.via_device]) {
+        const link = this.mesh.ascents.get(id) ?? this.mesh.descents.get(id) ??
+          this.mesh.fixedHooks.get(id) ?? this.mesh.splineHooks.get(id);
+        if (!link) return { status: 'unknown_connection', id };
+        const move = opts.outgoing.get(link.from)?.find(l=>l.link_id === id);
+        if (!move || move.reason) return { status: move?.reason ?? 'link_unverified', id };
+        const leg = this.find(origin, move.from, ground);
+        if (leg.status !== 'ok') return { ...leg, via_index:moves.length };
+        ids.push(...leg.ids);
+        moves.push({ ...move, offset:ids.length });
+        origin = move.to;
+      }
+      const end = this.find(origin, goal, ground);
+      if (end.status !== 'ok') return { ...end, via_index:moves.length };
+      return { status:'ok', ids:ids.concat(end.ids), moves };
+    }
     // Cache only the topology. Project both endpoints and rerun the funnel on every call.
-    const staticWalk = !request.spline_hooks && !request.disabled?.length && !Object.keys(request.link_states ?? {}).length;
+    const staticWalk = !request.spline_hooks && !request.fixed_hooks && !request.rapid_ascents && !request.rapid_descents &&
+      !request.disabled?.length &&
+      !Object.keys(request.link_states ?? {}).length;
     if (staticWalk && this.cached?.start === start && this.cached.goal === goal) return this.cached.route;
     const opts = staticWalk ? this.walkOnly : options(this.mesh, request);
     if (opts.status) return opts;
@@ -162,6 +203,9 @@ export class PortalSearch {
       const extra = opts.extra.get(p.region);
       for (const to of extra ? [...p.region.portals, ...extra] : p.region.portals) {
         if (to === id || to === goal) continue;
+        // Relocated stands are temporary portals. Keep an unavailable stand
+        // out of the walking graph, but retain it for diagnostic witnesses.
+        if (!relaxed && polys[to].portal < 0 && !opts.outgoing.get(to)?.some(m => !m.reason)) continue;
         const table = tree(to);
         relax(to, step.time + table.cost[p.local], id, table);
       }

@@ -1,0 +1,529 @@
+{
+  "schema": "silver_pc_time_planner.validation.v1",
+  "date_utc": "2026-12-19",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "simulator": "pc-look-0.3.1",
+  "fixture": "tests/fixtures/silver_time_routes.json",
+  "fixture_sha256": "e0c3ac75c9ed5739f693aae51ed7df8985f97454664cf154f231434c78191c85",
+  "seed": 32287,
+  "units": "cm for world feet, seconds for time, percent for savings",
+  "note": "Offline simulation. First 30 cases evaluated before the second-bend correction. Final regression reuses those cases plus six device requests and three development regressions. Clock 0 is nominal, others use timing jitter. Each clock compares successful pairs only. Ready includes planning and first profile on a resident worker. Independent timings and mixed regression timings must not be summed.",
+  "independent": {
+    "actor": "xyz-76eb9a6a46d5",
+    "sha256": "b29f103bc916fef3f29515121ad4f401983f22bad2980c3fa80073ec02974f25",
+    "worker_startup_s": 7.3391,
+    "median_plan_s": {
+      "stable": 0.130905,
+      "fastest": 0.94583
+    },
+    "cases": 30,
+    "clocks": [
+      {
+        "clock": 0,
+        "stable_completed": 27,
+        "fastest_completed": 29,
+        "both_completed": 27,
+        "faster": 25,
+        "fixed": [
+          "eval-5000-2",
+          "eval-5000-8"
+        ],
+        "lost": [],
+        "stable_motion_s": 782.7,
+        "fastest_motion_s": 699.8,
+        "motion_saved_pct": 10.59,
+        "stable_including_ready_s": 789.286,
+        "fastest_including_ready_s": 724.26,
+        "saved_with_ready_pct": 8.24,
+        "faster_with_ready": 24
+      },
+      {
+        "clock": 1,
+        "stable_completed": 28,
+        "fastest_completed": 29,
+        "both_completed": 28,
+        "faster": 26,
+        "fixed": [
+          "eval-5000-8"
+        ],
+        "lost": [],
+        "stable_motion_s": 811.018,
+        "fastest_motion_s": 724.512,
+        "motion_saved_pct": 10.67,
+        "stable_including_ready_s": 817.851,
+        "fastest_including_ready_s": 750.202,
+        "saved_with_ready_pct": 8.27,
+        "faster_with_ready": 26
+      },
+      {
+        "clock": 2,
+        "stable_completed": 28,
+        "fastest_completed": 29,
+        "both_completed": 28,
+        "faster": 26,
+        "fixed": [
+          "eval-5000-8"
+        ],
+        "lost": [],
+        "stable_motion_s": 812.246,
+        "fastest_motion_s": 725.204,
+        "motion_saved_pct": 10.72,
+        "stable_including_ready_s": 819.079,
+        "fastest_including_ready_s": 750.894,
+        "saved_with_ready_pct": 8.32,
+        "faster_with_ready": 26
+      }
+    ],
+    "file": "eval-frozen.json"
+  },
+  "post_fix_regression": {
+    "actor": "xyz-76eb9a6a46d5",
+    "sha256": "15558b063574e5877b00a2b1260c8bceb1102d4d245a04115445177b8d4dfaad",
+    "worker_startup_s": 6.999,
+    "median_plan_s": {
+      "stable": 0.12687,
+      "fastest": 1.00174
+    },
+    "cases": 39,
+    "clocks": [
+      {
+        "clock": 0,
+        "stable_completed": 33,
+        "fastest_completed": 39,
+        "both_completed": 33,
+        "faster": 29,
+        "fixed": [
+          "eval-1200-5",
+          "eval-5000-2",
+          "eval-5000-8",
+          "unconstrained",
+          "free-0",
+          "pair-5000-8"
+        ],
+        "lost": [],
+        "stable_motion_s": 994.067,
+        "fastest_motion_s": 902.135,
+        "motion_saved_pct": 9.25,
+        "stable_including_ready_s": 1001.862,
+        "fastest_including_ready_s": 935.061,
+        "saved_with_ready_pct": 6.67,
+        "faster_with_ready": 28
+      },
+      {
+        "clock": 1,
+        "stable_completed": 34,
+        "fastest_completed": 39,
+        "both_completed": 34,
+        "faster": 30,
+        "fixed": [
+          "eval-1200-5",
+          "eval-5000-8",
+          "unconstrained",
+          "free-0",
+          "pair-5000-8"
+        ],
+        "lost": [],
+        "stable_motion_s": 1023.42,
+        "fastest_motion_s": 928.112,
+        "motion_saved_pct": 9.31,
+        "stable_including_ready_s": 1031.436,
+        "fastest_including_ready_s": 962.241,
+        "saved_with_ready_pct": 6.71,
+        "faster_with_ready": 30
+      },
+      {
+        "clock": 2,
+        "stable_completed": 34,
+        "fastest_completed": 39,
+        "both_completed": 34,
+        "faster": 30,
+        "fixed": [
+          "eval-1200-5",
+          "eval-5000-8",
+          "unconstrained",
+          "free-0",
+          "pair-5000-8"
+        ],
+        "lost": [],
+        "stable_motion_s": 1024.774,
+        "fastest_motion_s": 929.892,
+        "motion_saved_pct": 9.26,
+        "stable_including_ready_s": 1032.79,
+        "fastest_including_ready_s": 964.022,
+        "saved_with_ready_pct": 6.66,
+        "faster_with_ready": 30
+      }
+    ],
+    "file": "delivery.json"
+  },
+  "devices": [
+    {
+      "name": "unconstrained",
+      "stable": {
+        "length_m": 250.014,
+        "devices": [],
+        "status": "wall",
+        "simulated_s": null,
+        "ready_s": 0.38237
+      },
+      "fastest": {
+        "length_m": 224.203,
+        "devices": [],
+        "status": "ok",
+        "simulated_s": 36.55,
+        "ready_s": 1.00461
+      }
+    },
+    {
+      "name": "five-required",
+      "stable": {
+        "length_m": 293.435,
+        "devices": [
+          "SMHook|special:100001001001:30059|type3",
+          "SMFP|special:100001001001:30073|B_to_A",
+          "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+          "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target",
+          "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target"
+        ],
+        "status": "ok",
+        "simulated_s": 81.6891,
+        "ready_s": 0.24961
+      },
+      "fastest": {
+        "length_m": 279.522,
+        "devices": [
+          "SMHook|special:100001001001:30059|type3",
+          "SMFP|special:100001001001:30073|B_to_A",
+          "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+          "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target",
+          "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target"
+        ],
+        "status": "ok",
+        "simulated_s": 74.708,
+        "ready_s": 1.53215
+      }
+    },
+    {
+      "name": "free-0",
+      "stable": {
+        "length_m": 61.905,
+        "devices": [
+          "SMFP|special:100001001001:30073|A_to_B"
+        ],
+        "status": "wall",
+        "simulated_s": null,
+        "ready_s": 0.1246
+      },
+      "fastest": {
+        "length_m": 56.005,
+        "devices": [
+          "SMHook|special:100001001001:30059|type3"
+        ],
+        "status": "ok",
+        "simulated_s": 12.4774,
+        "ready_s": 1.18636
+      }
+    },
+    {
+      "name": "free-2",
+      "stable": {
+        "length_m": 163.925,
+        "devices": [
+          "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target"
+        ],
+        "status": "ok",
+        "simulated_s": 32.3109,
+        "ready_s": 0.25866
+      },
+      "fastest": {
+        "length_m": 156.943,
+        "devices": [
+          "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target"
+        ],
+        "status": "ok",
+        "simulated_s": 30.2109,
+        "ready_s": 2.28044
+      }
+    },
+    {
+      "name": "free-3",
+      "stable": {
+        "length_m": 30.494,
+        "devices": [
+          "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target"
+        ],
+        "status": "ok",
+        "simulated_s": 10.5577,
+        "ready_s": 0.03362
+      },
+      "fastest": {
+        "length_m": 28.832,
+        "devices": [
+          "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target"
+        ],
+        "status": "ok",
+        "simulated_s": 10.3577,
+        "ready_s": 0.11298
+      }
+    },
+    {
+      "name": "free-4",
+      "stable": {
+        "length_m": 23.653,
+        "devices": [
+          "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target"
+        ],
+        "status": "ok",
+        "simulated_s": 11.5088,
+        "ready_s": 0.03052
+      },
+      "fastest": {
+        "length_m": 21.87,
+        "devices": [
+          "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target"
+        ],
+        "status": "ok",
+        "simulated_s": 10.3588,
+        "ready_s": 0.12546
+      }
+    }
+  ],
+  "landing_replay": [
+    {
+      "index": 0,
+      "device": 30059,
+      "reused_suffix": true,
+      "prepared_ms": 12.378,
+      "adoption_ms": 24.217,
+      "token": 1,
+      "adopted": true,
+      "revision": 2,
+      "verts": 2,
+      "offset_cm": 4.882394827234681
+    },
+    {
+      "index": 1,
+      "device": 30073,
+      "reused_suffix": true,
+      "prepared_ms": 10.523,
+      "adoption_ms": 20.485,
+      "token": 2,
+      "adopted": true,
+      "revision": 3,
+      "verts": 26,
+      "offset_cm": 0.10658197437160453
+    },
+    {
+      "index": 2,
+      "device": 30145,
+      "reused_suffix": true,
+      "prepared_ms": 6.208,
+      "adoption_ms": 4.678,
+      "token": 3,
+      "adopted": true,
+      "revision": 4,
+      "verts": 2,
+      "offset_cm": 1.3211723619407822
+    },
+    {
+      "index": 3,
+      "device": 30142,
+      "reused_suffix": true,
+      "prepared_ms": 6.989,
+      "adoption_ms": 3.84,
+      "token": 4,
+      "adopted": true,
+      "revision": 5,
+      "verts": 6,
+      "offset_cm": 6.2875252621245314
+    },
+    {
+      "index": 4,
+      "device": 30138,
+      "reused_suffix": true,
+      "prepared_ms": 6.964,
+      "adoption_ms": 24.015,
+      "token": 5,
+      "adopted": true,
+      "revision": 6,
+      "verts": 2,
+      "offset_cm": 27.953695291252075
+    }
+  ],
+  "fixed_narrow_jitter_trials": [
+    {
+      "status": "ok",
+      "seconds": 13.41,
+      "peak_cm": 37.04
+    },
+    {
+      "status": "ok",
+      "seconds": 13.34,
+      "peak_cm": 38.37
+    },
+    {
+      "status": "ok",
+      "seconds": 13.836,
+      "peak_cm": 37.59
+    },
+    {
+      "status": "ok",
+      "seconds": 13.932,
+      "peak_cm": 37.24
+    },
+    {
+      "status": "ok",
+      "seconds": 13.804,
+      "peak_cm": 35.68
+    },
+    {
+      "status": "ok",
+      "seconds": 13.846,
+      "peak_cm": 36.46
+    },
+    {
+      "status": "ok",
+      "seconds": 13.302,
+      "peak_cm": 37.23
+    },
+    {
+      "status": "ok",
+      "seconds": 13.718,
+      "peak_cm": 36.74
+    },
+    {
+      "status": "ok",
+      "seconds": 13.826,
+      "peak_cm": 36
+    },
+    {
+      "status": "ok",
+      "seconds": 13.892,
+      "peak_cm": 38.54
+    },
+    {
+      "status": "ok",
+      "seconds": 13.906,
+      "peak_cm": 37.59
+    },
+    {
+      "status": "ok",
+      "seconds": 13.95,
+      "peak_cm": 35.36
+    }
+  ],
+  "bundled_weights": {
+    "actor": "xyz-4cb0684f7b77",
+    "sha256": "613aab7e3392e32e49c876d624c69087dd3e9e26c3d493e232d55b31a5236c30",
+    "worker_startup_s": 7.0976,
+    "median_plan_s": {
+      "stable": 0.12473,
+      "fastest": 1.04921
+    },
+    "cases": 39,
+    "clocks": [
+      {
+        "clock": 0,
+        "stable_completed": 33,
+        "fastest_completed": 39,
+        "both_completed": 33,
+        "faster": 30,
+        "fixed": [
+          "eval-1200-5",
+          "eval-5000-8",
+          "eval-11000-6",
+          "unconstrained",
+          "free-0",
+          "pair-5000-8"
+        ],
+        "lost": [],
+        "stable_motion_s": 1144.304,
+        "fastest_motion_s": 1004.404,
+        "motion_saved_pct": 12.23,
+        "stable_including_ready_s": 1152.05,
+        "fastest_including_ready_s": 1039.706,
+        "saved_with_ready_pct": 9.75,
+        "faster_with_ready": 30
+      },
+      {
+        "clock": 1,
+        "stable_completed": 33,
+        "fastest_completed": 39,
+        "both_completed": 33,
+        "faster": 30,
+        "fixed": [
+          "eval-1200-5",
+          "eval-5000-2",
+          "eval-5000-8",
+          "unconstrained",
+          "free-0",
+          "pair-5000-8"
+        ],
+        "lost": [],
+        "stable_motion_s": 1144.614,
+        "fastest_motion_s": 1007.002,
+        "motion_saved_pct": 12.02,
+        "stable_including_ready_s": 1152.448,
+        "fastest_including_ready_s": 1042.493,
+        "saved_with_ready_pct": 9.54,
+        "faster_with_ready": 30
+      }
+    ],
+    "file": "bundled.json",
+    "mixed_cases": [
+      {
+        "name": "unconstrained",
+        "stable_s": null,
+        "fastest_s": 42.3,
+        "stable_status": "wall",
+        "fastest_status": "ok",
+        "ready_s": 1.11462,
+        "length_m": 224.203
+      },
+      {
+        "name": "five-required",
+        "stable_s": 91.0262,
+        "fastest_s": 80.4263,
+        "stable_status": "ok",
+        "fastest_status": "ok",
+        "ready_s": 1.66634,
+        "length_m": 279.522
+      }
+    ]
+  },
+  "model_files": {
+    "field": "dist/silver_city/pc-stability-20261217/selected.npz",
+    "bundled": "plans/silver_city/data/motion/route_xyz_v2.npz"
+  },
+  "group_counts": {
+    "independent": 30,
+    "device_scenarios": 6,
+    "development_regression": 3
+  },
+  "controller_hz": 20,
+  "simulation_hz": 60,
+  "physical_clearance_check": "Predicted foot movement swept on the reconstructed walk mesh. No dynamic obstacles.",
+  "independent_case_selection": "Mesh polygon centres on PC .28 v7, seed 4473901. Require connected directed walk topology with at most 150 polygons. Ten XY starts in each distance band 12-50, 50-110, 110-220 m. No actor scores used to select the 30 cases.",
+  "frozen_correction": "One short route failed at two consecutive bends. Correct the latest obstruction on the repaired line. Also check the reference in a timing-sensitive group, and allow a lateral adjustment midway along a long chord. Changed routes are reported separately.",
+  "full_files": {
+    "plans/silver_city/data/motion/route_xyz_v2.npz": "4cb0684f7b7724004cf5291ef3a53e9633ed9e3a4ced1072afc44a84c12187ff",
+    "dist/silver_city/pc-stability-20261217/selected.npz": "76eb9a6a46d50e2721d139fb44769bfa75f4c85b0d1d83a07d200f08c24dd1f0",
+    "tools/evaluate_silver_planner.py": "5176f1e7661de2b001485497da54f36173b9e4e96ceab7e22534d60ab4cb8fd2"
+  },
+  "reports_location": "dist/silver_city/pc-time-planner-20261219/",
+  "nominal_clock_important": "The nominal motion model is also used in planning. Clocks 1 and 2 are sensitivity tests using the same geometry and fixed model, not independent game trials.",
+  "changed_initial_successes": [
+    {
+      "name": "eval-11000-6",
+      "before_s": 28.85,
+      "after_s": 33
+    }
+  ],
+  "notes_zh": [
+    "实机记录同款模型的独立验收采用最初冻结的 30 个请求。修正窄弯后，使用这些请求、6 项装置场景和 3 项开发难例进行回归。覆盖情况和完成时间分开统计。",
+    "两套权重分别比较同权重下的旧稳定路线和新路线。固定时序也用于候选排序，另外两组或一组时序考察采样抖动。报告不代表游戏实测。",
+    "准备时间包含常驻进程的请求和首段地面采样。首次读取地图的时间单独记录。强制经过五装置和不限装置的起终点相同，目标条件不同。",
+    "原先通过的 eval-11000-6 在最终回归选择了与旧版等时的 33 秒路径。28.85 秒的细线通过名义时钟，但贴边余量不足当地速度下一帧，改线后仍有另一处贴边。"
+  ]
+}

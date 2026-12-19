@@ -1,11 +1,23 @@
 import { PortalSearch } from './navigation-search.mjs';
 import { assignLine, stablePath, unstableStep } from './navigation-stable.mjs';
+import { timePlan, traceFailure } from './navigation-time.mjs';
+import { exitYaw, validTimeOptions } from './navigation-time-search.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 const validTolerance = v => Number.isFinite(v) && v >= 0;
 const isNames = v => Array.isArray(v) && v.every(s => typeof s === 'string');
+const revisions = ['map_id', 'map_version', 'mesh_revision', 'spline_hook_revision', 'fixed_hook_revision',
+  'rapid_ascent_revision', 'rapid_descent_revision'];
 const zone = (surface, feet_cm, arrival, radius_xy_cm = 35, tolerance_z_cm = 20) =>
   ({ surface, feet_cm, arrival, radius_xy_cm, tolerance_z_cm, require_grounded: true });
+
+function nextRequest(request, observation) {
+  const next = { ...request, ...structuredClone(observation), surface: observation.surface,
+    feet_cm: observation.feet_cm, link_states: observation.link_states ?? {} };
+  delete next.landing_token;
+  if ('goal_cm' in observation && !('goal_surface' in observation)) delete next.goal_surface;
+  return next;
+}
 
 function crossing(a, b, [c, d]) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -24,6 +36,7 @@ export class NavigationPlanner {
     this.search = new PortalSearch(mesh);
     this.revision = 0;
     this.active = null;
+    this.landingSerial = 0;
   }
 
   result(status, extra = {}) {
@@ -31,17 +44,31 @@ export class NavigationPlanner {
   }
 
   check(req) {
-    for (const key of ['map_id', 'map_version', 'mesh_revision', 'spline_hook_revision']) {
+    for (const key of revisions) {
       if (req[key] !== undefined && req[key] !== this.mesh.meta[key]) return key + '_mismatch';
     }
     if (req.grounded === false) return 'airborne';
     if (req.grounded !== undefined && req.grounded !== true) return 'grounding_unknown';
-    if (req.route_style !== undefined && !['stable', 'short'].includes(req.route_style)) return 'invalid_route_style';
+    if (req.route_style !== undefined && !['stable', 'short', 'fastest'].includes(req.route_style)) return 'invalid_route_style';
+    if (req.route_style === 'fastest' && (!validTimeOptions(req) ||
+        (req.motion_candidates !== undefined && (!Number.isSafeInteger(req.motion_candidates) ||
+          req.motion_candidates<1 || req.motion_candidates>32)))) return 'invalid_request';
     if (req.spline_hooks != null && !['observed','estimated'].includes(req.spline_hooks)) return 'invalid_spline_hooks';
     if (req.spline_hooks && !this.mesh.meta.spline_hook_revision) return 'spline_hooks_unavailable';
+    if (req.fixed_hooks != null && !['observed','estimated'].includes(req.fixed_hooks)) return 'invalid_fixed_hooks';
+    if (req.fixed_hooks && !this.mesh.meta.fixed_hook_revision) return 'fixed_hooks_unavailable';
+    if (req.rapid_ascents != null && !['observed','estimated'].includes(req.rapid_ascents)) return 'invalid_rapid_ascents';
+    if (req.rapid_ascents && !this.mesh.meta.rapid_ascent_revision) return 'rapid_ascents_unavailable';
+    if (req.rapid_descents != null && !['observed','estimated'].includes(req.rapid_descents)) return 'invalid_rapid_descents';
+    if (req.rapid_descents && !this.mesh.meta.rapid_descent_revision) return 'rapid_descents_unavailable';
+    if (req.via_device != null && typeof req.via_device !== 'string') return 'invalid_request';
+    if (req.via_devices != null && (req.via_device != null || !isNames(req.via_devices) ||
+        !req.via_devices.length || req.via_devices.length > 100 ||
+        new Set(req.via_devices).size !== req.via_devices.length)) return 'invalid_request';
     if (!isNames(req.disabled ?? []) || !isNames(req.capabilities ?? [])) return 'invalid_request';
     for (const [key, state] of Object.entries(req.link_states ?? {})) {
-      if ((!this.mesh.links.has(key) && !this.mesh.vaults.has(key) && !this.mesh.splineHooks.has(key)) ||
+      if ((!this.mesh.links.has(key) && !this.mesh.vaults.has(key) &&
+          !this.mesh.splineHooks.has(key) && !this.mesh.fixedHooks.has(key)) ||
           !state || !isNames(state.requires ?? [])) return 'invalid_link_state';
     }
     return null;
@@ -53,11 +80,20 @@ export class NavigationPlanner {
     let seconds = 0, offset = 0, origin = start.feet_cm;
     for (const move of [...path.moves, null]) {
       const end = move ? zone(this.mesh.polys[move.from].ref, move.trigger_cm, 'trigger') : target;
-      if (move?.kind === 'SMFP') end.aim_xyz_cm = move.aim_xyz_cm;
+      if (move?.aim_xyz_cm) end.aim_xyz_cm = move.aim_xyz_cm;
       const walk = this.mesh.walk(path.ids.slice(offset, move?.offset), origin, end, compact);
       if (!walk) return this.result('coverage_unknown', { reason: 'incomplete_corridor' });
       if (path.guides && !assignLine(walk, path.guides[leg], leg ? 0 : path.advance, origin, this.mesh.speed))
         return this.result('coverage_unknown', { reason: 'invalid_stable_corridor' });
+      if (path.motion) {
+        const guide=path.guides[leg];
+        const remaining=walk.corners_cm.reduce((d,p,i)=>i?d+Math.hypot(
+          p[0]-walk.corners_cm[i-1][0],p[1]-walk.corners_cm[i-1][1]):d,0);
+        const changed=!leg && (path.advance || !isDeepStrictEqual(guide.kept[0].p,origin));
+        walk.motion={...guide.motion,partial:!!changed};
+        walk.estimated_seconds=changed && guide.length>0 ?
+          guide.motion.seconds*remaining/guide.length : guide.motion.seconds;
+      }
       leg++;
       segments.push(walk);
       seconds += walk.estimated_seconds;
@@ -65,9 +101,20 @@ export class NavigationPlanner {
       const wait = Math.max(0, move.ready - seconds);
       const landing = zone(this.mesh.polys[move.to].ref, move.landing_cm, 'relocalize');
       segments.push({ kind: move.kind, link_id: move.link_id, from_surface: end.surface,
-        ...(move.kind === 'SMFP' ? { device: move.device, setup_id: move.setup_id, direction: move.direction,
+        ...(move.aim_xyz_cm ? { device: move.device, setup_id: move.setup_id,
           aim_xyz_cm: move.aim_xyz_cm, evidence: move.evidence, observation: move.observation,
-          planning_only: move.planning_only === true, spline_hook_revision: move.spline_hook_revision } : {}),
+          planning_only: move.planning_only === true } : {}),
+        ...(move.kind === 'SMFP' ? { direction: move.direction, spline_hook_revision: move.spline_hook_revision } : {}),
+        ...(move.kind === 'SMRapidAscent' && move.rapid_ascent_revision ? {
+          trigger_radius_cm:move.trigger_radius_cm, template_id:move.template_id,
+          configured_target_cm:move.configured_target_cm, rapid_ascent_revision:move.rapid_ascent_revision } : {}),
+        ...(move.kind === 'SMRapidDescent' && move.rapid_descent_revision ? {
+          trigger_center_cm:move.trigger_center_cm, trigger_extent_cm:move.trigger_extent_cm,
+          forward_xy:move.forward_xy, auto_trigger_threshold:move.auto_trigger_threshold, template_id:move.template_id,
+          configured_target_cm:move.configured_target_cm, rapid_descent_revision:move.rapid_descent_revision } : {}),
+        ...(move.kind === 'SMHook' ? { hook_type: move.hook_type, fixed_hook_revision: move.fixed_hook_revision,
+          configured_target_cm: move.configured_target_cm, expected_feet_cm: move.expected_feet_cm,
+          offset_cm: move.offset_cm } : {}),
         geometry: move.geometry,
         to_surface: landing.surface, trigger: end, end: landing, wait_seconds: wait,
         estimated_seconds: wait + move.seconds, recheck_before_use: true });
@@ -77,9 +124,10 @@ export class NavigationPlanner {
     }
     this.active = { request, start: structuredClone(start), target: structuredClone(target), path };
     return this.result('ok', { compact, instance_id: request.instance_id ?? null, visit_id: request.visit_id ?? null,
-      start, target, segments, estimated_seconds: seconds, cost_model: 'estimated', walk_speed_cm_s: this.mesh.speed,
+      start, target, segments, estimated_seconds: seconds,
+      ...(path.motion ? {cost_model:'pc_actor',motion:path.motion} : {cost_model:'estimated',walk_speed_cm_s:this.mesh.speed}),
       ...(path.moves.some(m => m.planning_only) ? { planning_only: true } : {}),
-      route_style: path.guides ? 'stable' : 'short' });
+      route_style: path.motion ? 'fastest' : path.guides ? 'stable' : 'short' });
   }
 
   plan(request) {
@@ -99,6 +147,7 @@ export class NavigationPlanner {
     const route = this.search.find(this.mesh.byRef.get(start.surface), this.mesh.byRef.get(goal.surface), request);
     if (route.status !== 'ok') return this.result(route.status, route);
     const style = request.route_style ?? this.mesh.defaultRouteStyle ?? 'short';
+    if (style === 'fastest') return timePlan(this,start,target,request,route);
     let chosen = route;
     if (style === 'stable') {
       const cached = this.stableCache;
@@ -138,6 +187,31 @@ export class NavigationPlanner {
     return this.result('cancelled');
   }
 
+  // Only a live route or its outstanding landing token may read precomputed
+  // heights. Never trust a caller's copy of a previous profile.
+  walkHeights({route_revision, landing_token, points, corridor}) {
+    if (route_revision!==this.revision) return this.result('discard_stale');
+    const staged=landing_token!=null && this.active?.landing?.token===landing_token;
+    const route=staged ? this.active.landing.candidate : this.active;
+    const guide=route?.path.guides?.find(g=>g.heights && isDeepStrictEqual(points,g.kept.map(n=>n.p)) &&
+      isDeepStrictEqual(corridor,g.ids.map(i=>this.mesh.polys[i].ref)));
+    if (route?.suspended || !guide || route.path.advance)
+      return this.result('profile_unavailable');
+    return this.result('ok',{heights:guide.heights});
+  }
+
+  validateTrace({route_revision,leg,trace}) {
+    if (route_revision!==this.revision) return this.result('discard_stale');
+    const current=this.active;
+    if (!current || current.suspended || !Number.isSafeInteger(leg) ||
+        leg<0 || leg>current.path.moves.length) return this.result('invalid_request');
+    const {ids,moves}=current.path;
+    const start=leg ? moves[leg-1].landing_cm : current.start.feet_cm;
+    const corridor=ids.slice(leg ? moves[leg-1].offset : 0,moves[leg]?.offset);
+    const fault=traceFailure(this.mesh,{ids:corridor,kept:[{p:start}]},trace,new Set(current.request.disabled));
+    return fault ? this.result('blocked',fault) : this.result('ok');
+  }
+
   // Each Detour polygon is convex. A chord must cross every clipped portal
   // in order and terminate on the specified layer before the first action.
   probe({ route_revision, feet_cm, surface }) {
@@ -165,11 +239,46 @@ export class NavigationPlanner {
     return this.result('ok', { traversed: refs, target: hit, evidence: 'static_walk_only' });
   }
 
+  // Build the post-flight path on an isolated planner sharing the immutable mesh.
+  // Keep the current action suspended until a real grounded update arrives.
+  prepareLanding({ route_revision, link_id, feet_cm, ...changes }) {
+    if (route_revision !== this.revision) return this.result('discard_stale');
+    const current = this.active;
+    const move = current?.path.moves[0];
+    if (current?.suspended !== 'airborne' || !move || link_id !== move.link_id ||
+        !Array.isArray(changes.disabled) || !changes.disabled.includes(link_id) ||
+        Object.keys(changes.link_states ?? {}).length) return this.result('invalid_request');
+    current.landing = null;
+    const hit = this.mesh.locate(feet_cm);
+    if (hit.surface !== this.mesh.polys[move.to].ref)
+      return this.result('landing_surface_mismatch');
+    const request = nextRequest(current.request, { ...changes, route_revision, feet_cm, grounded:true });
+    if (request.route_style==='fastest') Object.assign(request,exitPose(move,changes));
+    const preview = new NavigationPlanner(this.mesh);
+    const stage = result => {
+      if (result.finish) return {walks:result.walks,probe:result.probe,finish:scores=>stage(result.finish(scores))};
+      if (result.status !== 'ok') return this.result(result.status);
+      if (this.active !== current || this.revision !== route_revision) return this.result('discard_stale');
+      if (preview.active.start.surface !== this.mesh.polys[move.to].ref)
+        return this.result('landing_surface_mismatch');
+      const token = ++this.landingSerial;
+      current.landing = { token, link_id, candidate:preview.active };
+      // Snapshot queries (including height samples) still use the parent revision.
+      return { ...result, route_revision:this.revision, landing_token:token, preview:true };
+    };
+    const suffix = !this.check(request) && timedSuffix(current,request,hit);
+    if (suffix) {
+      const ready=preview.materialize(hit,current.target,suffix,request);
+      if (ready.status==='ok') return stage(ready);
+    }
+    return stage(preview.plan(request));
+  }
+
   update(observation) {
     if (observation.route_revision !== this.revision) return this.result('discard_stale');
     if (!this.active) return this.result('no_active_route');
     const { request, start, path, target } = this.active;
-    for (const key of ['map_id', 'map_version', 'mesh_revision', 'spline_hook_revision', 'instance_id', 'visit_id']) {
+    for (const key of [...revisions, 'instance_id', 'visit_id']) {
       const expected = this.mesh.meta[key] ?? request[key];
       if (observation[key] !== undefined && observation[key] !== expected) {
         this.cancel();
@@ -181,13 +290,34 @@ export class NavigationPlanner {
       return this.result(this.active.suspended,
         { last_surface: start.surface, pending_link: path.moves[0]?.link_id });
     }
-    const next = { ...request, ...structuredClone(observation), surface: observation.surface,
-      feet_cm: observation.feet_cm, link_states: observation.link_states ?? {} };
-    if ('goal_cm' in observation && !('goal_surface' in observation)) delete next.goal_surface;
+    const next = nextRequest(request, observation);
+    if (this.active.suspended==='airborne' && path.moves.length && next.route_style==='fastest')
+      Object.assign(next,exitPose(path.moves[0],observation));
+    const prepared = this.active.landing;
+    if (this.active.suspended === 'airborne' && prepared && observation.landing_token === prepared.token &&
+        prepared.link_id === path.moves[0]?.link_id && !next.replan) {
+      const staged = prepared.candidate;
+      const expected = { ...staged.request, feet_cm:next.feet_cm };
+      if (isDeepStrictEqual(expected, next)) {
+        const hit = this.mesh.locate(next.feet_cm);
+        const a = staged.start.feet_cm, b = hit.feet_cm;
+        if (hit.status === 'ok' && hit.surface === staged.start.surface &&
+            Math.hypot(a[0]-b[0],a[1]-b[1]) <= 35 && Math.abs(a[2]-b[2]) <= 20) {
+          // Reclip the first chord against the actual origin and all its gates.
+          const result = this.materialize(hit, staged.target, staged.path, next);
+          if (result.status === 'ok') {
+            this.revision++;
+            return { ...result, route_revision:this.revision, landing_token:prepared.token };
+          }
+        }
+      }
+    }
     // Availability and remaining cooldown are observations, never permanent grants.
     if (this.active.suspended || observation.replan || !isDeepStrictEqual(request.link_states ?? {}, next.link_states) ||
         ['disabled', 'capabilities', 'goal_cm', 'goal_surface', 'goal_snap_xy_cm', 'goal_snap_z_cm',
-          'radius_xy_cm', 'tolerance_z_cm', 'route_style', 'spline_hooks'].some(k => !isDeepStrictEqual(request[k], next[k]))) return this.plan(next);
+          'radius_xy_cm', 'tolerance_z_cm', 'route_style', 'spline_hooks', 'fixed_hooks', 'rapid_ascents',
+          'rapid_descents', 'via_device', 'via_devices', 'allowed_links', 'max_transfers', 'motion_candidates']
+          .some(k => !isDeepStrictEqual(request[k], next[k]))) return this.plan(next);
     const current = this.mesh.locate(next.feet_cm, { surface: next.surface, previous: start.surface });
     if (current.status !== 'ok') return this.plan(next);
     const id = this.mesh.byRef.get(current.surface);
@@ -203,4 +333,41 @@ export class NavigationPlanner {
     this.active = null;
     return this.materialize(current, target, tail, next, observation.compact === true);
   }
+}
+
+function exitPose(move,observation) {
+  const yaw=observation.camera_yaw ?? exitYaw(move);
+  return {camera_yaw:yaw, character_yaw:observation.character_yaw ?? yaw,
+    camera_pitch:observation.camera_pitch ?? 0, velocity_xy_cm_s:observation.velocity_xy_cm_s ?? [0,0],
+    gait:observation.gait ?? 'Run'};
+}
+
+// A frozen suffix can be reused during the transfer only with the same
+// endpoints, scope and predicted pose. Never carry a live link-state grant
+// across a device or publish a suffix before the actual landing check.
+function timedSuffix(current, next, hit) {
+  const {path,request}=current;
+  const first=path.moves[0];
+  if (!path.motion || next.route_style!=='fastest' || next.replan ||
+      Object.keys(request.link_states??{}).length || Object.keys(next.link_states??{}).length ||
+      !isDeepStrictEqual(hit.feet_cm,first.landing_cm)) return null;
+  const moves=path.moves.slice(1).map(m=>({...m,offset:m.offset-first.offset}));
+  const guards=['goal_cm','goal_surface','goal_snap_xy_cm','goal_snap_z_cm','radius_xy_cm',
+    'tolerance_z_cm','instance_id','visit_id','allowed_links','motion_candidates',...revisions];
+  if (guards.some(k=>!isDeepStrictEqual(next[k],request[k]))) return null;
+  const permissions=['capabilities','spline_hooks','fixed_hooks','rapid_ascents','rapid_descents'];
+  if (permissions.some(k=>!isDeepStrictEqual(next[k],request[k])) &&
+      (moves.length || next.capabilities?.length!==0)) return null;
+  const disabled=new Set([...(request.disabled??[]),first.link_id]);
+  if (!isDeepStrictEqual(disabled,new Set(next.disabled)) || next.via_device!=null ||
+      !isDeepStrictEqual(request.via_devices?.slice(1)??[],next.via_devices??[]) ||
+      (next.max_transfers??Infinity)<moves.length ||
+      (next.max_transfers??Infinity)>(request.max_transfers??Infinity)) return null;
+  const guides=path.guides.slice(1), pose=guides[0].motion.pose;
+  if (!isDeepStrictEqual(pose,[next.camera_yaw,next.camera_pitch,next.character_yaw,
+      ...next.velocity_xy_cm_s,next.gait])) return null;
+  const {actor,simulator,character}=path.motion;
+  return {ids:path.ids.slice(first.offset),moves,guides,advance:0,
+    motion:{actor,simulator,character,candidates:0,cached:guides.length,rounds:0,
+      reused_suffix:true,predicted_arrival:true}};
 }
