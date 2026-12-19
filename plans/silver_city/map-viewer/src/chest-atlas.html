@@ -44,6 +44,10 @@ code{font:13px/1.6 Consolas,monospace;font-variant-numeric:tabular-nums}
 footer{background:#101e28;border-top:1px solid var(--line);font-size:12px;color:#acc2cb;padding:9px 18px;justify-content:space-between;flex-wrap:wrap}
 footer button{padding:2px 8px;font-size:12px}dialog{max-width:min(525px,92vw);color:var(--white);background:var(--card);border:1px solid #4e6878;padding:24px;border-radius:12px}dialog::backdrop{background:#03090caa}dialog p{line-height:1.8;color:#ccdbe2}
 .filter{display:flex;gap:5px;align-items:center;font-size:12px;color:var(--muted)}.filter input{width:80px;padding:7px;color:var(--white);font:14px/1.5 Consolas}
+.collections #kind{max-width:210px}.collections .legend{max-height:120px;overflow:auto}
+.collections #detail{max-height:48%;overflow:auto}.collections #detail h2{font-size:16px;overflow-wrap:anywhere}
+.collections .xyz span{font-size:14px}.collections #list button{content-visibility:auto;contain-intrinsic-size:auto 62px}
+.collections #detail code,.collections #list small{white-space:nowrap}
 @media(max-height:710px){#detail{padding:10px 15px}header{padding-block:8px}.tools{padding-block:7px}}
 @media(max-width:940px){main{grid-template-columns:minmax(0,1fr) 302px}.tools{gap:6px;padding:8px}.desk{display:none}.legend{padding:6px}}
 @media(max-width:720px){body{height:auto}main{display:flex;flex-direction:column}#surface{flex:auto;height:55vh;min-height:330px}#list{flex:auto;height:310px}aside{border-top:1px solid var(--line);border-left:0}header{padding:10px;flex-wrap:wrap;gap:8px}h1{font-size:17px}.brand{width:27px}.tools>*{flex:1}.filter{flex:auto}#q{min-width:135px}button,select,input{padding:7px;font-size:13px}.go{flex:auto}footer{padding:10px}.tab{margin-left:auto}.xyz span{font-size:16px}}
@@ -92,8 +96,58 @@ footer button{padding:2px 8px;font-size:12px}dialog{max-width:min(525px,92vw);co
 <script type="application/json" id="data">%%ATLAS%%</script>
 <script>
 'use strict';
-const $=id=>document.getElementById(id), {points,bounds,zoneXY,snapshot}=JSON.parse($('data').textContent);
-if(snapshot){
+const $=id=>document.getElementById(id), {points,bounds,zoneXY,snapshot,collection}=JSON.parse($('data').textContent);
+const layers={
+ focus:['重点收集',p=>p.focus],
+ collections:['全部收集',p=>p.layer==='pickups'||p.layer==='rumors'],
+ pickups:['实物拾取',p=>p.layer==='pickups'],
+ rumors:['坊间流言',p=>p.layer==='rumors'],
+ materials:['采集材料',p=>p.mode==='采集材料'],
+ supplies:['补给与箱子',p=>p.layer==='pickups'&&p.template_id>=2020000],
+ boards:['公告与留言',p=>p.source==='公告'],
+ pins:['思维图钉',p=>p.source==='传送点'],
+ photos:['重现街景',p=>p.layer==='tasks'&&p.kind==='重现街景'],
+ tasks:['区域探索任务',p=>p.sequence_id&&p.layer==='tasks'],
+ areas:['采集区中心',p=>p.layer==='areas'],
+ treasures:['宝箱和邮筒',p=>p.layer==='treasures'],
+ all:['全部图层',()=>true]
+};
+if(collection){
+ document.body.classList.add('collections');
+ document.title=document.querySelector('h1').textContent='白银之城 · 收集地图';
+ $('snapshotTime').textContent='大世界探索　 /　世界坐标 · 厘米';
+ $('versionNote').textContent='PC 1.0.0.17 / .33 点位　·　.25 步行面参考　·　未过滤账号进度';
+ $('scope').length=0;
+ for(const [key,[title,match]] of Object.entries(layers)){
+   $('scope').add(new Option(title+' · '+points.filter(match).length,key))
+ }
+ $('q').placeholder='搜索当前图层的名称、ID 或坐标';
+ $('starter').textContent='主图包裹';
+ $('map').setAttribute('aria-label','大世界收集地图');
+ $('kind').setAttribute('aria-label','按物品或任务名称筛选');
+ $('modes').setAttribute('aria-label','收集分类');
+ $('about').querySelector('h1').textContent='图层与坐标';
+ const help=['默认显示迷失包裹、书信文献、磁声素、画作、特殊物品和坊间流言。切到「全部收集」还能看到采集材料、补给与箱子。',
+ '任务标记、普通公告、传送点、采集区中心和原宝箱图层另列。「全部图层」也包含一处未计入区域进度的锁箱任务。',
+ 'XYZ 单位为厘米，Z 向上。主图步行面仅作参考。复制可保留原始精度，点选重叠标记可循环切换。距离为同场景三维直线距离。',
+ '点位来自 PC 1.0.0.17 配置和 1.0.0.33 客户端场景数据。刷新编号不表示具体周期。未读取账号收集状态，坐标也不代表可站立位置。'];
+ $('about').querySelectorAll('p').forEach((p,i)=>{p.textContent=help[i]||'';p.hidden=!help[i]});
+}
+if(snapshot&&collection){
+ const account=$('account');
+ account.hidden=false;
+ account.setAttribute('aria-label','收集进度');
+ account.length=0;
+ for(const [value,label] of Object.entries({remaining:'隐藏已收集',all:'全部状态',done:'本次已排除',ready:'可收集或待观察',unknown:'状态未知'})){
+   account.add(new Option(label,value))
+ }
+ $('snapshotTime').textContent='收集快照 · '+snapshot.captured_at.slice(0,19).replace('T',' ')+'　/　厘米';
+ $('versionNote').textContent='收集点 '+snapshot.total+'　·　已排除 '+snapshot.excluded+'　·　保留 '+snapshot.remaining+'（未知 '+snapshot.unknown+'）';
+ const help=$('about').querySelectorAll('p');
+ help[3].textContent='仅实物和坊间流言读取账号状态。默认隐藏已收集、已观察及本轮已采的点位，保留未知和未读取图层。宝箱、邮筒等参考图层仍为静态数据。';
+ help[4].hidden=false;
+ help[4].textContent='快照不会自动更新。切换角色、采集或资源刷新后请重新读取。可收集状态不保证可到达。位置来自 PC 1.0.0.17 / .33。';
+}else if(snapshot){
  $('account').hidden=false;
  $('snapshotTime').textContent='账号快照 · '+snapshot.captured_at.slice(0,19).replace('T',' ')+'　/　厘米';
  $('versionNote').textContent='已开 '+snapshot.opened_ids.length+'　·　剩余 '+snapshot.remaining+'　·　未知 '+snapshot.unknown_ids.length+'　/　不自动同步';
@@ -104,6 +158,7 @@ if(snapshot){
  }
 }
 const colors={'直接互动':'#6eedc3','战斗':'#ff806b','解谜':'#ffcd76','开锁':'#c6a3ff','保险箱外观':'#94baff','空中采集':'#ff99d1','密码解谜':'#ffb55d','邮筒':'#c1d0d6'};
+if(collection)Object.assign(colors,collection);
 const c=$('map'),g=c.getContext('2d'),img=new Image(),bg='#0e1922';
 let w,h,cx,cy,sx,sy,axis='xy',sel=null,mode='',rows=[],hits=[],drag=null,fitScale=1;
 const zoneNames=[...new Set(points.map(p=>p.zone))].sort((a,b)=>points.find(p=>p.zone===a).block_id-points.find(p=>p.zone===b).block_id);
@@ -143,9 +198,13 @@ function draw(){
  for(let k=Math.ceil((cy-h/(2*sy))/step(sy))*step(sy);Y(k)>0;k+=step(sy)){
  const y=Y(k);g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();if(y>45&&y<h-27)g.fillText(Math.round(k),6,y-4)}
  hits=[];
- const rad=Math.max(3,Math.min(7,2.8+sx*240+(rows.length<100?1.6:0)));
+ const rad=Math.max(rows.length>900?1.8:3,Math.min(7,(rows.length>900?1.2:2.8)+sx*240+(rows.length<100?1.6:0)));
  for(const p of rows){
  const x=X(px(p)),y=Y(py(p));if(x<0||x>w||y<0||y>h)continue;
+ if(p.diameter_cm&&axis==='xy'){
+   g.beginPath();g.arc(x,y,p.diameter_cm*sx/2,0,Math.PI*2);
+   g.fillStyle='#86df9126';g.fill();g.lineWidth=1;g.strokeStyle='#86df91aa';g.stroke();
+ }
  hits.push({x,y,p});g.beginPath();
  if(p.world_id===100)g.arc(x,y,rad,0,2*Math.PI);else{const a=rad*1.4;g.moveTo(x,y-a);g.lineTo(x+a,y);g.lineTo(x,y+a);g.lineTo(x-a,y);g.closePath()}
  g.strokeStyle='#0b181e';g.lineWidth=1.2;g.fillStyle=color(p);g.fill();g.stroke();
@@ -176,17 +235,21 @@ function draw(){
 function show(){
  const p=sel;
  if(!p){$('detail').innerHTML='没有匹配的点位，请调整筛选条件。';return}
- const coords=p.xyz_cm.map((v,j)=>'<div><small>'+'XYZ'[j]+' · cm</small><span>'+Math.round(v)+'</span></div>').join('');
+ const coords=p.xyz_cm.map((v,j)=>'<div><small>'+'XYZ'[j]+' · cm</small><span>'+(collection?Number(v.toFixed(2)):Math.round(v))+'</span></div>').join('');
  let extra=[];
  if(p.guard_id)extra.push('怪组 '+p.guard_id);
  if(p.battle_id)extra.push('战斗 '+p.battle_id);
  if(p.task_id)extra.push('任务 '+p.task_id);
  if(p.lock_id)extra.push('锁 '+p.lock_id);
  if(p.poi_cm&&p.source==='箱体')extra.push('任务标记 '+p.poi_cm.map(Math.round).join(' / '));
- if(p.source==='任务标记')extra.push('导航中心 '+(p.nav_cm||[]).map(Math.round).join(' / '));
- $('detail').innerHTML='<div class="hrow">'+dot(p)+'<h2>'+p.kind+'</h2><span class="grow"></span><code>#'+p.id+'</code></div>'+
+ if(p.source==='任务标记'&&p.nav_cm)extra.push('导航中心 '+(p.nav_cm||[]).map(Math.round).join(' / '));
+ if(p.observe_id)extra.push('流言 ID '+p.observe_id);
+ if(p.area_id)extra.push('采集区 '+p.area_id);
+ if(p.refresh_id)extra.push('刷新配置 '+p.refresh_id);
+ if(p.compendium_id)extra.push('图鉴 '+p.compendium_id);
+ $('detail').innerHTML='<div class="hrow">'+dot(p)+'<h2>'+escapeText(p.kind)+'</h2><span class="grow"></span><code>#'+p.id+'</code></div>'+
  '<div class="sub">'+p.district+' / '+p.zone+'　·　'+(p.world_id===100?'主场景':'子场景')+' '+p.world_id+'</div>'+
- '<div class="xyz">'+coords+'</div><div style="color:'+color(p)+'">'+(p.account_state?p.account_state+'　/　':'')+p.detail+'</div>'+
+ '<div class="xyz">'+coords+'</div><div style="color:'+color(p)+'">'+(p.account_state?p.account_state+'　/　':'')+escapeText(p.detail)+'</div>'+
  (p.note?'<p>'+escapeText(p.note)+'</p>':'')+(extra.length?'<div class="sub">'+extra.join('　')+'</div>':'')+
  '<div class="hrow" style="margin-top:12px"><button id="copy">复制 XYZ</button><button id="focus">放大定位</button><small class="grow" style="text-align:right">'+p.source+'坐标</small></div>';
  $('copy').onclick=async()=>{
@@ -199,9 +262,9 @@ function distance(p){return !sel||sel.world_id!==p.world_id?Infinity:Math.hypot(
 function listing(){
  const order=$('order').value;
  const arr=rows.slice().sort((a,b)=>order==='height'?b.xyz_cm[2]-a.xyz_cm[2]:order==='near'?distance(a)-distance(b):a.id-b.id);
- $('list').innerHTML=arr.map(p=>'<button data-point="'+p.id+'" class="'+(p===sel?'current':'')+'"><span class="hrow">'+dot(p)+p.zone+' · '+p.kind+
+ $('list').innerHTML=arr.map(p=>'<button data-point="'+(p.uid||p.id)+'" class="'+(p===sel?'current':'')+'"><span class="hrow">'+dot(p)+p.zone+' · '+escapeText(p.kind)+
  '<span class="grow"></span><small>'+(order==='near'?(isFinite(distance(p))?distance(p).toFixed(1)+' m':'异场景'):'#'+p.id)+'</small></span>'+
- '<span class="hrow"><code>'+p.xyz_cm.map(Math.round).join(' / ')+'</code><span class="grow"></span><small>'+(p.opened?'已开':p.account_state==='未知'?'未知':p.mode)+'</small></span></button>').join('');
+ '<span class="hrow"><code>'+p.xyz_cm.map(Math.round).join(' / ')+'</code><span class="grow"></span><small>'+(collection&&snapshot?p.account_state||'未读取':p.opened?'已开':p.account_state==='未知'?'未知':p.mode)+'</small></span></button>').join('');
  $('count').textContent=rows.length;
  const active=$('list').querySelector('.current');
  if(active)$('list').scrollTop=active.offsetTop-$('list').offsetTop;
@@ -210,12 +273,27 @@ function select(p,move){
  sel=p;if(move){cx=px(p);cy=py(p)}
  show();listing();draw()
 }
+function matchesAccount(p,a){
+ if(!snapshot||a==='all')return true;
+ if(a==='remaining')return p.collected!==true;
+ if(a==='done')return p.collected===true;
+ if(a==='ready')return p.ready===true;
+ return p.account_state==='未知'
+}
 function scoped(){
  const s=$('scope').value,a=$('account').value;
+ if(collection)return points.filter(p=>layers[s][1](p)&&matchesAccount(p,a));
  return points.filter(p=>(!s||(s==='常规'?[200,201,202,203].includes(p.template_id):p.source===s))&&
  (!snapshot||a==='all'||(a==='remaining'?p.opened!==true:p.account_state===a)))
 }
 function kinds(){
+ if(collection&&snapshot){
+  const subset=points.filter(p=>matchesAccount(p,$('account').value));
+  for(const o of $('scope').options){
+   const [label,match]=layers[o.value];
+   o.textContent=label+' · '+subset.filter(match).length
+  }
+ }
  $('kind').length=1;
  for(const k of new Set(scoped().map(p=>p.kind)))$('kind').add(new Option(k,k))
 }
@@ -225,11 +303,11 @@ function filter(){
  const base=scoped().filter(p=>(!kind||kind===p.kind)&&(!zone||p.zone===zone)&&
  (!world||(world==='sub'?p.world_id!==100:p.world_id===+world))&&
  (!lo||p.xyz_cm[2]>=+lo)&&(!hi||p.xyz_cm[2]<=+hi)&&
- terms.every(t=>['#'+p.id,p.district,p.zone,p.kind,p.mode,p.detail,p.note,p.template_id,p.battle_id,p.task_id,p.guard_id,p.lock_id,p.poi_id,p.unlock_params,...p.xyz_cm].join(' ').toLowerCase().includes(t)));
+ terms.every(t=>['#'+p.id,p.district,p.zone,p.kind,p.mode,p.detail,p.note,p.template_id,p.observe_id,p.area_id,p.compendium_id,p.rewards?.map(r=>r.item_id),p.battle_id,p.task_id,p.guard_id,p.lock_id,p.poi_id,p.unlock_params,...p.xyz_cm].join(' ').toLowerCase().includes(t)));
  const counts={};for(const p of base)counts[p.mode]=(counts[p.mode]||0)+1;
  const modes=['',...Object.keys(colors).filter(m=>counts[m]||m===mode)];
  $('modes').innerHTML=modes.map(m=>'<button data-mode="'+m+'" aria-pressed="'+(mode===m)+'">'+
- (m?'<i style="--dot:'+colors[m]+'"></i>'+m:'全部方式')+' <b>'+(m?counts[m]||0:base.length)+'</b></button>').join('');
+ (m?'<i style="--dot:'+colors[m]+'"></i>'+m:collection?'全部分类':'全部方式')+' <b>'+(m?counts[m]||0:base.length)+'</b></button>').join('');
  rows=base.filter(p=>!mode||p.mode===mode);
  if(!rows.includes(sel))sel=rows[0]||null;
  $('hover').hidden=true;show();listing();fit()
@@ -240,20 +318,20 @@ function chooseAxis(a){
  $('hover').hidden=true;fit()
 }
 function reset(starter){
- $('account').value=starter&&snapshot?'未开·已解锁':'remaining';
+ $('account').value=starter&&snapshot?(collection?'ready':'未开·已解锁'):'remaining';
  for(const id of ['zone','q','low','high'])$(id).value='';
- $('scope').value='箱体';$('world').value=starter?'100':'';$('order').value='id';mode=starter?'直接互动':'';
+ $('scope').value=collection?'focus':'箱体';$('world').value=starter?'100':'';$('order').value='id';mode=starter?(collection?'迷失包裹':'直接互动'):'';
  sel=null;kinds();chooseAxis('xy');filter()
 }
 $('labels').onclick=()=>{$('labels').setAttribute('aria-pressed',String($('labels').getAttribute('aria-pressed')!=='true'));draw()};
 $('scope').onchange=()=>{if(['任务标记','邮筒'].includes($('scope').value))$('account').value='remaining';mode='';kinds();filter()};
 $('account').onchange=()=>{if(['任务标记','邮筒'].includes($('scope').value))$('scope').value='箱体';mode='';kinds();filter()};
-for(const id of ['zone','kind','world'])$(id).onchange=filter;
+for(const id of ['zone','kind','world'])$(id).onchange=()=>{if(collection&&id==='kind')mode='';filter()};
 for(const id of ['q','low','high'])$(id).oninput=filter;
 $('order').onchange=listing;
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b){mode=mode===b.dataset.mode?'':b.dataset.mode;filter()}};
 $('axes').onclick=e=>{if(e.target.dataset.axis)chooseAxis(e.target.dataset.axis)};
-$('list').onclick=e=>{const b=e.target.closest('button');if(b)select(rows.find(p=>p.id===+b.dataset.point),true)};
+$('list').onclick=e=>{const b=e.target.closest('button');if(b)select(rows.find(p=>String(p.uid||p.id)===b.dataset.point),true)};
 $('reset').onclick=()=>reset(false);$('starter').onclick=()=>reset(true);$('more').onclick=()=>$('about').showModal();
 function zoom(x,y,factor){
  const k=Math.max(.25*fitScale/sx,Math.min(factor,Math.max(150*fitScale,.3)/sx));
@@ -270,7 +348,7 @@ c.onpointermove=e=>{
  if(drag){cx=drag.cx-(x-drag.x)/sx;cy=drag.cy+(y-drag.y)/sy;draw();return}
  const nearby=closePoints(x,y),p=nearby[0]?.p,t=$('hover');
  c.style.cursor=p?'pointer':'grab';t.hidden=!p;
- if(p){t.innerHTML=dot(p)+' '+p.zone+' · '+p.kind+' #'+p.id+'<br>'+p.detail+
+ if(p){t.innerHTML=dot(p)+' '+p.zone+' · '+escapeText(p.kind)+' #'+p.id+'<br>'+escapeText(p.detail)+
  '<br><code>XYZ　'+p.xyz_cm.map(Math.round).join(' / ')+'</code>'+(nearby.length>1?'<br><small>附近 '+nearby.length+' 个，点击可切换</small>':'');
  t.style.left=Math.max(2,Math.min(w-t.offsetWidth-5,x+16))+'px';t.style.top=Math.max(2,y+t.offsetHeight+26>h?y-t.offsetHeight-10:y+17)+'px'}
 };
@@ -283,11 +361,16 @@ c.onpointercancel=()=>{drag=null};c.onpointerleave=()=>{$('hover').hidden=true};
 $('download').onclick=()=>{
  const lines=[['id','kind','mode','detail','district','zone','world_id','x_cm','y_cm','z_cm','source','template_id','unlock_type','unlock_params','guard_id','battle_id','task_id','lock_id','poi_x_cm','poi_y_cm','poi_z_cm','note'],
  ...rows.map(p=>[p.id,p.kind,p.mode,p.detail,p.district,p.zone,p.world_id,...p.xyz_cm,p.source,p.template_id,p.unlock_type,p.unlock_params,p.guard_id,p.battle_id,p.task_id,p.lock_id,...(p.poi_cm||['','','']),p.note])];
+ if(collection){
+   lines[0].push('uid','observe_id','area_id','refresh_id','compendium_id','nav_x_cm','nav_y_cm','nav_z_cm');
+   rows.forEach((p,i)=>lines[i+1].push(p.uid,p.observe_id,p.area_id,p.refresh_id,p.compendium_id,...(p.nav_cm||['','',''])))
+ }
  if(snapshot){lines[0].push('account_state','captured_at');rows.forEach((p,i)=>lines[i+1].push(p.account_state||'未读取',snapshot.captured_at))}
  const csv=lines.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));a.download='白银之城-坐标-'+rows.length+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 };
-img.onload=draw;img.src='data:image/webp;base64,%%TERRAIN%%';
+const terrainUrl='data:image/webp;base64,%%TERRAIN%%';
+if(!terrainUrl.endsWith(',')){img.onload=draw;img.src=terrainUrl}
 kinds();filter();new ResizeObserver(resize).observe($('surface'));
 </script>
 </html>
