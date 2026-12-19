@@ -1,0 +1,610 @@
+{
+  "schema": "silver_pc_mixed_route.v1",
+  "client": "1.0.0.36",
+  "map": {
+    "map_id": "SP_OW_Main",
+    "map_version": "1.0.0.28",
+    "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+    "coverage_complete": false,
+    "evidence": "reconstructed_collision",
+    "agent": {
+      "height_m": 1.5,
+      "radius_m": 0.38,
+      "max_step_m": 0.30000000000000004,
+      "slope_degrees": 44
+    },
+    "default_route_style": "stable",
+    "vault_revision": "106fbff53e6eb02e6860fc925a4cb14ad729e0b13468c6ecc98eeabd9a9ec517",
+    "spline_hook_revision": "ff27a75f55a596b16b00d222353fc4fca23355e034057b27d891085de93ab6c0",
+    "fixed_hook_revision": "229672031e9acdb2e7fe76244930b9af218454becbc046b11a4acbb17fec2889",
+    "rapid_ascent_revision": "e7e9456c46c55ccee5992bec8f2a1e2880cee61657053d7d353ab1ddcf7f4a8f",
+    "rapid_descent_revision": "4740cebece2e1e463842f0239b7d7ff1862eb9c45eb895f00e78aac2fef6b2f7",
+    "polygons": 422316,
+    "regions": 27314,
+    "spline_hook_directions": 103,
+    "unplaced_spline_directions": 83,
+    "fixed_hook_links": 214,
+    "unplaced_fixed_hooks": 182,
+    "rapid_ascent_links": 309,
+    "unplaced_ascents": 5,
+    "rapid_descent_links": 27,
+    "unplaced_descents": 5,
+    "directed_entrances": 11590,
+    "link_count": 404,
+    "directed_vault_candidates": 261606
+  },
+  "actor": "xyz-76eb9a6a46d5",
+  "video": {
+    "frames": 2059,
+    "fps": 24,
+    "encoder_duplicates": 3,
+    "duration_s": 85.79166666666667,
+    "annotated_sha256": "5ebaa4598cd65d2fe4f880596e560422fc1e80b10efdb2725396b22dce703e84"
+  },
+  "definitions": {
+    "ground": "Distance from the recorded XY poses for each ground drive, excluding transfers.",
+    "gap": "Horizontal offset from ordered ground centerline on active control frames. Device frames excluded.",
+    "clock": "Video time from monotonic clock. Drive timestamps aligned via UTC header. F request time equals sent callback time minus key duration.",
+    "elapsed": "Start callback to end of the last ground drive, including planning, device use and release.",
+    "stationary": "Stationary samples between first and last game-reported horizontal speed above 10 cm/s on each ground leg."
+  },
+  "start_cm": [
+    142951.177497,
+    34710.247134,
+    32126.194961
+  ],
+  "goal_cm": [
+    142625,
+    18755.00030517578,
+    31870.00732421875
+  ],
+  "actual_cm": [
+    142596.243654,
+    18758.725265,
+    31863.741392
+  ],
+  "error_xy_cm": 28.996599127557992,
+  "error_z_cm": 6.265932218750095,
+  "endpoint_ok": true,
+  "elapsed_s": 83.0333,
+  "planned_ground_m": 293.687,
+  "actual_ground_m": 283.631,
+  "observed_ground_frames": 1127,
+  "interior_stationary_frames": 0,
+  "mean_gap_cm": 10.221,
+  "p95_gap_cm": 28.634,
+  "peak_gap_cm": 39.602,
+  "all_released": true,
+  "stopped": true,
+  "stages": [
+    {
+      "stage": 0,
+      "link_id": "SMHook|special:100001001001:30059|type3",
+      "setup_id": 30059,
+      "kind": "SMHook",
+      "direction": null,
+      "presses": 1,
+      "origin_cm": [
+        146873.237004,
+        32433.538108,
+        32165.765976
+      ],
+      "landing_cm": [
+        146093.855043,
+        32180.042403,
+        32709.101168
+      ],
+      "expected_cm": [
+        146093.82395775805,
+        32180.006235753986,
+        32713.827514648438
+      ],
+      "surface": 6452374,
+      "check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.0477,
+        "delta_z_cm": -4.7263,
+        "position_ok": true
+      },
+      "timing": {
+        "from_selection_ms": 53.264,
+        "final_sample_age_ms": 16.92,
+        "speed_before_f_cm_s": 33.265,
+        "stationary_before_f": false
+      },
+      "f_request_s": 15.0728,
+      "first_air_ms": 311.63,
+      "first_ground_ms": 1109.3,
+      "confirmed_s": 16.6944,
+      "confirmed_ms": 1611.02,
+      "next_plan_ms": 158.25,
+      "next_input_ms": 472.1,
+      "next_w_or_f_ms": 472.1,
+      "next_kind": "F",
+      "next_motion_ms": null
+    },
+    {
+      "stage": 1,
+      "link_id": "SMFP|special:100001001001:30073|B_to_A",
+      "setup_id": 30073,
+      "kind": "SMFP",
+      "direction": "B_to_A",
+      "presses": 1,
+      "origin_cm": [
+        146093.855043,
+        32180.042403,
+        32709.101168
+      ],
+      "landing_cm": [
+        143902.746487,
+        31068.598902,
+        32343.721632
+      ],
+      "expected_cm": [
+        143902.05078125,
+        31068.606567382812,
+        32343.826293945312
+      ],
+      "surface": 6452491,
+      "check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.6957,
+        "delta_z_cm": -0.1047,
+        "position_ok": true
+      },
+      "timing": {
+        "from_selection_ms": 34.057,
+        "final_sample_age_ms": 13.711,
+        "speed_before_f_cm_s": 0.0,
+        "stationary_before_f": true
+      },
+      "f_request_s": 17.1665,
+      "first_air_ms": 356.94,
+      "first_ground_ms": 4361.19,
+      "confirmed_s": 21.88,
+      "confirmed_ms": 4706.5,
+      "next_plan_ms": 181.38,
+      "next_input_ms": 1046.2,
+      "next_w_or_f_ms": 1533.8,
+      "next_kind": "walk",
+      "next_motion_ms": 1564.2
+    },
+    {
+      "stage": 2,
+      "link_id": "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+      "setup_id": 30145,
+      "kind": "SMRapidAscent",
+      "direction": null,
+      "presses": 1,
+      "origin_cm": [
+        135839.773486,
+        19747.169812,
+        32120.613622
+      ],
+      "landing_cm": [
+        135696.236764,
+        20201.375512,
+        33242.505122
+      ],
+      "expected_cm": [
+        135696.240234375,
+        20201.37481689453,
+        33243.82629394531
+      ],
+      "surface": 6683908,
+      "check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.0035,
+        "delta_z_cm": -1.3212,
+        "position_ok": true
+      },
+      "timing": {
+        "from_selection_ms": 54.02,
+        "final_sample_age_ms": 16.09,
+        "speed_before_f_cm_s": 150.0,
+        "stationary_before_f": false
+      },
+      "f_request_s": 50.6471,
+      "first_air_ms": 112.77,
+      "first_ground_ms": 3158.33,
+      "confirmed_s": 55.2641,
+      "confirmed_ms": 4608.5,
+      "next_plan_ms": 55.11,
+      "next_input_ms": 709.4,
+      "next_w_or_f_ms": 1134.8,
+      "next_kind": "walk",
+      "next_motion_ms": 1175.6
+    },
+    {
+      "stage": 3,
+      "link_id": "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target",
+      "setup_id": 30142,
+      "kind": "SMRapidAscent",
+      "direction": null,
+      "presses": 1,
+      "origin_cm": [
+        138448.480137,
+        20303.95718,
+        33170.852089
+      ],
+      "landing_cm": [
+        138581.494766,
+        19861.477966,
+        34317.53755
+      ],
+      "expected_cm": [
+        138581.494140625,
+        19861.477661132812,
+        34323.82507324219
+      ],
+      "surface": 6684858,
+      "check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.0007,
+        "delta_z_cm": -6.2875,
+        "position_ok": true
+      },
+      "timing": {
+        "from_selection_ms": 29.654,
+        "final_sample_age_ms": 13.736,
+        "speed_before_f_cm_s": 150.0,
+        "stationary_before_f": false
+      },
+      "f_request_s": 61.9665,
+      "first_air_ms": 105.23,
+      "first_ground_ms": 3209.83,
+      "confirmed_s": 66.5914,
+      "confirmed_ms": 4612.33,
+      "next_plan_ms": 29.05,
+      "next_input_ms": 656.5,
+      "next_w_or_f_ms": 667.4,
+      "next_kind": "walk",
+      "next_motion_ms": 723.4
+    },
+    {
+      "stage": 4,
+      "link_id": "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target",
+      "setup_id": 30138,
+      "kind": "SMRapidDescent",
+      "direction": null,
+      "presses": 1,
+      "origin_cm": [
+        140464.300778,
+        18943.169522,
+        34285.688637
+      ],
+      "landing_cm": [
+        141354.078206,
+        18958.553931,
+        31870.257464
+      ],
+      "expected_cm": [
+        141353.99169921875,
+        18959.251403808594,
+        31866.500854492188
+      ],
+      "surface": 6759600,
+      "check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.7028,
+        "delta_z_cm": 3.7566,
+        "position_ok": true
+      },
+      "timing": {
+        "from_selection_ms": 42.34,
+        "final_sample_age_ms": 11.962,
+        "speed_before_f_cm_s": 103.818,
+        "stationary_before_f": false
+      },
+      "f_request_s": 72.7033,
+      "first_air_ms": 105.68,
+      "first_ground_ms": 3957.69,
+      "confirmed_s": 78.6704,
+      "confirmed_ms": 5958.4,
+      "next_plan_ms": 12.16,
+      "next_input_ms": 622.4,
+      "next_w_or_f_ms": 632.6,
+      "next_kind": "walk",
+      "next_motion_ms": 689.4
+    }
+  ],
+  "walks": [
+    {
+      "stage": 0,
+      "episode": "c454dd44e57a4bee9fe49ceb9343dfb8",
+      "active_start_s": 1.6518,
+      "active_end_s": 15.0191,
+      "w_down_s": 1.6624,
+      "first_motion_s": 1.7186,
+      "last_motion_s": 15.0191,
+      "path_xy_cm": 5884.741,
+      "reported_active_ms": 13380.866,
+      "frames": 267,
+      "interior_stationary_frames": 0,
+      "interior_min_speed_cm_s": 39.832,
+      "gait_changes": [
+        {
+          "s": 1.6518,
+          "name": "run"
+        },
+        {
+          "s": 2.4721,
+          "name": "sprint"
+        },
+        {
+          "s": 7.1718,
+          "name": "walk"
+        },
+        {
+          "s": 9.0205,
+          "name": "run"
+        },
+        {
+          "s": 9.3193,
+          "name": "sprint"
+        },
+        {
+          "s": 11.2674,
+          "name": "walk"
+        },
+        {
+          "s": 11.3689,
+          "name": "run"
+        },
+        {
+          "s": 11.5192,
+          "name": "walk"
+        },
+        {
+          "s": 12.5182,
+          "name": "run"
+        },
+        {
+          "s": 12.7198,
+          "name": "walk"
+        }
+      ],
+      "max_abs_yaw_step_deg": 7.313,
+      "max_interval_ms": 101.51,
+      "p95_gap_cm": 30.834,
+      "peak_gap_cm": 39.602,
+      "peak_s": 12.5683,
+      "released": true,
+      "sha256": "adac3a2d172d196030e3e855d95e0902ad588a63f8f087668d48da8bc2469987"
+    },
+    {
+      "stage": 2,
+      "episode": "9e399d2d243043eba218c34d812820b5",
+      "active_start_s": 22.9262,
+      "active_end_s": 50.5927,
+      "w_down_s": 23.4138,
+      "first_motion_s": 23.4442,
+      "last_motion_s": 50.5927,
+      "path_xy_cm": 16101.817,
+      "reported_active_ms": 27683.02,
+      "frames": 553,
+      "interior_stationary_frames": 0,
+      "interior_min_speed_cm_s": 150.0,
+      "gait_changes": [
+        {
+          "s": 22.9262,
+          "name": "run"
+        },
+        {
+          "s": 23.996,
+          "name": "sprint"
+        },
+        {
+          "s": 24.5943,
+          "name": "walk"
+        },
+        {
+          "s": 24.6932,
+          "name": "run"
+        },
+        {
+          "s": 24.7446,
+          "name": "sprint"
+        },
+        {
+          "s": 26.8466,
+          "name": "walk"
+        },
+        {
+          "s": 28.2423,
+          "name": "run"
+        },
+        {
+          "s": 28.5431,
+          "name": "sprint"
+        },
+        {
+          "s": 32.5419,
+          "name": "walk"
+        },
+        {
+          "s": 32.6417,
+          "name": "run"
+        },
+        {
+          "s": 32.8419,
+          "name": "sprint"
+        },
+        {
+          "s": 41.5923,
+          "name": "walk"
+        },
+        {
+          "s": 41.6909,
+          "name": "run"
+        },
+        {
+          "s": 42.2393,
+          "name": "sprint"
+        },
+        {
+          "s": 47.9401,
+          "name": "walk"
+        }
+      ],
+      "max_abs_yaw_step_deg": 6.602,
+      "max_interval_ms": 84.16,
+      "p95_gap_cm": 26.032,
+      "peak_gap_cm": 37.317,
+      "peak_s": 25.6939,
+      "released": true,
+      "sha256": "21156a195dc5add4d66b0cd4e5eff7fa9be84577ce30642364416ecfd680897a"
+    },
+    {
+      "stage": 3,
+      "episode": "5f0a8297000a44f1a3a7dab154f2d8ea",
+      "active_start_s": 55.9735,
+      "active_end_s": 61.9365,
+      "w_down_s": 56.3989,
+      "first_motion_s": 56.4397,
+      "last_motion_s": 61.9365,
+      "path_xy_cm": 2843.726,
+      "reported_active_ms": 5961.529,
+      "frames": 120,
+      "interior_stationary_frames": 0,
+      "interior_min_speed_cm_s": 104.159,
+      "gait_changes": [
+        {
+          "s": 55.9735,
+          "name": "run"
+        },
+        {
+          "s": 57.0908,
+          "name": "sprint"
+        },
+        {
+          "s": 57.5418,
+          "name": "run"
+        },
+        {
+          "s": 58.142,
+          "name": "sprint"
+        },
+        {
+          "s": 60.9358,
+          "name": "walk"
+        }
+      ],
+      "max_abs_yaw_step_deg": 5.902,
+      "max_interval_ms": 66.2,
+      "p95_gap_cm": 32.894,
+      "peak_gap_cm": 39.088,
+      "peak_s": 57.7917,
+      "released": true,
+      "sha256": "f3c49bb7f4440fb78799c35743ff44c5b928e263a49d78ebaba594c1be7fd28c"
+    },
+    {
+      "stage": 4,
+      "episode": "4e32c8c77e6649ae975fda89346df0ef",
+      "active_start_s": 67.2479,
+      "active_end_s": 72.6606,
+      "w_down_s": 67.2588,
+      "first_motion_s": 67.3148,
+      "last_motion_s": 72.6606,
+      "path_xy_cm": 2274.102,
+      "reported_active_ms": 5422.868,
+      "frames": 109,
+      "interior_stationary_frames": 0,
+      "interior_min_speed_cm_s": 76.554,
+      "gait_changes": [
+        {
+          "s": 67.2479,
+          "name": "run"
+        },
+        {
+          "s": 67.6649,
+          "name": "walk"
+        },
+        {
+          "s": 68.5649,
+          "name": "run"
+        },
+        {
+          "s": 68.6652,
+          "name": "walk"
+        },
+        {
+          "s": 68.765,
+          "name": "run"
+        },
+        {
+          "s": 68.9151,
+          "name": "walk"
+        },
+        {
+          "s": 69.0152,
+          "name": "run"
+        },
+        {
+          "s": 69.2651,
+          "name": "sprint"
+        },
+        {
+          "s": 71.6684,
+          "name": "walk"
+        }
+      ],
+      "max_abs_yaw_step_deg": 4.263,
+      "max_interval_ms": 66.83,
+      "p95_gap_cm": 34.007,
+      "peak_gap_cm": 38.237,
+      "peak_s": 68.1653,
+      "released": true,
+      "sha256": "77a185876b972fd409d81d27d7871244adca02bef1d37c6c9745f53220caa918"
+    },
+    {
+      "stage": 5,
+      "episode": "124a43c2289e43fca64d8eba463df2b7",
+      "active_start_s": 79.2928,
+      "active_end_s": 83.1603,
+      "w_down_s": 79.303,
+      "first_motion_s": 79.3598,
+      "last_motion_s": 82.86,
+      "path_xy_cm": 1258.745,
+      "reported_active_ms": 3870.088,
+      "frames": 78,
+      "interior_stationary_frames": 0,
+      "interior_min_speed_cm_s": 10.81,
+      "gait_changes": [
+        {
+          "s": 79.2928,
+          "name": "run"
+        },
+        {
+          "s": 79.9613,
+          "name": "sprint"
+        },
+        {
+          "s": 81.1584,
+          "name": "walk"
+        }
+      ],
+      "max_abs_yaw_step_deg": 2.583,
+      "max_interval_ms": 67.03,
+      "p95_gap_cm": 7.396,
+      "peak_gap_cm": 8.102,
+      "peak_s": 79.6099,
+      "released": true,
+      "sha256": "571293db7d59565d7df1976c443b2f8e60d7dc92f9fd1a1085ce46446433c7f1"
+    }
+  ],
+  "direction_windows": {
+    "B_to_A": 48
+  },
+  "start_utc": "2026-12-19T15:51:53.614115+00:00",
+  "route_goal": "30059 -> 30073 B to A -> 30145 -> 30142 -> 30138 -> ground goal",
+  "evidence": {
+    "events.jsonl": "6c19c24b5a746debb76811ba873bc9f99b77342260569a1c25ab719b8fefa02d",
+    "flight.jsonl": "17c0f270ca6fb89209381b9cf1c83a5e95a78d2b7b318b54619cebf36b6ee6ab",
+    "plan-0.json": "2c9899c63c26770dff225c386f53e54e2a7a9db981e80e6e55afea00255e7f21",
+    "trip.json": "b203391377cf5d18d3690d9b8cb71c96f92e05adde150fe9133922c51f005d4f",
+    "video.json": "7850bb1581a73f3e5b7b43dd4f0c5ae64e334c6bcb1f433cbdaab93e36d7a3e0",
+    "result.json": "24fa48d551e46eb14ccd62b0de7a1d741ae752c6ce89c217490fc88dde52174a",
+    "passive-end.json": "c9a61fc53cb87a7d180200490ea7c3da42a08f9f0a307b10ac28cb753206a9d7"
+  }
+}

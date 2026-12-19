@@ -1,0 +1,267 @@
+{
+  "schema": "silver_pc_axis_field.v1",
+  "date_local": "2026-12-20",
+  "client": "1.0.0.36",
+  "map_id": "SP_OW_Main",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "actor": "xyz-76eb9a6a46d5",
+  "target_cm": [
+    142625,
+    18755.00030517578,
+    31870.00732421875
+  ],
+  "radius_xy_cm": 35,
+  "tolerance_z_cm": 20,
+  "protocol": "pc_forward_axis.v1",
+  "directions": [
+    "SMHook|special:100001001001:30059|type3",
+    "SMFP|special:100001001001:30073|B_to_A",
+    "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+    "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target",
+    "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target"
+  ],
+  "timing": "Seconds from navigation start including plans and transfers. walk_end_s includes a missed stop. elapsed_s requires a settled arrival in tolerance.",
+  "trials": [
+    {
+      "label": "stable_prefetch",
+      "style": "stable",
+      "route_m": 293.4353,
+      "initial_planning_s": 0.2853,
+      "fifth_landing_s": 75.0456,
+      "first_inside_s": 78.4553,
+      "final_xy_cm": 31.0621,
+      "final_dz_cm": -6.2659,
+      "ok": true,
+      "elapsed_s": 79.4857,
+      "presses": 5,
+      "gait_timeouts": 0,
+      "stationary": true,
+      "released": true,
+      "walk_end_s": 79.4857,
+      "start_cm": [
+        142980.566721,
+        34706.78182,
+        32126.274808
+      ],
+      "start_yaw_pitch_deg": [
+        36.442024,
+        -1.917692
+      ],
+      "landings": [
+        {
+          "setup_id": 30059,
+          "from_start_s": 15.5638,
+          "leg_s": 15.5638,
+          "press_to_landing_s": 1.5614,
+          "reused": true
+        },
+        {
+          "setup_id": 30073,
+          "from_start_s": 20.3339,
+          "leg_s": 4.7702,
+          "press_to_landing_s": 4.7201,
+          "reused": true
+        },
+        {
+          "setup_id": 30145,
+          "from_start_s": 53.0463,
+          "leg_s": 32.7124,
+          "press_to_landing_s": 4.6102,
+          "reused": true
+        },
+        {
+          "setup_id": 30142,
+          "from_start_s": 63.5464,
+          "leg_s": 10.5001,
+          "press_to_landing_s": 4.6104,
+          "reused": true
+        },
+        {
+          "setup_id": 30138,
+          "from_start_s": 75.0456,
+          "leg_s": 11.4992,
+          "press_to_landing_s": 5.9614,
+          "reused": true
+        }
+      ],
+      "hashes": {
+        "result.json": "d65a150b4f9b21136e0d6608b0a94abf6ac1260653e0fe02e9222ebd2936132c",
+        "events.jsonl": "695dbd14e5cd6a35a580e7bff7afe6d61700d404aab2357c228879b9f4e76a5a",
+        "flight.jsonl": "eee71d76426e3477740841b6a01da1f75f5c440d88142637e758c159800d3f91",
+        "passive-end.json": "ff8d82576782d701a8b113a750df7fe53d9a5d5631b9c5c1138aadc898ee5f4d"
+      }
+    },
+    {
+      "label": "fastest_prior",
+      "style": "fastest",
+      "route_m": 279.1283,
+      "initial_planning_s": 2.4169,
+      "fifth_landing_s": 79.4959,
+      "first_inside_s": 81.6781,
+      "final_xy_cm": 127.3877,
+      "final_dz_cm": -6.2659,
+      "ok": false,
+      "elapsed_s": null,
+      "presses": 5,
+      "gait_timeouts": 4,
+      "stationary": true,
+      "released": true,
+      "walk_end_s": null,
+      "start_cm": [
+        143019.954936,
+        34707.192975,
+        32126.334262
+      ],
+      "start_yaw_pitch_deg": [
+        36.463783,
+        -1.917475
+      ],
+      "landings": [
+        {
+          "setup_id": 30059,
+          "from_start_s": 17.3843,
+          "leg_s": 17.3843,
+          "press_to_landing_s": 1.6749,
+          "reused": true
+        },
+        {
+          "setup_id": 30073,
+          "from_start_s": 22.2688,
+          "leg_s": 4.8846,
+          "press_to_landing_s": 4.7878,
+          "reused": true
+        },
+        {
+          "setup_id": 30145,
+          "from_start_s": 59.6092,
+          "leg_s": 37.3404,
+          "press_to_landing_s": 4.6253,
+          "reused": true
+        },
+        {
+          "setup_id": 30142,
+          "from_start_s": 69.6348,
+          "leg_s": 10.0256,
+          "press_to_landing_s": 4.6649,
+          "reused": true
+        },
+        {
+          "setup_id": 30138,
+          "from_start_s": 79.4959,
+          "leg_s": 9.861,
+          "press_to_landing_s": 5.9634,
+          "reused": true
+        }
+      ],
+      "hashes": {
+        "result.json": "c46ed902eb2c5ea1b01f01de7e5b0c8e2fe3737465a8458dfd72e3ebe297ad39",
+        "events.jsonl": "32c9ba254af7867bd302bef39da8ecd9f9e50463c4c4ad69391173241391c48c",
+        "flight.jsonl": "de330394fc5c419fab418892ad2a62b28d76b3475c4bf8d5199643da32028861",
+        "passive-end.json": "287f4f5545404e3d3b04aacdc44763f0280e30e7c055a3c9b44bffb420bfef46"
+      }
+    },
+    {
+      "label": "fastest_axis",
+      "style": "fastest",
+      "route_m": 279.0079,
+      "initial_planning_s": 1.5721,
+      "fifth_landing_s": 69.8634,
+      "first_inside_s": 72.2729,
+      "final_xy_cm": 38.3353,
+      "final_dz_cm": -3.9562,
+      "ok": false,
+      "elapsed_s": null,
+      "presses": 5,
+      "gait_timeouts": 0,
+      "stationary": true,
+      "released": true,
+      "walk_end_s": 73.7577,
+      "start_cm": [
+        143031.987401,
+        34706.562593,
+        32126.18113
+      ],
+      "start_yaw_pitch_deg": [
+        36.47118,
+        -1.926808
+      ],
+      "landings": [
+        {
+          "setup_id": 30059,
+          "from_start_s": 13.7264,
+          "leg_s": 13.7264,
+          "press_to_landing_s": 1.5725,
+          "reused": true
+        },
+        {
+          "setup_id": 30073,
+          "from_start_s": 18.5069,
+          "leg_s": 4.7805,
+          "press_to_landing_s": 4.714,
+          "reused": true
+        },
+        {
+          "setup_id": 30145,
+          "from_start_s": 48.7919,
+          "leg_s": 30.285,
+          "press_to_landing_s": 4.6218,
+          "reused": true
+        },
+        {
+          "setup_id": 30142,
+          "from_start_s": 59.8031,
+          "leg_s": 11.0113,
+          "press_to_landing_s": 4.625,
+          "reused": true
+        },
+        {
+          "setup_id": 30138,
+          "from_start_s": 69.8634,
+          "leg_s": 10.0603,
+          "press_to_landing_s": 5.9617,
+          "reused": true
+        }
+      ],
+      "hashes": {
+        "result.json": "bce3c8396b67e106ba36343e307268d0d5ee3df67750c4591f37b4d2668ba17a",
+        "events.jsonl": "1fbe50b31c725505876700fd6ebef45e3b3caf60b5fbd52bdabff2e0f8e76c30",
+        "flight.jsonl": "314e99f15ffd56e56a6184e47dccdfdacca3cf68a4f779be07066d362561b637",
+        "passive-end.json": "3919fcc8190b601e6c3de272c99f97d61a3d7cf6d02a10c140443a306953af7d"
+      }
+    }
+  ],
+  "axis_input": {
+    "strengths": {
+      "stop": 0,
+      "walk": 0.35,
+      "run": 0.9,
+      "sprint": 1.0
+    },
+    "observed_walk_frames": 60,
+    "observed_sprint_frames": 664,
+    "axis_changes_including_stops": 52,
+    "walk_requests": 8,
+    "walk_seen_before_next_edge": 4,
+    "sprint_neutralizations": 7,
+    "sprint_wait_frames": 21,
+    "on_foot_key_events": 0,
+    "closest_xy_cm": 0.6427,
+    "correction": "no_feasible_prediction",
+    "plan_sha256": "4df524bf7dce4418dcb00032bbbdd4cff8abfde8d58e26a08d2366113dae5d09",
+    "drive_sha256": [
+      "09c9a861deb8625fad48e33a5163256219ec8858afa006494c4e606757e82e3f",
+      "ed917fece6a90fb4c4d77882e992974b40a61644650d272fc8c4b6de336e2877",
+      "9dabb37780c1359c985abdb639901a944360f0e4a445f721418fc6465e23029e",
+      "c35de55f8a546a208b1bb60b08b1556a1a4dbd1339cf034776794ec3c6b387b2",
+      "899e3ba1b3ec9083789e08c48d4ef81df856baa9d937c604ce5b12881483e4f4"
+    ]
+  },
+  "comparison": {
+    "start_xy_cm": 51.4211,
+    "settled_savings_s": null,
+    "to_stop_saved_s": 5.728,
+    "prior_fastest_initial_saved_s": 0.8448,
+    "prior_fastest_start_xy_cm": 12.049
+  }
+}

@@ -1,0 +1,427 @@
+{
+  "schema": "pc_device_continuous_handoff.v1",
+  "client": "1.0.0.36",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "actor": "xyz-76eb9a6a46d5",
+  "revisions": {
+    "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+    "vault_revision": "106fbff53e6eb02e6860fc925a4cb14ad729e0b13468c6ecc98eeabd9a9ec517",
+    "spline_hook_revision": "ff27a75f55a596b16b00d222353fc4fca23355e034057b27d891085de93ab6c0",
+    "fixed_hook_revision": "229672031e9acdb2e7fe76244930b9af218454becbc046b11a4acbb17fec2889",
+    "rapid_ascent_revision": "3abf01cc358d9bf84070a517c6cf7e04c87b8b04071a39d0d1d42d0282666d86",
+    "rapid_descent_revision": "4740cebece2e1e463842f0239b7d7ff1862eb9c45eb895f00e78aac2fef6b2f7"
+  },
+  "units": "world feet cm, game speed cm/s, sampler ms",
+  "timing": "From the midpoint of the first accepted active sensor frame to requesting F. A second, newer frame verifies the same device. Excludes F hold time and game animation.",
+  "transfers": [
+    {
+      "link_id": "SMFP|special:100001001001:30073|B_to_A",
+      "setup_id": 30073,
+      "source_mode": "pc_observed",
+      "direction": "B_to_A",
+      "planned_approach_cm": 508.01697205896096,
+      "drive": {
+        "episode": "dbc96bbd9601459da9eea3411e711ce4",
+        "sha256": "852a8e536092d76122e366d885c46ec284297fc4cc61092fa2b8e3fe4c7e0675",
+        "released": true,
+        "elapsed_ms": 1818.234,
+        "error": null,
+        "path_xy_cm": 0.0
+      },
+      "stationary_at_selection": true,
+      "selection_seq": 36,
+      "checked_seq": 37,
+      "selection_speed_cm_s": 0.0,
+      "speed_before_f_cm_s": 0.0,
+      "f_request_ms": 1847.514000000956,
+      "f_end_ms": 1948.433900000964,
+      "selection_to_f_ms": 53.823,
+      "verified_to_f_ms": 11.216,
+      "release_w_to_f_ms": null,
+      "aimed_during_coast": false,
+      "origin_cm": [
+        145929.598948,
+        32431.019026,
+        32709.10116
+      ],
+      "trigger_distance_xy_cm": 495.456,
+      "predicted_feet_cm": [
+        143902.05078125,
+        31068.606567382812,
+        32343.826293945312
+      ],
+      "surface": 6452491,
+      "actual_feet_cm": [
+        143901.910578,
+        31068.60718,
+        32343.721625
+      ],
+      "check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.1402,
+        "delta_z_cm": -0.1047,
+        "position_ok": true
+      },
+      "first_air_ms": 360.193,
+      "first_ground_ms": 4508.272,
+      "confirmed_ms": 4910.94,
+      "presses": 1,
+      "sent_receipt_utc": "2026-12-19T15:29:38.598581+00:00",
+      "attach_from_entry_cm": 0.0,
+      "direction_windows": 48,
+      "replanned_from_cm": [
+        143901.910578,
+        31068.60718,
+        32343.721625
+      ],
+      "next_walk_cm": 699.8799020909282,
+      "continuation": {
+        "episode": "06db8e3af9dc40c5b124c95113616e1a",
+        "sha256": "571c5d13cb71f82f130aead0eea1d5487eaa562e90bcba0edd79905628c6304c",
+        "released": true,
+        "elapsed_ms": 4067.709,
+        "error": null,
+        "path_xy_cm": 678.055,
+        "active_ms": 3270.003,
+        "position_ok": true,
+        "error_xy_cm": 24.401,
+        "path_ok": true,
+        "peak_deviation_cm": 17.177,
+        "end_cm": [
+          143316.492638,
+          30731.597459,
+          32337.130765
+        ]
+      }
+    },
+    {
+      "link_id": "SMFP|special:100001001001:30073|A_to_B",
+      "setup_id": 30073,
+      "source_mode": "pc_observed",
+      "direction": "A_to_B",
+      "planned_approach_cm": 666.0262301724933,
+      "drive": {
+        "episode": "1d5cf42eef104dfa921d621c2a5f19d3",
+        "sha256": "bc89dc1425b5746a0ba235ddbf96d3f192f67022a80ba4c98566baf48f7fc7c0",
+        "released": true,
+        "elapsed_ms": 4346.125,
+        "error": null,
+        "path_xy_cm": 591.944
+      },
+      "stationary_at_selection": false,
+      "selection_seq": 87,
+      "checked_seq": 88,
+      "selection_speed_cm_s": 150.0,
+      "speed_before_f_cm_s": 81.512,
+      "f_request_ms": 4385.33710000047,
+      "f_end_ms": 4485.825199999454,
+      "selection_to_f_ms": 46.505,
+      "verified_to_f_ms": 15.87,
+      "release_w_to_f_ms": 139.845,
+      "aimed_during_coast": true,
+      "origin_cm": [
+        143838.814988,
+        31014.712968,
+        32345.945686
+      ],
+      "trigger_distance_xy_cm": 72.065,
+      "predicted_feet_cm": [
+        145919.1162109375,
+        31908.154296875,
+        32713.827514648438
+      ],
+      "surface": 6452444,
+      "actual_feet_cm": [
+        145919.089858,
+        31908.45041,
+        32709.101162
+      ],
+      "check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.2973,
+        "delta_z_cm": -4.7264,
+        "position_ok": true
+      },
+      "first_air_ms": 356.364,
+      "first_ground_ms": 4107.689,
+      "confirmed_ms": 4560.163,
+      "presses": 1,
+      "sent_receipt_utc": "2026-12-19T15:29:53.321585+00:00",
+      "attach_from_entry_cm": 0.078,
+      "direction_windows": 48,
+      "replanned_from_cm": [
+        145919.089858,
+        31908.45041,
+        32709.101162
+      ],
+      "next_walk_cm": 0
+    },
+    {
+      "link_id": "SMRapidAscent|special:100001001001:30097:trigger|special:100001001001:30097:target",
+      "setup_id": 30097,
+      "source_mode": "estimated",
+      "direction": null,
+      "planned_approach_cm": 1494.0091339819887,
+      "drive": {
+        "episode": "e0ea695550f24afb8a507ee2eb67e11d",
+        "sha256": "cd631c89c132e0b60ac465b7e56fbf9b507b0fa42d3b7b9b18dd5d83b66a9ac4",
+        "released": true,
+        "elapsed_ms": 5403.208,
+        "error": null,
+        "path_xy_cm": 1269.269
+      },
+      "stationary_at_selection": false,
+      "selection_seq": 107,
+      "checked_seq": 108,
+      "selection_speed_cm_s": 150.0,
+      "speed_before_f_cm_s": 150.0,
+      "f_request_ms": 5443.920299998354,
+      "f_end_ms": 5544.2542000000685,
+      "selection_to_f_ms": 51.602,
+      "verified_to_f_ms": 15.611,
+      "release_w_to_f_ms": 42.54,
+      "aimed_during_coast": false,
+      "origin_cm": [
+        145593.448181,
+        32916.862102,
+        32709.101162
+      ],
+      "trigger_distance_xy_cm": 183.517,
+      "predicted_feet_cm": [
+        145427.47802734375,
+        32531.18896484375,
+        33573.82507324219
+      ],
+      "surface": 6452382,
+      "actual_feet_cm": [
+        145427.48522,
+        32531.189342,
+        33572.689929
+      ],
+      "check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.0072,
+        "delta_z_cm": -1.1351,
+        "position_ok": true
+      },
+      "first_air_ms": 107.301,
+      "first_ground_ms": 4461.659,
+      "confirmed_ms": 4805.172,
+      "presses": 1,
+      "sent_receipt_utc": "2026-12-19T15:30:04.484552+00:00",
+      "replanned_from_cm": [
+        145427.48522,
+        32531.189342,
+        33572.689929
+      ],
+      "next_walk_cm": 401.13778779158883,
+      "continuation": {
+        "episode": "771f3e1a7578469a916578136ac18b8d",
+        "sha256": "76db69f09a5e00a5a1d3f3ee40924361f7409b16b400cd76608aeece985878c9",
+        "released": true,
+        "elapsed_ms": 4662.603,
+        "error": null,
+        "path_xy_cm": 454.002,
+        "active_ms": 3866.065,
+        "position_ok": false,
+        "error_xy_cm": 51.362,
+        "path_ok": true,
+        "peak_deviation_cm": 51.362,
+        "end_cm": [
+          145198.108867,
+          32142.640896,
+          33572.689929
+        ],
+        "passed": [
+          {
+            "revision": 9,
+            "index": 3,
+            "final": true,
+            "seq": 49,
+            "ms": 2211.21,
+            "feet_cm": [
+              145245.562099,
+              32212.585225,
+              33572.689929
+            ],
+            "error_xy_cm": 33.171,
+            "error_z_cm": 1.135,
+            "speed_cm_s": 93.91,
+            "gait": "walk"
+          }
+        ],
+        "goal_cm": [
+          145227.47802734375,
+          32184.77783203125,
+          33573.82507324219
+        ]
+      }
+    }
+  ],
+  "first_trip_error": "navigation_no_stride",
+  "final_correction": {
+    "episode": "2f28d899427c49858d104fec12c71c82",
+    "sha256": "977042caa599a654b4edca0b2370ef712fca4470a9c1785dd64d158f2cc3ecbc",
+    "released": true,
+    "elapsed_ms": 3266.374,
+    "error": "navigation_no_stride",
+    "path_xy_cm": 0.0
+  },
+  "after_manual_combat": {
+    "origin_cm": [
+      145242.150989,
+      31853.003594,
+      33572.68993
+    ],
+    "initial_error": "movement_gait_unknown",
+    "initial_attempt": {
+      "episode": "e8e0f3bb771647d6b7f90895fcbf9f4f",
+      "sha256": "7fac0e81f018023a623212db1c7419c80ba77d6531ea8a14c62a95fac9ab4f80",
+      "released": true,
+      "elapsed_ms": 1613.905,
+      "error": "movement_gait_unknown",
+      "path_xy_cm": 0.0
+    },
+    "gait": "run",
+    "gait_source": "walk_mode",
+    "limit_cm_s": 500.0,
+    "retry": {
+      "episode": "b70125cb849843e1a09ea1e554bd1f44",
+      "sha256": "3846595e51b8677cf04c5c67ca41a46fb555c750660ef4e116db086a3badffb5",
+      "released": true,
+      "elapsed_ms": 4606.466,
+      "error": null,
+      "path_xy_cm": 314.666,
+      "active_ms": 3808.702,
+      "position_ok": true,
+      "error_xy_cm": 32.69,
+      "path_ok": true,
+      "peak_deviation_cm": 26.367,
+      "end_cm": [
+        145210.2896,
+        32156.971173,
+        33572.68993
+      ]
+    },
+    "presses": 0,
+    "confirmed_ground_stop": true,
+    "final_limit_cm_s": 450.0
+  },
+  "earlier_recording_replay": [
+    {
+      "setup_id": 30138,
+      "episode": "26e389aa52cc479c8795ae00a7c3a6fb",
+      "first_usable_seq": 116,
+      "accepted_seq": 119,
+      "confirmation_seq": 120,
+      "speed_cm_s": 94.013,
+      "stationary": false,
+      "origin_cm": [
+        140468.781757,
+        18940.759268,
+        34285.525882
+      ],
+      "prediction": {
+        "link_id": "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target",
+        "setup_id": 30138,
+        "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+        "map_version": "1.0.0.28",
+        "map_id": "SP_OW_Main",
+        "configured_target_cm": [
+          141297.862584,
+          18935.633325,
+          31860.941994
+        ],
+        "expected_feet_cm": [
+          141354.04052734375,
+          18956.761169433594,
+          31866.500854492188
+        ],
+        "expected_surface": 6759600,
+        "projection_offset_cm": 60.276,
+        "prediction_only": true,
+        "forward_offset_cm": 56.547610170140246,
+        "lateral_cm": 20.10961442659511,
+        "estimate": "same_device_entry_offset",
+        "device": "special:100001001001:30138",
+        "origin_cm": [
+          140468.781757,
+          18940.759268,
+          34285.525882
+        ],
+        "aim_xyz_cm": [
+          140731,
+          18925,
+          34361
+        ],
+        "point_id": 72
+      },
+      "frames_to_end_ms": 2262.426,
+      "sent": false
+    },
+    {
+      "setup_id": 30059,
+      "episode": "2f6639ffc39644ed95b562935339f312",
+      "first_usable_seq": 24,
+      "accepted_seq": 24,
+      "confirmation_seq": 26,
+      "speed_cm_s": 0.0,
+      "stationary": true,
+      "origin_cm": [
+        146891.851138,
+        32455.639997,
+        32165.765972
+      ],
+      "prediction": {
+        "device": "special:100001001001:30059",
+        "setup_id": 30059,
+        "map_id": "SP_OW_Main",
+        "map_version": "1.0.0.28",
+        "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+        "point_id": 168,
+        "hook_type": 3,
+        "status": "projected",
+        "configured_target_cm": [
+          146129.960217,
+          32191.760842,
+          32701.082161
+        ],
+        "expected_surface": 6452374,
+        "expected_feet_cm": [
+          146094.05289823425,
+          32179.32442535155,
+          32713.827514648438
+        ],
+        "prediction_only": true,
+        "aim_xyz_cm": [
+          146249.949612,
+          32190.16551,
+          32697.881833
+        ],
+        "origin_cm": [
+          146891.851138,
+          32455.639997,
+          32165.765972
+        ],
+        "offset_cm": 38.0,
+        "base_feet_cm": [
+          146129.9560546875,
+          32191.76025390625,
+          32713.827514648438
+        ],
+        "base_surface": 6452374,
+        "surface_basis": "compensated_projection",
+        "landing_cm": [
+          146094.05517578125,
+          32179.324340820312,
+          32713.827514648438
+        ],
+        "link_id": "SMHook|special:100001001001:30059|type3",
+        "fixed_hook_revision": "229672031e9acdb2e7fe76244930b9af218454becbc046b11a4acbb17fec2889"
+      },
+      "frames_to_end_ms": 219.189,
+      "sent": false,
+      "before_motion_frames": 690
+    }
+  ]
+}

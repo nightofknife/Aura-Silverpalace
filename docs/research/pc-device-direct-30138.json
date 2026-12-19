@@ -1,0 +1,329 @@
+{
+  "schema": "pc_device_direct_field.v1",
+  "map_id": "SP_OW_Main",
+  "client": "1.0.0.36",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "navigation_versions": {
+    "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+    "vault_revision": "106fbff53e6eb02e6860fc925a4cb14ad729e0b13468c6ecc98eeabd9a9ec517",
+    "spline_hook_revision": "b085d7ae11c9250e9713b13a47e52af52f45d89025af547b312b9c7d33217ab7",
+    "fixed_hook_revision": "e0112bf6da6acdc28012f67de2a47dcb456359aada4ee308b9481b4e3f8cf356",
+    "rapid_ascent_revision": "3abf01cc358d9bf84070a517c6cf7e04c87b8b04071a39d0d1d42d0282666d86",
+    "rapid_descent_revision": "4740cebece2e1e463842f0239b7d7ff1862eb9c45eb895f00e78aac2fef6b2f7"
+  },
+  "observation": "Previously confirmed devices, no dedicated camera search. Input reporting time is from selection notification to pre-submit event, not from first entry in range. The descent forecast was recorded before F. Passage and final position are checked separately.",
+  "model": "xyz-76eb9a6a46d5",
+  "activations": [
+    {
+      "setup_id": 30145,
+      "selected_id": 327,
+      "point_id": 73,
+      "link_id": "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+      "selection_utc": "2026-12-19T14:53:51.234087+00:00",
+      "before_utc": "2026-12-19T14:53:51.262877+00:00",
+      "to_pre_submit_ms": 28.79,
+      "aim_error_deg": [
+        -14.650473536602192,
+        3.5322202685087163
+      ],
+      "entry_cm": [
+        135743.544826,
+        19773.065544,
+        32143.286077
+      ],
+      "forecast": {
+        "link_id": "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+        "setup_id": 30145,
+        "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+        "map_version": "1.0.0.28",
+        "map_id": "SP_OW_Main",
+        "configured_target_cm": [
+          135696.23593669522,
+          20201.375535065945,
+          33238.358015687154
+        ],
+        "expected_feet_cm": [
+          135696.240234375,
+          20201.37481689453,
+          33243.82629394531
+        ],
+        "expected_surface": 6683908,
+        "projection_offset_cm": 5.468,
+        "prediction_only": true,
+        "device": "special:100001001001:30145",
+        "origin_cm": [
+          135743.544826,
+          19773.065544,
+          32143.286077
+        ],
+        "aim_xyz_cm": [
+          135686.12323135784,
+          19844.96115536927,
+          32271.739303687154
+        ],
+        "point_id": 73
+      },
+      "hold_ms": 100.649,
+      "exit_cm": [
+        135696.235989,
+        20201.375534,
+        33242.505122
+      ],
+      "measured_check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.0043,
+        "delta_z_cm": -1.3212,
+        "position_ok": true
+      },
+      "first_air_ms": 110.259,
+      "first_ground_ms": 3157.985,
+      "confirmed_ms": 4608.726
+    },
+    {
+      "setup_id": 30142,
+      "selected_id": 314,
+      "point_id": 70,
+      "link_id": "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target",
+      "selection_utc": "2026-12-19T14:54:05.486215+00:00",
+      "before_utc": "2026-12-19T14:54:05.515854+00:00",
+      "to_pre_submit_ms": 29.639,
+      "aim_error_deg": [
+        -16.665828568300327,
+        6.89163559489276
+      ],
+      "entry_cm": [
+        138521.496859,
+        20247.889268,
+        33170.852091
+      ],
+      "forecast": {
+        "link_id": "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target",
+        "setup_id": 30142,
+        "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+        "map_version": "1.0.0.28",
+        "map_id": "SP_OW_Main",
+        "configured_target_cm": [
+          138581.497688,
+          19861.477994,
+          34318.333245
+        ],
+        "expected_feet_cm": [
+          138581.494140625,
+          19861.477661132812,
+          34323.82507324219
+        ],
+        "expected_surface": 6684858,
+        "projection_offset_cm": 5.492,
+        "prediction_only": true,
+        "device": "special:100001001001:30142",
+        "origin_cm": [
+          138521.496859,
+          20247.889268,
+          33170.852091
+        ],
+        "aim_xyz_cm": [
+          138578.524141,
+          20175.57196,
+          33298.133279
+        ],
+        "point_id": 70
+      },
+      "hold_ms": 100.382,
+      "exit_cm": [
+        138581.493448,
+        19861.477954,
+        34317.53755
+      ],
+      "measured_check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.0008,
+        "delta_z_cm": -6.2875,
+        "position_ok": true
+      },
+      "first_air_ms": 109.846,
+      "first_ground_ms": 3210.626,
+      "confirmed_ms": 4612.513
+    },
+    {
+      "setup_id": 30138,
+      "selected_id": 318,
+      "point_id": 72,
+      "link_id": "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target",
+      "selection_utc": "2026-12-19T14:54:18.948003+00:00",
+      "before_utc": "2026-12-19T14:54:18.971077+00:00",
+      "to_pre_submit_ms": 23.074,
+      "aim_error_deg": [
+        1.5512104621658978,
+        -0.8469470061594766
+      ],
+      "entry_cm": [
+        140547.729362,
+        18910.015162,
+        34281.976774
+      ],
+      "forecast": {
+        "link_id": "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target",
+        "setup_id": 30138,
+        "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+        "map_version": "1.0.0.28",
+        "map_id": "SP_OW_Main",
+        "configured_target_cm": [
+          141297.862584,
+          18935.633325,
+          31860.941994
+        ],
+        "expected_feet_cm": [
+          141354.6142578125,
+          18924.600219726562,
+          31866.534423828125
+        ],
+        "expected_surface": 6759600,
+        "projection_offset_cm": 58.084,
+        "prediction_only": true,
+        "forward_offset_cm": 56.547610170140246,
+        "lateral_cm": -12.056340403579,
+        "estimate": "same_device_entry_offset",
+        "device": "special:100001001001:30138",
+        "origin_cm": [
+          140547.729362,
+          18910.015162,
+          34281.976774
+        ],
+        "aim_xyz_cm": [
+          140731,
+          18925,
+          34361
+        ],
+        "point_id": 72
+      },
+      "hold_ms": 100.313,
+      "exit_cm": [
+        141354.905061,
+        18924.606149,
+        31870.257468
+      ],
+      "measured_check": {
+        "surface_ok": true,
+        "error_xy_cm": 0.2909,
+        "delta_z_cm": 3.723,
+        "position_ok": true
+      },
+      "first_air_ms": 104.993,
+      "first_ground_ms": 3956.355,
+      "confirmed_ms": 5956.378
+    }
+  ],
+  "aim_segments": 0,
+  "walks": [
+    {
+      "episode": "38d9dd017fd6485688b35aae2e4271f6",
+      "released": true,
+      "active_ms": 30060.042,
+      "path_xy_cm": 16126.785,
+      "error_xy_cm": 8.621,
+      "path_ok": true,
+      "position_ok": true,
+      "peak_deviation_cm": 33.824,
+      "sha256": "9a1d21d8e216f2d0def5b41d480f0f8fa378c66a83c9b5b1ca4360467fc0a285"
+    },
+    {
+      "episode": "9eeca47b6eca47e488a9de8120be9745",
+      "released": true,
+      "active_ms": 7556.302,
+      "path_xy_cm": 2937.116,
+      "error_xy_cm": 14.804,
+      "path_ok": true,
+      "position_ok": true,
+      "peak_deviation_cm": 41.767,
+      "sha256": "2c521db0272ca5be47330c9148095f86d3b688b297da9724eff89ecd4723f07a"
+    },
+    {
+      "episode": "26e389aa52cc479c8795ae00a7c3a6fb",
+      "released": true,
+      "active_ms": 7408.997,
+      "path_xy_cm": 2369.616,
+      "error_xy_cm": 29.532,
+      "path_ok": true,
+      "position_ok": true,
+      "peak_deviation_cm": 38.354,
+      "sha256": "7726e1d1a32d7216f1ddbee23e9a25ecaa2a5e5f3d1e7bb4d1e625e364c3e7e8"
+    },
+    {
+      "episode": "f0e33db5ebad4bada6f268309ea38d60",
+      "released": true,
+      "active_ms": 3661.283,
+      "path_xy_cm": 432.854,
+      "error_xy_cm": 39.739,
+      "path_ok": true,
+      "position_ok": false,
+      "peak_deviation_cm": 39.739,
+      "sha256": "ad2dd6c9ee0eed9356f4af788c06ef0d7ad73e712d953aeee8c3752586a4e1ec"
+    }
+  ],
+  "descent": {
+    "stance_local_cm": [
+      -63.04008902827784,
+      -12.056340403579,
+      -48.651420999995025
+    ],
+    "exit_relative_cm": [
+      56.833858,
+      -12.05634,
+      9.315474
+    ],
+    "drop_cm": 2411.71931,
+    "activation": "F",
+    "same_device_fit_source": "pc-interaction-descent-30138.json"
+  },
+  "last_walk": {
+    "start_cm": [
+      141354.905061,
+      18924.606149,
+      31870.257468
+    ],
+    "goal_cm": [
+      141747.86376953125,
+      18935.633850097656,
+      31865.56396484375
+    ],
+    "planned_cm": 393.11240557620704,
+    "feet_cm": [
+      141787.595941,
+      18936.346198,
+      31863.091851
+    ],
+    "settled_error_cm": 39.739,
+    "passed": [
+      {
+        "revision": 6,
+        "index": 2,
+        "final": true,
+        "seq": 47,
+        "ms": 2116.743,
+        "feet_cm": [
+          141713.795824,
+          18934.384871,
+          31863.091851
+        ],
+        "error_xy_cm": 34.091,
+        "error_z_cm": 2.472,
+        "speed_cm_s": 97.669,
+        "gait": "walk"
+      }
+    ],
+    "walk_outcome": "outside",
+    "trip_error": "navigation_no_stride",
+    "released": true
+  },
+  "evidence_sha256": {
+    "30138-before_f.json": "7355bb3c066bb13fbdaa69c7c55172052a5f6e3118b93aa29037798de8729f75",
+    "30138-landing.json": "d56a2abd25cdefdabecefcb9c88e370f6ea3b03bd97f038b7c967a420eb1a20b",
+    "events.jsonl": "6f5355a27ef49c7709d034f60b50c9d646274a4fd94cd0f5a244730456f7d129",
+    "flight.jsonl": "46716b1e796ee22664fe1aecda885413c896cfd44a8db0f7562294473447eba8",
+    "plan-0.json": "db1fb125034091a28880b85e638fbfba61696e13a978f51e53369a4ea35728a0",
+    "plan-2.json": "e1f8deb41420f7670bcbaae103fe09834efff18845984a167b21be25628398d4",
+    "plan-3.json": "a8ab6e46d9a0800a3711260e2067dc989bf2ce6172fb379e54cb0490773beea2",
+    "plan-4.json": "a8fd9286a89bdca007e21724d847da57e907f1f897ecdc269c55565bb1b774c1",
+    "result.json": "1b98eccdd2481d90ba100eb90a6606afae966bae10ec9bc853ebcc4ce723de06"
+  }
+}

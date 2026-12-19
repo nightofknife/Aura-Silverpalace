@@ -1,0 +1,318 @@
+{
+  "schema": "pc_landing_prefetch_comparison.v1",
+  "note": "One PC run in each condition. Start event to last walk_end. The repositioning walk and view setup are excluded. For each confirmed landing, measure the first input, W or F, and resumption of motion separately. First input can be camera steering. Frame times are approximate.",
+  "before": {
+    "start_utc": "2026-12-19T15:51:53.614115+00:00",
+    "actor": "xyz-76eb9a6a46d5",
+    "client": "1.0.0.36",
+    "start_cm": [
+      142951.177497,
+      34710.247134,
+      32126.194961
+    ],
+    "initial_yaw_deg": 36.400934,
+    "initial_pitch_deg": -1.936977,
+    "initial_character_yaw_deg": 64.697415227929,
+    "goal_cm": [
+      142625,
+      18755.00030517578,
+      31870.00732421875
+    ],
+    "actual_cm": [
+      142596.243654,
+      18758.725265,
+      31863.741392
+    ],
+    "error_xy_cm": 28.996599127557992,
+    "error_z_cm": 6.265932218750095,
+    "ground_m": 283.631,
+    "elapsed_s": 83.0333,
+    "mean_gap_cm": 10.221,
+    "p95_gap_cm": 28.634,
+    "peak_gap_cm": 39.602,
+    "first_inputs_total_ms": 3547.98,
+    "keys_total_ms": 4440.89,
+    "transactions": [
+      {
+        "id": 30059,
+        "link": "SMHook|special:100001001001:30059|type3",
+        "landed_clip_s": 16.6944,
+        "first_input": "F",
+        "first_input_ms": 472.16,
+        "next_key": "F",
+        "key_ms": 472.16,
+        "time_after_free_ground_ms": 976.18,
+        "resume_motion_ms": null,
+        "warm_start": null,
+        "planning": null,
+        "step_error_cm": 0.0477,
+        "first_air_ms": 311.63,
+        "first_contact_ms": 1109.3,
+        "confirmed_ms": 1611.02,
+        "turn_before_key_ms": 0.0
+      },
+      {
+        "id": 30073,
+        "link": "SMFP|special:100001001001:30073|B_to_A",
+        "landed_clip_s": 21.88,
+        "first_input": "look",
+        "first_input_ms": 1057.2,
+        "next_key": "W",
+        "key_ms": 1533.83,
+        "time_after_free_ground_ms": 1876.05,
+        "resume_motion_ms": 1564.19,
+        "warm_start": false,
+        "planning": null,
+        "step_error_cm": 0.6957,
+        "first_air_ms": 356.94,
+        "first_contact_ms": 4361.19,
+        "confirmed_ms": 4706.5,
+        "turn_before_key_ms": 476.63
+      },
+      {
+        "id": 30145,
+        "link": "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+        "landed_clip_s": 55.2641,
+        "first_input": "look",
+        "first_input_ms": 718.58,
+        "next_key": "W",
+        "key_ms": 1134.86,
+        "time_after_free_ground_ms": 1235.77,
+        "resume_motion_ms": 1175.63,
+        "warm_start": false,
+        "planning": null,
+        "step_error_cm": 0.0035,
+        "first_air_ms": 112.77,
+        "first_contact_ms": 3158.33,
+        "confirmed_ms": 4608.5,
+        "turn_before_key_ms": 416.28
+      },
+      {
+        "id": 30142,
+        "link": "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target",
+        "landed_clip_s": 66.5914,
+        "first_input": "W",
+        "first_input_ms": 667.38,
+        "next_key": "W",
+        "key_ms": 667.38,
+        "time_after_free_ground_ms": 769.35,
+        "resume_motion_ms": 723.33,
+        "warm_start": false,
+        "planning": null,
+        "step_error_cm": 0.0007,
+        "first_air_ms": 105.23,
+        "first_contact_ms": 3209.83,
+        "confirmed_ms": 4612.33,
+        "turn_before_key_ms": 0.0
+      },
+      {
+        "id": 30138,
+        "link": "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target",
+        "landed_clip_s": 78.6704,
+        "first_input": "W",
+        "first_input_ms": 632.66,
+        "next_key": "W",
+        "key_ms": 632.66,
+        "time_after_free_ground_ms": 733.69,
+        "resume_motion_ms": 689.4,
+        "warm_start": false,
+        "planning": null,
+        "step_error_cm": 0.7028,
+        "first_air_ms": 105.68,
+        "first_contact_ms": 3957.69,
+        "confirmed_ms": 5958.4,
+        "turn_before_key_ms": 0.0
+      }
+    ],
+    "presses": 5,
+    "actual_ground_start_s": 0.7074,
+    "validation": {
+      "flight.jsonl": "17c0f270ca6fb89209381b9cf1c83a5e95a78d2b7b318b54619cebf36b6ee6ab",
+      "trip.json": "b203391377cf5d18d3690d9b8cb71c96f92e05adde150fe9133922c51f005d4f",
+      "events.jsonl": "6c19c24b5a746debb76811ba873bc9f99b77342260569a1c25ab719b8fefa02d",
+      "result.json": "24fa48d551e46eb14ccd62b0de7a1d741ae752c6ce89c217490fc88dde52174a",
+      "plan-0.json": "2c9899c63c26770dff225c386f53e54e2a7a9db981e80e6e55afea00255e7f21",
+      "video.json": "7850bb1581a73f3e5b7b43dd4f0c5ae64e334c6bcb1f433cbdaab93e36d7a3e0"
+    }
+  },
+  "after": {
+    "start_utc": "2026-12-19T16:09:44.376084+00:00",
+    "actor": "xyz-76eb9a6a46d5",
+    "client": "1.0.0.36",
+    "start_cm": [
+      142980.566721,
+      34706.78182,
+      32126.274808
+    ],
+    "initial_yaw_deg": 36.442024,
+    "initial_pitch_deg": -1.917692,
+    "initial_character_yaw_deg": 8.0020236571728,
+    "goal_cm": [
+      142625,
+      18755.00030517578,
+      31870.00732421875
+    ],
+    "actual_cm": [
+      142594.177894,
+      18758.853871,
+      31863.741395
+    ],
+    "error_xy_cm": 31.06206992196822,
+    "error_z_cm": 6.265929218749079,
+    "ground_m": 283.581,
+    "elapsed_s": 79.4857,
+    "mean_gap_cm": 9.671,
+    "p95_gap_cm": 27.041,
+    "peak_gap_cm": 42.533,
+    "first_inputs_total_ms": 219.15,
+    "keys_total_ms": 1106.06,
+    "transactions": [
+      {
+        "id": 30059,
+        "link": "SMHook|special:100001001001:30059|type3",
+        "landed_clip_s": 16.1698,
+        "first_input": "F",
+        "first_input_ms": 50.04,
+        "next_key": "F",
+        "key_ms": 50.04,
+        "time_after_free_ground_ms": 440.91,
+        "resume_motion_ms": null,
+        "warm_start": null,
+        "planning": {
+          "status": "ok",
+          "reused": true,
+          "preparation_ms": 184.559,
+          "ready_before_landing_ms": 1014.168,
+          "update_ms": 5.882
+        },
+        "step_error_cm": 0.0409,
+        "first_air_ms": 357.1,
+        "first_contact_ms": 1110.08,
+        "confirmed_ms": 1555.21,
+        "turn_before_key_ms": 0.0
+      },
+      {
+        "id": 30073,
+        "link": "SMFP|special:100001001001:30073|B_to_A",
+        "landed_clip_s": 20.9399,
+        "first_input": "look",
+        "first_input_ms": 51.19,
+        "next_key": "W",
+        "key_ms": 521.74,
+        "time_after_free_ground_ms": 872.39,
+        "resume_motion_ms": 560.69,
+        "warm_start": true,
+        "planning": {
+          "status": "ok",
+          "reused": true,
+          "preparation_ms": 480.227,
+          "ready_before_landing_ms": 3873.972,
+          "update_ms": 5.615
+        },
+        "step_error_cm": 0.0201,
+        "first_air_ms": 358.56,
+        "first_contact_ms": 4360.07,
+        "confirmed_ms": 4709.9,
+        "turn_before_key_ms": 470.54
+      },
+      {
+        "id": 30145,
+        "link": "SMRapidAscent|special:100001001001:30145:trigger|special:100001001001:30145:target",
+        "landed_clip_s": 53.6523,
+        "first_input": "look",
+        "first_input_ms": 33.43,
+        "next_key": "W",
+        "key_ms": 449.79,
+        "time_after_free_ground_ms": 550.02,
+        "resume_motion_ms": 490.7,
+        "warm_start": true,
+        "planning": {
+          "status": "ok",
+          "reused": true,
+          "preparation_ms": 100.688,
+          "ready_before_landing_ms": 4399.889,
+          "update_ms": 1.994
+        },
+        "step_error_cm": 0.001,
+        "first_air_ms": 105.27,
+        "first_contact_ms": 3213.09,
+        "confirmed_ms": 4605.86,
+        "turn_before_key_ms": 416.36
+      },
+      {
+        "id": 30142,
+        "link": "SMRapidAscent|special:100001001001:30142:trigger|special:100001001001:30142:target",
+        "landed_clip_s": 64.1524,
+        "first_input": "W",
+        "first_input_ms": 33.98,
+        "next_key": "W",
+        "key_ms": 33.98,
+        "time_after_free_ground_ms": 133.89,
+        "resume_motion_ms": 90.66,
+        "warm_start": true,
+        "planning": {
+          "status": "ok",
+          "reused": true,
+          "preparation_ms": 70.806,
+          "ready_before_landing_ms": 4415.418,
+          "update_ms": 1.33
+        },
+        "step_error_cm": 0.005,
+        "first_air_ms": 112.88,
+        "first_contact_ms": 3205.86,
+        "confirmed_ms": 4605.86,
+        "turn_before_key_ms": 0.0
+      },
+      {
+        "id": 30138,
+        "link": "SMRapidDescent|special:100001001001:30138:trigger|special:100001001001:30138:target",
+        "landed_clip_s": 75.6516,
+        "first_input": "W",
+        "first_input_ms": 50.51,
+        "next_key": "W",
+        "key_ms": 50.51,
+        "time_after_free_ground_ms": 150.05,
+        "resume_motion_ms": 108.33,
+        "warm_start": true,
+        "planning": {
+          "status": "ok",
+          "reused": true,
+          "preparation_ms": 35.626,
+          "ready_before_landing_ms": 5803.481,
+          "update_ms": 1.317
+        },
+        "step_error_cm": 0.614,
+        "first_air_ms": 111.77,
+        "first_contact_ms": 3956.05,
+        "confirmed_ms": 5956.01,
+        "turn_before_key_ms": 0.0
+      }
+    ],
+    "presses": 5,
+    "actual_ground_start_s": 0.606,
+    "validation": {
+      "flight.jsonl": "eee71d76426e3477740841b6a01da1f75f5c440d88142637e758c159800d3f91",
+      "trip.json": "912cc40fb7d3633b938d564d8cb2a4c8806b60f4acd7f6ccf755daa7b3e4a48e",
+      "events.jsonl": "695dbd14e5cd6a35a580e7bff7afe6d61700d404aab2357c228879b9f4e76a5a",
+      "result.json": "d65a150b4f9b21136e0d6608b0a94abf6ac1260653e0fe02e9222ebd2936132c",
+      "plan-0.json": "56470b6182aa91ad28f1d0893e01b655583c1958d3065858243b714f5d20ee60",
+      "video.json": "7270cab620cfeeb15355faf9d4e46a525ca5dd922e19fadd2794ffe7cad41054"
+    }
+  },
+  "elapsed_saved_s": 3.5476,
+  "percent_saved": 4.273,
+  "entry_delta_xy_cm": 29.593,
+  "saved_until_key_s": 3.3348,
+  "saved_until_first_input_s": 3.3288,
+  "measurement": "Each zero point is the verified landing callback, after the ground stop and release of game control. W/F timing includes reorientation where required. Time from first ground contact is distinct.",
+  "videos": {
+    "compare.mp4": {
+      "bytes": 27200044,
+      "sha256": "21bd59f8941128e17c1633b466854c777c92e1c5a0e3ff48af9ba1d5707b6d25"
+    },
+    "optimized-route.mp4": {
+      "bytes": 104477736,
+      "sha256": "6a14b68faa38ea612b40e36c57182c2e1390b8e871ba265a8d7e38e4f05932bc"
+    }
+  }
+}

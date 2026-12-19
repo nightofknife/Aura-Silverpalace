@@ -1,8 +1,14 @@
 # 白银之城主世界离线导航
 
+[PC 按实际通行时间选路](navigation-fastest.md) 提供 `FastestPlanner`。它以相同的世界 XYZ 输入比较不同通道和装置组合，使用当前移动网络和 PC 模拟器预测到达时间。
+
 PC 1.0.0.28 优先参考 [v7 宽路规划及实机回执](navigation-railings.md)。[v6 碰撞与居中策略](navigation-stable.md)及下方 1.0.0.25 的路线编号和耗时仅供历史对照。
 
+[设备导航与自动互动](navigation-device-travel.md)已接通 PC 快速上升与快速下降。用 `rapid_ascents="observed"` 和 `rapid_descents="observed"` 预览已实测方向，各自也可选择 `"estimated"` 纳入估算方向。指定设备或按步行距离选择可达入口时用 `nav.plan_device`，实机执行使用 `session.navigate_device`。移动中选中对应可用目标后直接复核按 F，落地后从实际脚底规划下一段。
+
 线性钩锁使用[独立的双向端点索引](navigation-spline-hooks.md)。v7 可选用 `spline_hooks="observed"` 规划已实测方向，或 `"estimated"` 同时比较估算方向。仅预览得出的特殊段需要在站位重新确认。未传预览选项时，沿用原有的即时状态和能力检查。
+
+[类型 3 固定点钩锁](navigation-fixed-hooks.md)使用独立的 `fixed_hooks="observed"` 或 `"estimated"`，可与线性钩锁同时启用。v7 有 214 个可规划站位。沿起钩脚底指向配置目标的水平方向前移 38 cm，重新确定落脚面后接入下一段步行。
 
 [Python 接口](../../plans/silver_city/src/services/navigation_planner.py)独立读取本地地图。它不连接客户端，不处理键鼠、步态或任务到达。每个实例维护一条活动路线，内部通过标准输入输出复用本地 Node 进程。请在任务开始前加载，退出时关闭。
 
