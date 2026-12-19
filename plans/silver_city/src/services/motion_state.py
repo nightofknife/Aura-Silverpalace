@@ -62,6 +62,11 @@ def _support(raw, age):
         gait = ground_speed_profile(wc, cap)
         if gait is not None:
             source = "movement_limits"
+        elif wc == cap == 500 and raw.get("walk_selected") is False:
+            # PC .36 also reported this ground limit after combat. Require
+            # the same snapshot to exclude selected walk. Never infer from
+            # actual speed, or reinterpret old recordings missing this flag.
+            gait, source = "run", "walk_mode"
         elif (raw.get("walk_selected") is True and type(wc) in (int, float)
               and wc == cap and 0 < wc < 150):
             # The stair transition can temporarily reduce both caps to

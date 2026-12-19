@@ -6,9 +6,14 @@ from math import ceil, dist
 from time import sleep
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
-from .drive_command import Drive, invalid, validate_run
+from .drive_command import HANDOFF, Drive, invalid, validate_run
 from .drive_input import DriveInputs
 from .drive_recording import DriveLog
+from .forward_axis import SPRINT, ForwardResponse
+
+
+class _SpecialHandoff(Exception):
+    """Unwind through input cleanup on automatic takeover or a selected prompt."""
 
 
 class _Gait:
@@ -80,10 +85,13 @@ class DriveController:
         self.inputs = None
         self.initial = None
         self.gait = _Gait()
+        self.forward_axis = getattr(io, "forward_axis", False) is True
+        self.response = ForwardResponse() if self.forward_axis else None
         self.revision = self.last_jump = self.seq = -1
         self.progress = None
         self.last_clock = None
         self.started = self.ended = None
+        self.capture_handoff = False
 
     def _check(self):
         if self.inputs:
@@ -107,12 +115,21 @@ class DriveController:
         keys = held["keys_since_ms"] if held else {}
         right, forward = (held["right"], held["forward"]) if held else (0., 0.)
         state["command"] = dict(forward=forward, right=right, direction_active=bool(forward or right),
-                                sprint_requested="left_shift" in keys, jump_requested="space" in keys,
+                                sprint_requested=forward == SPRINT if self.forward_axis else "left_shift" in keys,
+                                jump_requested="space" in keys,
                                 gait_at_start=self.initial or "unknown")
         self.log.frame(phase, state, held, prior)
         self._check()
         control = state["control"] or {}
         t = sample.get("game_time_s")
+        if (self.capture_handoff and phase in ("active", "coast") and state["quality"] == "ready"
+                and not sample.get("duplicate") and not sample.get("reset") and t is not None
+                and not sample.get("error") and sample["read_ms"] <= 150 and 0 <= self.now()-sample["ms"] < 150
+                and sample["generation"] == self.io.service["generation"]
+                and control.get("local_pawn") is True and sample.get("center_source") == "player"
+                and (state.get("world") or {}).get("map_id") == "SP_OW_Main"
+                and ((state.get("interaction") or {}).get("evidence") or {}).get("busy") is True):
+            raise _SpecialHandoff(state)
         if (state["quality"] == "invalid" or sample["reset"] or sample["read_ms"] > 150
                 or self.now() - sample["ms"] >= 150 or t is None
                 or sample["generation"] != self.io.service["generation"]
@@ -163,6 +180,8 @@ class DriveController:
         if cmd.expires_ms is not None and elapsed >= cmd.expires_ms:
             self.log.decide(state, cmd, "expired")
             return
+        if self.forward_axis:
+            cmd = self.response.apply(cmd, state["support"]["gait"], state["sample"]["ms"])
         if cmd.revision > self.revision:
             self.seq = -1
         self.revision = cmd.revision
@@ -171,7 +190,7 @@ class DriveController:
         if (cmd.look_yaw or cmd.look_pitch) and state["control"]["can_look"] is not True:
             raise TargetRuntimeError("drive_look_blocked", "Camera input unavailable.")
         held = self.inputs.snapshot()["keys_since_ms"]
-        sprint, set_gait = self.gait.choose(cmd, held, self.now())
+        sprint, set_gait = (False, None) if self.forward_axis else self.gait.choose(cmd, held, self.now())
         jump = cmd.jump_id is not None and cmd.jump_id > self.last_jump
         if jump:
             if ("space" in held or self.gait.pending or state["control"]["can_jump"] is not True
@@ -184,14 +203,23 @@ class DriveController:
         decision = self.log.decide(state, cmd)
         self.inputs.apply(cmd, decision=decision, until_ms=until, sprint=sprint, set_gait=set_gait, jump=jump)
 
-    def _control(self, policy, duration_ms, phase="active"):
+    def _control(self, policy, duration_ms, phase="active", *, landing=None):
         # The first call can repeat the game clock from the preceding idle
         # read. Do not spend the first control's duration on a duplicate.
         while True:
             state = self._sample(phase)
             if state is not None:
                 break
-            self._until(self.now()+self.period)
+            self._until(self.now()+(10 if landing else self.period))
+        if landing is not None:
+            from .device_navigation import controlled, feet
+            if (not controlled(state) or self.gait.stable != self.initial
+                    or state["sample"]["epoch"] != landing["sample"]["epoch"]
+                    or state["sample"]["game_time_s"] <= landing["sample"]["game_time_s"]
+                    or dist(feet(state), feet(landing)) > 2):
+                raise TargetRuntimeError("drive_state_lost", "Landing changed before the first new decision.",
+                                         state["sample"])
+            self.io.check_manual_keys()
         self.inputs = DriveInputs(self.io, self.log)
         self.started = self.now()
         end = self.started + duration_ms
@@ -205,11 +233,25 @@ class DriveController:
                     self._check()
                     if cmd is None or self.now() >= end:
                         break
+                    if cmd is HANDOFF:
+                        item = state.get("interaction") or {}
+                        if (not self.capture_handoff or item.get("selection") != "selected"
+                                or item.get("usable") is not True or phase != "active"):
+                            invalid("A prompt handoff requires an active drive and a usable selection.")
+                        raise _SpecialHandoff(state)
                     if not isinstance(cmd, Drive):
                         invalid("A drive policy must return Drive or None.")
                     self._apply(state, cmd)
                 index = max(index+1, ceil((self.now()-self.started)/self.period))
-                self._until(min(end, self.started+index*self.period))
+                due = min(end, self.started+index*self.period)
+                # After a slow read, leave time for the next observation before
+                # the existing 150 ms input deadline. Never extend the lease.
+                if self.forward_axis and state is not None:
+                    limit = state["sample"]["ms"] + max(80, self.period)
+                    if due > limit:
+                        due = limit
+                        index = max(0, int((due - self.started) / self.period))
+                self._until(due)
                 if self.now() >= end:
                     break
                 state = self._sample(phase)
@@ -232,25 +274,53 @@ class DriveController:
             raise TargetRuntimeError("drive_gait_unconfirmed", "Could not restore the starting gait.")
         return result
 
-    def run(self, policy, *, duration_ms, hz=20, restore_gait=True, record=True):
+    def run(self, policy, *, duration_ms, hz=20, restore_gait=True, record=True, capture_handoff=False,
+            resume_sampler=None):
         validate_run(duration_ms, hz, restore_gait, record)
-        if not callable(policy) or hasattr(self, "log"):
+        if not callable(policy) or hasattr(self, "log") or type(capture_handoff) is not bool:
             invalid("Expected a new controller and callable feedback policy.")
+        self.capture_handoff = capture_handoff
         self.period = 1000 / hz
         self.log = DriveLog(self.now, hz=hz, duration_ms=duration_ms, service=self.io.service,
-                            record=record, directory=self.directory)
+                            record=record, directory=self.directory, forward_axis=self.forward_axis)
         try:
-            initial = self._stationary("warmup", 1600)
-            self.initial = initial["support"]["gait"]
-            self._control(policy, duration_ms)
+            landing = (self.io.sampler.inherit_stop(resume_sampler, self.io.pid, self.io.service["generation"])
+                       if resume_sampler is not None else None)
+            if landing is None:
+                initial = self._stationary("warmup", 1600)
+                self.initial = initial["support"]["gait"]
+            else:
+                self.initial = landing["support"]["gait"]
+                self.gait.observe(self.initial, self.now())
+            self._control(policy, duration_ms, landing=landing)
             elapsed_ms = self.ended - self.started
             stopped = self._stationary("coast", 4000)
-            final = self._restore(stopped) if restore_gait else stopped
+            # An axis has no persistent walk selection to toggle after release.
+            final = self._restore(stopped) if restore_gait and not self.forward_axis else stopped
             self._check()
+        except _SpecialHandoff as signal:
+            # _control has synchronously released all owned keys and camera axes.
+            # The owner will confirm a fresh selection or observe an automatic
+            # takeover. Never restore gait or send another command here.
+            self._check()
+            return self.log.finish(None, released=True, stationary=False, background=True, system_input=False,
+                                   **self._axis_report(),
+                                   initial_gait=self.initial, handoff=signal.args[0], resumed=landing is not None,
+                                   active_ms=round(self.ended-self.started, 3) if self.ended is not None else 0.)
         except BaseException as exc:
-            self.log.finish(exc, released=self.inputs is None or self.inputs.released, initial_gait=self.initial)
+            released = self.inputs is None or self.inputs.released
+            if isinstance(exc, TargetRuntimeError) and exc.code in ("drive_expired", "drive_state_lost", "input_result_unknown"):
+                exc.detail = {**(exc.detail or {}), "input_released": released}
+            self.log.finish(exc, released=released, initial_gait=self.initial, **self._axis_report())
             raise
         return self.log.finish(None, released=True, stationary=True, background=True, system_input=False,
+                               **self._axis_report(),
+                               resumed=landing is not None,
                                initial_gait=self.initial, gait_after_motion=stopped["support"]["gait"],
                                final_gait=final["support"]["gait"], switches=self.gait.switches,
                                active_ms=round(elapsed_ms, 3), revision=self.revision)
+
+    def _axis_report(self):
+        if self.response is None:
+            return {}
+        return dict(sprint_neutralizations=self.response.releases, sprint_wait_frames=self.response.frames)

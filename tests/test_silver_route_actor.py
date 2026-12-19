@@ -78,7 +78,8 @@ class RouteTests(unittest.TestCase):
         # Exercise session selection and terminal reporting without opening a bridge.
         session = Mock(_camera_enabled=True)
 
-        def drive(follower, *, duration_ms, hz, record):
+        def drive(follower, *, duration_ms, hz, record, forward_axis):
+            self.assertIs(forward_axis, True)
             self.assertIsInstance(follower, RouteFollower)
             self.assertEqual((duration_ms, hz, record), (206000, 20, True))
             for i, x in enumerate([0, 40, 80, 125, 165, 200, 242, 280, 310, 340, 370] + [400] * 12):

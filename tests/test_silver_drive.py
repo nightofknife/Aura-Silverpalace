@@ -14,7 +14,7 @@ from packages.aura_core.scheduler.validation import InputValidator
 from plans.aura_base.src.platform.contracts import TargetRuntimeError
 from plans.silver_city.src.actions.movement_actions import continuous_movement
 from plans.silver_city.src.services.camera_controller import Pose
-from plans.silver_city.src.services.drive_command import Drive, DriveScript
+from plans.silver_city.src.services.drive_command import HANDOFF, Drive, DriveScript
 from plans.silver_city.src.services.drive_controller import DriveController
 from plans.silver_city.src.services.drive_input import DriveInputs
 from plans.silver_city.src.services.drive_recording import DriveLog
@@ -108,6 +108,18 @@ class GaitEvidence(unittest.TestCase):
             self.assertEqual(row["support"]["gait"], expected)
             self.assertEqual(row["support"]["mode"], "walking")
             self.assertEqual(row["support"]["max_speed_cm_s"], cap)
+
+    def test_500_limit_requires_aligned_ground_and_explicit_nonwalk_mode(self):
+        pose, raw = Game().read()
+        base = dict(raw, max_walk_speed=500., max_speed=500.)
+        flag = _parse_motion_lua("M\twalk_selected\tfalse")
+        s = MotionEstimator().update(pose, 0, 8, raw=base | flag)
+        check_state(s)
+        self.assertEqual((s["support"]["gait"], s["support"]["gait_source"]), ("run", "walk_mode"))
+        for alt in ({}, {"walk_selected":True}, {"walk_selected":False, "max_speed":450.},
+                    {"walk_selected":False, "grounded":False}, {"walk_selected":False, "aligned":False}):
+            s = MotionEstimator().update(pose, 0, 8, raw=base | alt)
+            self.assertIsNone(s["support"]["gait"])
 
     def test_stair_limit_requires_same_sample_walk_selection(self):
         pose, raw = Game().read()
@@ -219,6 +231,114 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual(self.game.look, (0.,0.))
         self.assertFalse(self.game.keys)
 
+class ForwardAxisTests(unittest.TestCase):
+    def test_long_sprint_latch_releases_axis_until_the_next_base_gait(self):
+        from plans.silver_city.src.services.forward_axis import ForwardResponse
+        response = ForwardResponse()
+        sprint = Drive(forward=1, sprint=True)
+        slow = Drive(forward=1, gait="walk", look_yaw=-.45)
+        normal = Drive(forward=1, gait="run")
+        self.assertEqual(response.apply(sprint, "run", 0).forward, 1)
+        self.assertEqual(response.apply(normal, "sprint", 3900).forward, .9)
+        self.assertEqual(response.apply(slow, "sprint", 4000).forward, .35)
+        waiting = response.apply(slow, "sprint", 4050)
+        self.assertEqual((waiting.forward, waiting.look_yaw), (0., -.45))
+        self.assertEqual(response.apply(slow, None, 4100).forward, 0.)
+        self.assertEqual(response.apply(normal, "run", 4150).forward, .9)
+        self.assertEqual((response.releases, response.frames), (1, 2))
+        self.assertEqual(response.apply(sprint, "run", 4200).forward, 1)
+        self.assertEqual(response.apply(slow, "sprint", 4250).forward, .35)
+        self.assertEqual(response.apply(slow, "walk", 4350).forward, .35)
+        self.assertEqual(response.releases, 1)
+
+    def test_axis_maps_all_four_gaits_and_preserves_the_camera(self):
+        from plans.silver_city.src.services.forward_axis import axis_command
+
+        cases = [(Drive(), 0), (Drive(forward=1, gait="walk"), .35), (Drive(forward=1, gait="run"), .9),
+                 (Drive(forward=1, sprint=True), 1), (Drive(forward=.63), .63)]
+        for cmd, expected in cases:
+            from dataclasses import replace
+            src = replace(cmd, look_yaw=-.25, look_pitch=.07, revision=4, seq=5, expires_ms=990)
+            self.assertEqual(axis_command(src), replace(src, forward=expected, gait="keep", sprint=False))
+        for cmd in (Drive(right=.1), Drive(forward=-1), Drive(jump_id=1)):
+            with self.assertRaises(TargetRuntimeError):
+                axis_command(cmd)
+
+    def test_only_changed_axes_are_dispatched_and_no_key_can_leak(self):
+        from plans.silver_city.src.services.forward_axis import PROFILE
+        game = Game()
+        game.forward_axis = True
+        with TemporaryDirectory() as tmp:
+            seq = DriveScript([dict(forward=1, gait="run", duration_ms=220),
+                               dict(forward=1, sprint=True, duration_ms=210),
+                               dict(forward=1, gait="walk", duration_ms=200)])
+            report = DriveController(game, directory=tmp).run(seq, duration_ms=seq.duration_ms)
+            self.assertTrue(report["released"] and report["stationary"])
+            self.assertEqual(game.calls, [("move", (0., x)) for x in (.9, 1., .35, 0.)])
+            h, frames, inputs = read_episode(Path(report["recording"]))
+            self.assertEqual(h["gait_control"], PROFILE)
+            self.assertEqual(h["sprint_mode"], "full_axis_action")
+            self.assertTrue(any(f["state"]["command"]["sprint_requested"] for f in frames))
+            self.assertEqual(len(inputs), 4)
+
+    def test_watchdog_neutralizes_full_axis_without_keyboard(self):
+        game = Game()
+        game.forward_axis = True
+        log = DriveLog(game.sampler.now_ms, hz=20, duration_ms=2000, service={}, record=False, forward_axis=True)
+        sender = DriveInputs(game, log)
+        sender.start(log.now()+2000)
+        sender.apply(Drive(forward=1), decision=1, until_ms=log.now()+100)
+        sender._worker.join(.6)
+        with self.assertRaisesRegex(TargetRuntimeError, "No fresh control"):
+            sender.stop()
+        self.assertTrue(sender.released)
+        self.assertEqual(game.calls, [("move", (0., 1)), ("move", (0., 0.))])
+
+    def test_axis_sends_the_correct_edges_and_never_an_unbounded_value(self):
+        from plans.silver_city.src.services import bridge_io
+        from plans.silver_city.src.services.forward_axis import ForwardAxis
+        from unittest.mock import patch
+
+        axis = ForwardAxis(71)
+        with patch.object(bridge_io, "exchange") as send:
+            for bad in (True, -1, 1.25, float("nan"), "1"):
+                with self.assertRaises(TargetRuntimeError):
+                    axis.set(bad)
+            send.assert_not_called()
+            send.side_effect = [dict(ok=True,result=s) for s in ("start", "update", "update", "stop")]
+            for value in (0., .9, .9, 1., 1., .35, 0., 0.):
+                axis.set(value)
+            self.assertEqual([c.kwargs["operation"] for c in send.call_args_list],
+                             ["forward_start", "forward_update", "forward_update", "forward_stop"])
+            for c in send.call_args_list:
+                self.assertEqual(c.args[0], 71)
+                self.assertIn(b"IA_LeftStickAxis", c.args[1])
+                self.assertNotIn(b"SimulateLogicKeyInput", c.args[1])
+                self.assertEqual(c.args[1].count(b"\n"), 1)
+            self.assertIn(b"wasSprint, sprint = true, false", send.call_args_list[2].args[1])
+            self.assertFalse(axis.active)
+
+    def test_axis_lost_receipt_still_stops_both_actions(self):
+        from unittest.mock import patch
+        from plans.silver_city.src.services import bridge_io
+        from plans.silver_city.src.services.forward_axis import ForwardAxis
+
+        axis = ForwardAxis(72)
+        with patch.object(bridge_io, "exchange", side_effect=[
+            {"ok":True, "result":"blocked"}, {"ok":False}, {"ok":True,"result":"stop"}
+        ]) as send:
+            with self.assertRaises(TargetRuntimeError):
+                axis.set(.35)
+            self.assertFalse(axis.active)
+            with self.assertRaises(TargetRuntimeError):
+                axis.set(1)
+            self.assertTrue(axis.active and axis.sprinting)
+            axis.set(0)
+            self.assertIn(b"wasSprint, sprint = true, false", send.call_args.args[1])
+            self.assertEqual(send.call_args.kwargs["operation"], "forward_stop")
+            self.assertFalse(axis.active or axis.sprinting)
+
+
 class DriveTests(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
@@ -230,6 +350,52 @@ class DriveTests(unittest.TestCase):
     def rows(self):
         path, = self.root.glob("*.jsonl")
         return [json.loads(line) for line in path.read_text("utf8").splitlines()]
+
+    def landing_sampler(self):
+        self.game.interaction = True
+        self.game.check_manual_keys = Mock()
+        self.game.overrides["interaction"] = dict(normal=True, busy=False, hidden=False, blocked=False,
+            current=-1, cache=True, tick=True, count=0, has=False, menu=True, instance=None)
+        previous = MotionSampler(self.game)
+        list(previous.stream(hz=20, duration_ms=370))
+        self.assertTrue(previous.latest()["stationary"])
+        self.game.sampler = MotionSampler(self.game)
+        self.drive = DriveController(self.game, directory=self.root)
+        return previous
+
+    def test_live_landing_reuses_history_but_decides_from_a_new_frame(self):
+        previous = self.landing_sampler()
+        last = previous.latest()["sample"]
+        seen = []
+        result = self.drive.run(lambda state, ms: seen.append(state), duration_ms=500, resume_sampler=previous)
+        self.assertTrue(result["resumed"])
+        self.assertEqual(len(seen), 1)
+        current = seen[0]["sample"]
+        self.assertGreater(current["game_time_s"], last["game_time_s"])
+        self.assertEqual(current["seq"], 0)
+        self.assertGreaterEqual(current["ms"], 0)
+        self.assertNotIn("warmup", {r.get("phase") for r in self.rows()})
+        self.game.check_manual_keys.assert_called_once()
+
+    def test_new_motion_or_control_change_cannot_start_from_old_landing(self):
+        previous = self.landing_sampler()
+        self.game.x += 7
+        policy = Mock(return_value=Drive(forward=1))
+        with self.assertRaises(TargetRuntimeError) as err:
+            self.drive.run(policy, duration_ms=400, resume_sampler=previous)
+        self.assertEqual(err.exception.code, "drive_state_lost")
+        policy.assert_not_called()
+        self.assertFalse(self.game.calls)
+
+    def test_expired_landing_and_wrong_pid_or_generation_do_not_seed_a_new_drive(self):
+        previous = self.landing_sampler()
+        sampler = self.game.sampler
+        self.assertIsNone(sampler.inherit_stop(previous, self.game.pid, 42))
+        self.assertIsNone(sampler.inherit_stop(previous, self.game.pid+1, self.game.generation))
+        sleep(.12)
+        result = self.drive.run(lambda *_: None, duration_ms=400, resume_sampler=previous)
+        self.assertFalse(result["resumed"])
+        self.assertIn("warmup", {r.get("phase") for r in self.rows()})
 
     def test_turn_switch_restore_and_synchronized_frames(self):
         script = DriveScript([dict(forward=1, duration_ms=200), dict(forward=1, right=1, duration_ms=220,
@@ -304,6 +470,55 @@ class DriveTests(unittest.TestCase):
         self.assertEqual(result["input_events"],0)
         self.assertFalse(list(self.root.iterdir()))
 
+    def test_automatic_special_takes_control_and_releases_before_coast(self):
+        sample = self.game.sampler.control_sample
+
+        def on_entry(pid):
+            state = sample(pid)
+            inside = "w" in self.game.keys
+            state["interaction"] = {"evidence": {"busy": inside}}
+            if inside:
+                state["support"]["grounded"] = False
+                state["control"]["can_move"] = False
+            return state
+
+        self.game.sampler.control_sample = on_entry
+        outcome = self.drive.run(lambda *_:Drive(forward=1, look_yaw=.35), duration_ms=1000,
+                                 capture_handoff=True)
+        self.assertTrue(outcome["released"])
+        self.assertFalse(outcome["stationary"])
+        self.assertTrue(outcome["handoff"]["interaction"]["evidence"]["busy"])
+        self.assertEqual(self.game.calls.count(("down", "w")), 1)
+        self.assertFalse(self.game.keys)
+        self.assertEqual(self.game.look, (0., 0.))
+        self.assertNotIn("coast", {r.get("phase") for r in self.rows()})
+
+    def test_prompt_handoff_releases_sprint_and_look_without_coast_or_gait_input(self):
+        sample = self.game.sampler.control_sample
+
+        def prompt(pid):
+            state = sample(pid)
+            if "left_shift" in self.game.keys:
+                state["interaction"] = dict(selection="selected", usable=True, evidence=dict(busy=False))
+            return state
+
+        self.game.sampler.control_sample = prompt
+        result = self.drive.run(lambda state, ms: HANDOFF if "interaction" in state
+                                else Drive(forward=1, sprint=True, look_yaw=.1),
+                                duration_ms=1300, capture_handoff=True)
+        self.assertFalse(result["handoff"]["stationary"])
+        self.assertTrue(result["released"])
+        self.assertFalse(self.game.keys)
+        self.assertEqual(self.game.look, (0., 0.))
+        self.assertFalse(any(op == "set_gait" for op, val in self.game.calls))
+        self.assertEqual({r["phase"] for r in self.rows() if r["kind"] == "frame"}, {"warmup", "active"})
+
+    def test_ordinary_drive_cannot_request_prompt_handoff(self):
+        with self.assertRaises(TargetRuntimeError) as err:
+            self.drive.run(lambda *_: HANDOFF, duration_ms=500)
+        self.assertEqual(err.exception.code, "drive_invalid")
+        self.assertFalse(self.game.keys)
+
     def test_jump_not_allowed_if_player_cannot_jump(self):
         self.game.overrides.update(can_jump=False)
         with self.assertRaises(TargetRuntimeError) as fail:
@@ -318,6 +533,7 @@ class DriveTests(unittest.TestCase):
         with self.assertRaises(TargetRuntimeError) as error:
             self.drive.run(action, duration_ms=700)
         self.assertEqual(error.exception.code, "drive_state_lost")
+        self.assertTrue(error.exception.detail["input_released"])
         self.assertFalse(self.game.keys)
         self.assertFalse(self.rows()[-1]["completed"])
         self.assertTrue(Path(error.exception.detail["recording"]).is_file())
@@ -353,6 +569,7 @@ class DriveTests(unittest.TestCase):
         with self.assertRaises(TargetRuntimeError) as fault:
             self.drive.run(action, duration_ms=1000)
         self.assertEqual(fault.exception.code, "drive_expired")
+        self.assertTrue(fault.exception.detail["input_released"])
         self.assertFalse(self.game.calls)
 
     def test_user_cancel_cleans_up_even_during_gait_change(self):

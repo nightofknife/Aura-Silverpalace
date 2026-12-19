@@ -209,18 +209,29 @@ class SilverCitySession:
         """One passive interaction read. Use motion_sampler(interaction=True) for a stream."""
         return self.motion_sampler(timeout_ms=timeout_ms, interaction=True).sample()["interaction"]
 
-    def drive_character(self, policy, *, duration_ms, hz=20, restore_gait=True, record=True, interaction=False):
-        """Run policy(current_state, elapsed_ms) -> Drive | None without per-step stops."""
+    def drive_character(self, policy, *, duration_ms, hz=20, restore_gait=True, record=True, interaction=False,
+                        capture_handoff=False, on_handoff=None, resume_sampler=None, forward_axis=False):
+        """Run a drive. Device handoffs retain the active sampler after input cleanup."""
         if not self._movement_enabled:
             self._unsupported()
         validate_run(duration_ms, hz, restore_gait, record)
+        if type(forward_axis) is not bool:
+            raise TargetRuntimeError("drive_invalid", "Expected a boolean forward-axis mode.")
+        if capture_handoff and not interaction:
+            raise TargetRuntimeError("drive_invalid", "Special handoff requires direct interaction observations.")
+        if on_handoff is not None and (not capture_handoff or not callable(on_handoff)):
+            raise TargetRuntimeError("drive_invalid", "Expected a sampler callback on a handoff drive.")
         if not callable(policy):
             raise TargetRuntimeError("drive_invalid", "Expected a feedback policy.")
         with self._lock, self.target.operation(), background_movement.stop_channel(self.target) as stop:
             self.ensure_ready()
-            io = WindowDrive(self, stop, hz=hz, interaction=interaction)
+            io = WindowDrive(self, stop, hz=hz, interaction=interaction or resume_sampler is not None,
+                             forward_axis=forward_axis)
             result = DriveController(io).run(policy, duration_ms=duration_ms, hz=hz,
-                                             restore_gait=restore_gait, record=record)
+                                             restore_gait=restore_gait, record=record, capture_handoff=capture_handoff,
+                                             resume_sampler=resume_sampler)
+            if on_handoff and result.get("handoff") is not None:
+                on_handoff(io.sampler)
             return {**result, "pid": io.pid}
 
     def steer_ground(self, goal, *, timeout_ms=10000, allow_sprint=False, record=True):
@@ -245,8 +256,32 @@ class SilverCitySession:
                 raise TargetRuntimeError("follow_invalid", "Terminal aiming requires forward camera steering.")
             follower = GroundPathFollower(path, policy=policy, on_arrival=on_arrival,
                                           allow_sprint=allow_sprint, steer_camera=steer_camera)
-        result = self.drive_character(follower, duration_ms=timeout_ms, hz=20, record=record)
+        result = self.drive_character(follower, duration_ms=timeout_ms, hz=20, record=record,
+                                      forward_axis=policy is None and steer_camera is True)
         return {**result, **follower.report(result["after"], result["stationary"])}
+
+    def navigate(self, planner, goal_cm, *, devices=(), hook_map=None, mode="observed", max_transfers=1,
+                 timeout_ms=120000, record=True, on_event=None, actor=None, link_ids=None, trial=None, via_devices=None):
+        """Plan from current feet, follow walks, confirm and use enabled devices, then replan."""
+        from .device_travel import DeviceTravel
+        if not self._movement_enabled or not self._camera_enabled:
+            self._unsupported()
+        with self._lock, self.target.operation(), background_movement.stop_channel(self.target) as stop:
+            self.ensure_ready()
+            guard = WindowDrive(self, stop, hz=20)
+            return DeviceTravel(self, planner, check=guard.check, devices=devices, hook_map=hook_map,
+                                mode=mode, max_transfers=max_transfers, timeout_ms=timeout_ms,
+                                record=record, on_event=on_event, actor=actor, link_ids=link_ids,
+                                check_keys=guard.check_manual_keys).run(goal_cm, trial=trial, via_devices=via_devices)
+
+    def navigate_device(self, planner, kind, *, setup_id=None, direction=None, mode="observed",
+                        goal_cm=None, max_walk_cm=25000, hook_map=None, timeout_ms=120000,
+                        record=True, on_event=None, actor=None):
+        """Use a reachable device once. Turn only to acquire a missing prompt, then walk on if requested."""
+        return self.navigate(planner, goal_cm, devices=[kind], mode=mode, max_transfers=1,
+                             hook_map=hook_map, timeout_ms=timeout_ms, record=record,
+                             on_event=on_event, actor=actor,
+                             trial=dict(setup_id=setup_id, direction=direction, max_walk_cm=max_walk_cm))
 
     def move_character(self, move: Move, *, auto_release_alt=True, include_samples=False, motion_sampler=None):
         if not self._movement_enabled:

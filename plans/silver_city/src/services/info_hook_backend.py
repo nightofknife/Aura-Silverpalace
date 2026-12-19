@@ -142,7 +142,7 @@ local function observe()
     local cap = get(function() return move:GetMaxSpeed() end)
     scalar("max_walk_speed",wc)
     scalar("max_speed",cap)
-    if type(wc) == "number" and wc > 0 and wc < 150 and wc == cap then
+    if type(wc) == "number" and wc > 0 and (wc < 150 or wc == 500) and wc == cap then
       scalar("walk_selected",get(function()
         local fc = UE.USPCharacterInfoFacade.StaticClass()
         local facade = sp.GetSPGameSystem(fc)

@@ -8,6 +8,10 @@ from math import hypot
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from .drive_look import valid_look
 
+# End an interaction-aware drive with immediate release, without waiting for
+# coast or switching gait. Only the device executor may subsequently send F.
+HANDOFF = object()
+
 
 def invalid(message):
     raise TargetRuntimeError("drive_invalid", message)

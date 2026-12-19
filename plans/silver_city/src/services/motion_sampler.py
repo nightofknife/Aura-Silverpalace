@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter, deque
 from copy import deepcopy
+from dataclasses import replace
 from math import ceil
 from threading import Lock
 from time import monotonic, sleep
@@ -136,6 +137,33 @@ class MotionSampler:
     def recent(self):
         """Bounded history for diagnostics. History may contain invalid or old samples."""
         return [deepcopy(row) for _, row in self._recent.copy()]
+
+    def inherit_stop(self, previous, pid, generation):
+        """Seed derivatives only. The new drive must read its own first decision frame."""
+        if (not isinstance(previous, MotionSampler) or previous is self or self._estimate.seq
+                or self.reader.pid != pid or previous.reader.pid != pid
+                or getattr(previous.reader, "target", None) is not getattr(self.reader, "target", None)
+                or previous.clock is not self.clock or self._estimate.source != "live"):
+            return None
+        from .device_navigation import controlled
+
+        with previous._lock:
+            last = previous.latest(100)
+            if (not last or not controlled(last) or last["sample"]["generation"] != generation
+                    or last["support"]["gait"] not in ("walk", "run")):
+                return None
+            prior = previous._estimate
+            # Keep the new recording's clock and sequence numbers independent.
+            # Only the recent stationary window needs negative relative times.
+            shift = previous._origin - self._origin
+            self._estimate.history.extend(replace(s, time=s.time+shift)
+                                          for s in prior.history if s.time+shift >= -.5)
+            self._estimate.game_time = prior.game_time
+            self._estimate.generation = generation
+            self._estimate.level = prior.level
+            self._estimate.epoch = prior.epoch
+            self._input_epoch = previous._input_epoch
+            return last
 
     def stream(self, *, hz=20, duration_ms=1000):
         """Yield immediately, skip missed slots and never queue overlapping queries."""

@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from plans.silver_city.src.services.drive_look import PROFILE, recording_gain, valid_look  # noqa: E402
+from plans.silver_city.src.services.forward_axis import PROFILE as AXIS_GAIT  # noqa: E402
 from plans.silver_city.src.services.motion_state import ground_speed_profile  # noqa: E402
 
 SCHEMA = ROOT / "docs/pre-design/movement-state.schema.json"
@@ -92,7 +93,9 @@ def read_episode(path):
     require(head["kind"] == "header" and head["schema"] == "silver_drive.v1"
             and head["units"] == "cm" and head["clock"] == "monotonic_ms", "Unknown recording")
     gait_control = head.get("gait_control", LEGACY_GAIT)
-    require(gait_control in (DIRECT_GAIT, LEGACY_GAIT), "Unknown gait control")
+    require(gait_control in (DIRECT_GAIT, LEGACY_GAIT, AXIS_GAIT), "Unknown gait control")
+    if gait_control == AXIS_GAIT:
+        require(head.get("sprint_mode") == "full_axis_action", "Unknown forward-axis sprint mode")
     recording_gain(head)
     hundredths = head.get("look_response", {}).get("profile") == PROFILE
     require(end["kind"] == "end" and end["completed"] is True and end["error"] is None,
@@ -127,6 +130,12 @@ def read_episode(path):
             if hundredths:
                 require(all(valid_look(r["command"].get(k)) for k in ("look_yaw", "look_pitch")),
                         "Off-grid camera decision")
+            if gait_control == AXIS_GAIT:
+                cmd = r["command"]
+                require(cmd.get("right") == 0 and cmd.get("sprint") is False
+                        and cmd.get("gait") == "keep" and cmd.get("jump_id") is None
+                        and type(cmd.get("forward")) in (float, int) and 0 <= cmd["forward"] <= 1,
+                        "Invalid forward-axis decision")
             decisions[r["decision"]] = r
         elif r["kind"] == "input":
             op, value = r["operation"], r["value"]
@@ -134,6 +143,11 @@ def read_episode(path):
             require(d and d["status"] == "accepted" and d["ms"] <= _ms(r["sent_ms"]) <= _ms(r["end_ms"]),
                     "Input lacks a prior accepted decision")
             require(r["event_id"] == len(inputs)+1, "Input sequence gap")
+            if gait_control == AXIS_GAIT:
+                require(op in ("move", "look"), "Key or gait input in forward-axis recording")
+                if op == "move":
+                    require(isinstance(value, list) and len(value) == 2 and value[0] == 0
+                            and value[1] in (0, d["command"]["forward"]), "Mismatched forward axis")
             if op in ("up", "down"):
                 require(r["result"] == "posted" and value in ALLOWED_KEYS and (value in held) == (op=="up"),
                         "Unmatched or duplicate key")

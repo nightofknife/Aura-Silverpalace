@@ -9,16 +9,19 @@ import win32event
 from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from . import background_camera, movement_transport
+from .forward_axis import ForwardAxis
 from .walk_mode import request_gait
 
 
 class WindowDrive:
     """Only the main thread holds the session and window mutexes."""
 
-    def __init__(self, session, stop, *, hz=20, interaction=False):
+    def __init__(self, session, stop, *, hz=20, interaction=False, forward_axis=False):
         self.target = session.target
         self.hz = hz
         self.pid = background_camera._background(self.target)
+        self.forward_axis = forward_axis
+        self.axis = ForwardAxis(self.pid) if forward_axis else None
         self.stop = stop
         self.camera = session._camera_enabled
         self.keyboard = session._keys()
@@ -41,6 +44,12 @@ class WindowDrive:
         if background_camera._background(self.target, check_cancel=self._check_cancel) != self.pid:
             raise TargetRuntimeError("motion_target_changed", "The game window changed.")
 
+    def check_manual_keys(self):
+        self.check()
+        keys = (win32con.VK_MENU, win32con.VK_CONTROL, win32con.VK_SHIFT, *map(ord, "WASDF"))
+        if any(win32api.GetAsyncKeyState(vk) & 0x8000 for vk in keys):
+            raise TargetRuntimeError("movement_interrupted", "Physical movement or interaction key is active.")
+
     def bound(self):
         # Releasing our own keys remains legal after user takeover. Never rebind.
         self.target.ensure_alive()
@@ -49,6 +58,11 @@ class WindowDrive:
 
     def send(self, operation, value):
         self.bound()
+        if self.forward_axis:
+            if operation == "move" and value[0] == 0:
+                return self.axis.set(value[1])
+            if operation != "look":
+                raise TargetRuntimeError("drive_invalid", "Forward input only accepts a scalar and camera.")
         if operation == "down":
             self.keyboard.key_down(value)
         elif operation == "up":
@@ -70,6 +84,7 @@ class DriveInputs:
 
     def __init__(self, io, log):
         self.io, self.log = io, log
+        self.forward_axis = getattr(io, "forward_axis", False) is True
         self.now = log.now
         self._keys = Condition()
         self._pipe = Lock()
@@ -185,8 +200,11 @@ class DriveInputs:
     def apply(self, command, *, decision, until_ms, sprint=False, set_gait=None, jump=False):
         """Refresh held controls. Gait requests and jumps are single decisions."""
         right, forward = command.axes
-        directions = movement_transport.direction_keys(right, forward)
+        if self.forward_axis and (right or forward < 0 or sprint or set_gait is not None or jump):
+            raise TargetRuntimeError("drive_invalid", "Unexpected non-axis input in forward mode.")
+        directions = () if self.forward_axis else movement_transport.direction_keys(right, forward)
         analog = not directions and bool(right or forward)
+        changed = self.axes != (right, forward)
         wanted = directions + (("left_shift",) if sprint else ())
         look = (command.look_pitch, command.look_yaw)
         if any(look) and not self.io.camera:
@@ -226,7 +244,7 @@ class DriveInputs:
             if set_gait is not None:
                 self._ensure()
                 self._send("set_gait", set_gait)
-            if analog:
+            if analog and (not self.forward_axis or changed):
                 self._ensure()
                 self.analog = True
                 self._send("move", self.axes)

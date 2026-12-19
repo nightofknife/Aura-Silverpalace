@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from .drive_look import look_profile
+from .forward_axis import PROFILE as AXIS_PROFILE
 
 
 SCHEMA = "silver_drive.v1"
@@ -25,7 +26,7 @@ def _write_rows(stream, rows):
 class DriveLog:
     """Short trials flush after release. Long feedback runs spool off the control thread."""
 
-    def __init__(self, clock_ms, *, hz, duration_ms, service, record, directory=None):
+    def __init__(self, clock_ms, *, hz, duration_ms, service, record, directory=None, forward_axis=False):
         self.now = clock_ms
         self._lock = Lock()
         self._rows = []
@@ -41,6 +42,8 @@ class DriveLog:
                            started_utc=datetime.now(timezone.utc).isoformat(), duration_ms=duration_ms,
                            service=service, clock="monotonic_ms", units="cm", sprint_mode="hold_left_shift",
                            gait_control="character_walk_mode", look_response=look_profile(hz))
+        if forward_axis:
+            self.header.update(gait_control=AXIS_PROFILE, sprint_mode="full_axis_action")
         if record:
             root = Path(directory or "logs/silver_city/drive")
             root.mkdir(exist_ok=True, parents=True)
