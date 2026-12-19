@@ -4,6 +4,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from plans.silver_city.src.services.info_controller import (
     FIELD_ORDER,
@@ -16,6 +17,34 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class InfoStatusTests(unittest.TestCase):
+    def test_missing_denied_busy_and_transport_errors_are_distinct(self):
+        from plans.silver_city.src.services import tab_hook_backend as transport
+        from plans.silver_city.src.services.info_hook_backend import HookInfoController
+
+        busy = OSError("busy")
+        busy.winerror = 231
+        for exc, reason in [(FileNotFoundError("missing"), "bridge_not_loaded"),
+                            (PermissionError("denied"), "bridge_access_denied"),
+                            (busy, "bridge_busy"), (OSError("io"), "bridge_io_error")]:
+            backend = HookInfoController(pid=42)
+            with self.subTest(reason=reason), patch.object(backend, "_resolve_target", return_value=(42, None, None)), \
+                    patch.object(transport, "open", side_effect=exc, create=True), \
+                    patch.object(transport.time, "monotonic", side_effect=[0, 2]):
+                self.assertEqual(backend.probe()["reason"], reason)
+
+    def test_no_retry_after_status_query_was_written(self):
+        from plans.silver_city.src.services import tab_hook_backend as transport
+        from plans.silver_city.src.services.info_hook_backend import HookInfoController
+
+        backend = HookInfoController(pid=42)
+        pipe = MagicMock()
+        pipe.read.side_effect = BrokenPipeError("disconnected")
+        with patch.object(backend, "_resolve_target", return_value=(42, None, None)), \
+                patch.object(transport, "open", return_value=pipe, create=True) as opened:
+            self.assertEqual(backend.probe()["reason"], "bridge_io_error")
+        opened.assert_called_once()
+        pipe.write.assert_called_once_with(b"PING 500\n")
+
     def test_status_exposes_fields_and_metadata(self):
         result = SilverInfoService(MockInfoController()).status()
         self.assertTrue(result["ok"])

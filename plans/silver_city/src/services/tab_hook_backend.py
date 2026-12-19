@@ -45,7 +45,17 @@ class _PipeClient:
                 break
             except OSError as exc:
                 if time.monotonic() >= deadline:
-                    raise BridgeUnavailable("pipe_unavailable", str(exc)) from exc
+                    # Only a missing endpoint means "not loaded". The server
+                    # can exist even when this Windows session cannot open it.
+                    if isinstance(exc, FileNotFoundError):
+                        code = "pipe_unavailable"
+                    elif getattr(exc, "winerror", None) == 231:  # ERROR_PIPE_BUSY
+                        code = "bridge_busy"
+                    elif isinstance(exc, PermissionError):
+                        code = "bridge_access_denied"
+                    else:
+                        code = "bridge_io_error"
+                    raise BridgeUnavailable(code, str(exc)) from exc
                 time.sleep(0.005)
         try:
             with pipe:
@@ -59,7 +69,8 @@ class _PipeClient:
                         break
                     chunks.extend(char)
         except OSError as exc:
-            raise BridgeUnavailable("pipe_unavailable", str(exc)) from exc
+            code = "bridge_access_denied" if isinstance(exc, PermissionError) else "bridge_io_error"
+            raise BridgeUnavailable(code, str(exc)) from exc
         try:
             payload = json.loads(chunks.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
