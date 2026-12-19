@@ -1,6 +1,8 @@
 // CPU rollouts. Only sampled actions and their own future outcomes enter the gradient.
 #include "market.hpp"
+#include "strategy.hpp"
 #include "play.hpp"
+#include "decisions.hpp"
 #include <thread>
 #include <cstdio>
 #include <string>
@@ -56,11 +58,12 @@ inline void critic(Trace& t,const View& v,int phase) {
     for (int i=4;i<=12;++i) add(180+i,s.levels[i]/5.);
 }
 
-inline int pick(std::vector<Option>& opts,const float* w,std::mt19937* rng,Trace* trace) {
+inline int pick(std::vector<Option>& opts,const float* w,std::mt19937* rng,Trace* trace,
+                float temperature=1, bool residual=false) {
     int best=0;
     for(int i=0;i<int(opts.size());++i) {
         auto& o=opts[i];
-        o.z=dot(o.f,w);
+        o.z=((residual?o.z:0.f)+dot(o.f,w))/temperature;
         if(o.z>opts[best].z) best=i;
     }
     if (!rng) return best;
@@ -71,16 +74,51 @@ inline int pick(std::vector<Option>& opts,const float* w,std::mt19937* rng,Trace
     while (ix+1<int(opts.size()) && (u-=opts[ix].z)>0) ++ix;
     if(trace) {
         // Sparse gradient of log softmax. Combine repeated feature indices.
-        float grad[actor_size]={};
+        float grad[strategy_size]={};
         for(int i=0;i<int(opts.size());++i) {
             const float a=(i==ix)-opts[i].z/sum;
             for(auto e:opts[i].f) grad[e.key]+=e.x*a;
         }
-        for(int i=0;i<actor_size;++i) if (std::abs(grad[i])>1e-7f)
+        for(int i=0;i<(residual?strategy_size:actor_size);++i) if (std::abs(grad[i])>1e-7f)
             trace->gradient.push_back({i,grad[i]});
     }
     return ix;
 }
+
+// The first layer is stored in dense (hand) and sparse (inventory) rows.
+// Both paths use the same biases, hidden layers and scalar value readout.
+struct JointNet : PlayNet {
+    static constexpr int size = weight_count + (actor_size + 6) * 64 + 2 + 7;
+    const float* rows = nullptr;
+    void init(const float* net) {
+        load(net);
+        rows = net + weight_count;
+        margin = net[size-9];
+        final_margin = net[size-8];
+        preserve_chance = net[size-7] != 0;
+        std::copy_n(net+size-6,6,residual.begin());
+    }
+    int rank(std::vector<Option>& opts, int role) const {
+        if (role<1 || role>6) throw std::invalid_argument("role");
+        const float* context = rows + (actor_size+role-1)*64;
+        const float base = logit(context);
+        int best=0;
+        for (int i=0;i<int(opts.size());++i) {
+            auto& o=opts[i];
+            float h[64];
+            std::copy_n(context,64,h);
+            for (auto e:o.f) {
+                if (unsigned(e.key)>=actor_size) throw std::invalid_argument("feature");
+                auto row = rows + e.key*64;
+                for (int j=0;j<64;++j) h[j]+=e.x*row[j];
+            }
+            o.z=logit(h)-base;
+            if (!std::isfinite(o.z)) throw std::runtime_error("invalid logit");
+            if (o.z>opts[best].z) best=i;
+        }
+        return best;
+    }
+};
 
 struct Rollout {
     const PlayNet& play;
@@ -90,11 +128,32 @@ struct Rollout {
     std::vector<Trace> trajectory;
     std::vector<Option> opts;
     int* stats;
+    const JointNet* joint=nullptr;
+    double* scores=nullptr;
+    bool reorder=true;
+    const float* strategy=nullptr;
+    float temperature=1.f;
     Move choose(Game& g,int phase) {
         View v=observe(g);
         if (phase==2) seals(v,opts);
-        else market(v,opts,phase==1);
+        else market(v,opts,phase==1,strategy!=nullptr);
         if (opts.size()==1) return {};
+        if (joint) {
+            int ix=joint->rank(opts,g.role);
+            if (strategy) {
+                contextualize(v,opts,phase);
+                Trace* trace=nullptr;
+                if(train) {
+                    trace=&trajectory.emplace_back();
+                    critic(*trace,v,phase);
+                    trace->v=dot(trace->obs,strategy+strategy_size);
+                }
+                ix=pick(opts,strategy,train?&rng:nullptr,trace,temperature,true);
+            }
+            Move m=opts[ix].move;
+            ++stats[4+m.op];
+            return m;
+        }
         Trace* t=nullptr;
         if (train) {
             t=&trajectory.emplace_back();
@@ -116,7 +175,7 @@ struct Rollout {
             if(a.op==REPLACE) g.sell(a.other);
             if(a.op==REPLACE || a.op==BUY) g.buy(a.slot);
         }
-        const Move m=choose(g,1);
+        const Move m=reorder ? choose(g,1) : Move{};
         if (m.op==SWAP) std::swap(g.s.jokers[m.slot],g.s.jokers[m.other]);
         g.next_round();
     }
@@ -137,7 +196,13 @@ struct Rollout {
                 if(g.phase!=0) break;
                 auto move=play.choose(g.s,level*100+rid,g.total,target,g.next_target);
                 ++stats[(move>>30)?3:2];
+                const double previous=g.total;
                 g.act(move);
+                if(scores) {
+                    scores[0]+=g.total-previous;
+                    scores[1]=std::max(scores[1],g.total-previous);
+                    scores[2]=g.total;
+                }
             }
             bool passed=g.phase!=3;
             stats[0]+=passed;
@@ -162,7 +227,7 @@ struct Rollout {
             // success baseline. Discount once per round, not once per click.
             const double adv=train==2 ? failure : std::clamp(ret-t.v,-9.,9.);
             for(auto x:t.gradient) gradient[x.key]+=adv*x.x;
-            if (train==1) for(auto x:t.obs) gradient[actor_size+x.key]+=adv*x.x;
+            if (train==1) for(auto x:t.obs) gradient[(strategy?strategy_size:actor_size)+x.key]+=adv*x.x;
             if (t.discount<1) failure*=.965;
         }
         stats[13]=int(trajectory.size());
@@ -171,15 +236,19 @@ struct Rollout {
 } // namespace rv
 
 using namespace rv;
-EXPORT int batch(const float* net,const float* parameters,const int* jobs,int count,int threads,
-                 int train,double* gradient,int* stats,char* error) {
+static int run_batch(const float* net,const float* parameters,const int* jobs,int count,int threads,
+                 int train,double* gradient,int* stats,char* error, double* scores, bool reorder,
+                 const float* strategy=nullptr, float temperature=1.f) {
     try {
-        PlayNet p;
-        p.load(net);
+        JointNet p;
+        if(parameters) p.load(net);
+        else p.init(net);
+        p.tactical=tactics(strategy);
+        if(strategy) p.readout=strategy+552;
         std::vector<std::thread> pool;
         std::mutex lock;
         std::string problem;
-        std::vector<std::array<double,width>> local(threads);
+        std::vector<std::array<double,strategy_size+critic_size>> local(threads);
         for(int k=0;k<threads;++k) pool.emplace_back([&,k] {
             for(int i=k;i<count;i+=threads) {
                 try {
@@ -187,6 +256,11 @@ EXPORT int batch(const float* net,const float* parameters,const int* jobs,int co
                     Rollout r{p,parameters,train ? (train==1?1:2) : 0,
                               std::mt19937(unsigned(seed)^0x6c90a5d1^(train>1?unsigned(train)*0x45d9f3bu:0u)),
                               {},{},stats+i*stats_size};
+                    if(!parameters) r.joint=&p;
+                    if(scores) r.scores=scores+3*i;
+                    r.reorder=reorder;
+                    r.strategy=strategy;
+                    r.temperature=temperature;
                     r.run(jobs[2*i],seed,local[k].data());
                 } catch(const std::exception& e) {
                     std::lock_guard<std::mutex> guard(lock);
@@ -198,7 +272,7 @@ EXPORT int batch(const float* net,const float* parameters,const int* jobs,int co
         });
         for(auto& th:pool) th.join();
         for(auto& worker:local)
-            for(int i=0;i<width;++i) gradient[i]+=worker[i];
+            for(int i=0;i<(strategy?strategy_size+critic_size:width);++i) gradient[i]+=worker[i];
         if(!problem.empty()) throw std::runtime_error(problem);
         return 0;
     } catch(const std::exception& e) {
@@ -206,12 +280,28 @@ EXPORT int batch(const float* net,const float* parameters,const int* jobs,int co
     }
 }
 
-// Masking, encoding and actor inference are shared with the Python referee.
-// No random state, full deck or game process is required by this entry point.
-static int evaluate_market(const float* w,const double* data,int size,int phase,
-                           int* out,float* logits,int capacity,bool all) {
-    try {
-        if(phase<0 || phase>2 || capacity<0) return -1;
+EXPORT int batch(const float* net,const float* parameters,const int* jobs,int count,int threads,
+                 int train,double* gradient,int* stats,char* error) {
+    return run_batch(net,parameters,jobs,count,threads,train,gradient,stats,error,nullptr,true);
+}
+
+EXPORT int campaign_scores_v1(const float* net,int size,const float* teacher,const int* jobs,
+        int count,int threads,int reorder,int* stats,double* scores,char* error) {
+    if(size!=(teacher ? PlayNet::weight_count : JointNet::size) || count<1 ||
+       threads<1 || threads>64 || !scores) return -1;
+    double unused[width]={};
+    return run_batch(net,teacher,jobs,count,threads,0,unused,stats,error,scores,reorder!=0);
+}
+
+EXPORT int strategy_batch(const float* net,int size,const float* strategy,int n,
+        const int* jobs,int count,int threads,int train,float temperature,
+        double* grad,int* stats,double* scores,char* error) {
+    if(size!=JointNet::size || n!=strategy_size+critic_size || count<1 || threads<1 ||
+       threads>64 || !strategy || !grad || !stats || !scores || !(temperature>0)) return -1;
+    return run_batch(net,nullptr,jobs,count,threads,train,grad,stats,error,scores,true,strategy,temperature);
+}
+
+static View read_view(const double* data,int size) {
         int i=0;
         auto get=[&]() {if(i>=size) throw std::runtime_error("short view"); return data[i++];};
         auto integer=[&]() {return int(get());};
@@ -229,11 +319,41 @@ static int evaluate_market(const float* w,const double* data,int size,int phase,
             s.jokers.push_back({integer(),integer(),get(),get(),get(),bool(integer())});
         for(int j=integer();j>0;--j)
             s.hand.push_back({integer(),integer(),integer(),integer(),integer(),get(),get()});
-        if(i!=size) return -1;
+        if(i<size) for(int j=integer();j>0;--j)
+            s.exposed.push_back({integer(),integer(),integer(),integer(),integer(),get(),get()});
+        if(i<size) {
+            // Older replays end after the exposed cards. A complete tail
+            // carries only observed plays, never the referee's random state.
+            if(size-i!=11) throw std::invalid_argument("incomplete play history");
+            auto counter=[&]() {
+                double n=get();
+                if(!(n>=0 && n<std::numeric_limits<int>::max() && std::floor(n)==n))
+                    throw std::invalid_argument("invalid play count");
+                return int(n);
+            };
+            s.previous_kind=counter();
+            if(s.previous_kind && (s.previous_kind<4 || s.previous_kind>12))
+                throw std::invalid_argument("invalid previous hand type");
+            s.marked_played=counter();
+            for(int k=4;k<=12;++k) s.played[k]=counter();
+        }
+        if(i!=size) throw std::invalid_argument("invalid public view");
+        return v;
+}
+
+// Masking, encoding and actor inference are shared with the Python referee.
+// No random state, full deck or game process is required by this entry point.
+static int evaluate_market(const float* w,const double* data,int size,int phase,
+                           int* out,float* logits,int capacity,bool all,bool unified=false) {
+    try {
+        if(phase<0 || phase>2 || capacity<0) return -1;
+        View v=read_view(data,size);
         std::vector<Option> options;
         if(phase==2) seals(v,options);
         else market(v,options,phase==1);
-        const int index=pick(options,w,nullptr,nullptr);
+        JointNet joint;
+        if(unified) joint.init(w);
+        const int index=unified ? joint.rank(options,v.level/100) : pick(options,w,nullptr,nullptr);
         // Export in generation order. A stable descending sort then preserves
         // the same first-max tie break as pick(). No softmax in either path.
         const int n=int(options.size());
@@ -257,3 +377,11 @@ EXPORT int market_rank_v1(const float* w,const double* data,int size,int phase,
                           int* out,float* logits,int capacity) {
     return evaluate_market(w,data,size,phase,out,logits,capacity,true);
 }
+
+EXPORT int joint_rank_v1(const float* w,int count,const double* data,int size,int phase,
+                         int* out,float* logits,int capacity) {
+    if(count!=JointNet::size) return -1;
+    return evaluate_market(w,data,size,phase,out,logits,capacity,true,true);
+}
+
+#include "arena.hpp"

@@ -1,4 +1,5 @@
 """Offline red-vine market replay. No window, model, pipe or input transport."""
+from dataclasses import replace
 from itertools import chain, count, repeat
 import re
 from unittest.mock import Mock
@@ -32,8 +33,7 @@ def hand(mask="000", seals="3,1", cards=None, counts=DECK):
 def controller(monkeypatch):
     target = Mock()
     target.is_foreground.return_value = target.is_minimized.return_value = False
-    monkeypatch.setattr(lm.market, "Market", Mock())
-    monkeypatch.setattr(lm, "Policy", Mock())
+    monkeypatch.setattr(lm, "JointPolicy", Mock())
     monkeypatch.setattr(lm, "PointerGesture", Mock(side_effect=AssertionError("unexpected pointer")))
     monkeypatch.setattr(lm, "sleep", lambda _: None)
     monkeypatch.setattr(lm, "monotonic", count(0, .25).__next__)
@@ -59,6 +59,30 @@ def controller(monkeypatch):
     return client, writes, replay
 
 
+def test_generated_stones_from_public_size_only(controller):
+    client, writes, _ = controller
+    first = lm.decode(hand(seals=""))
+    first.campaign.jokers = (lm.Joker(39),)
+    s = live._snapshot(first.stamp)
+    initial = replace(s, deck_count=60)
+    client._account_for_stones(first, initial)
+    assert dict(first.counts)[8] == 11
+    assert first.raw == hand(seals="")
+    # A subsequent discard cannot make the estimate shrink.
+    later = lm.decode(hand(seals=""))
+    client._account_for_stones(later, replace(s, deck_count=55, discards=3))
+    assert dict(later.counts)[8] == 11
+    shop_frame = lm.decode(shop())
+    shop_frame.campaign.round_index = 3
+    client._account_for_stones(shop_frame)
+    assert sum(card.buff == 8 for card in shop_frame.campaign.deck) == 11
+    # A new run does not inherit the previous deck.
+    fresh = lm.decode(hand(seals=""))
+    fresh.campaign.round_index = 1
+    client._account_for_stones(fresh, replace(s, round_id=10501))
+    assert not client.extra_stones and not dict(fresh.counts)[8] and not writes
+
+
 def test_drink_buy_refresh_stable_readback(controller):
     client, writes, replay = controller
     first = shop()
@@ -69,11 +93,11 @@ def test_drink_buy_refresh_stable_readback(controller):
     refreshed = shop(12, STOCK.replace("1,72,1,0,1", "1,56,1,0,0"), level_up, cost=5)
     replay([first, first, "sent", "wait/mask", pending, pending, paid, paid,
             "sent", "wait/offer_update", refreshed, refreshed])
-    client.actor._choose.side_effect = [(lm.market.BUY, 2, -1, 0),
-                                        (lm.market.REFRESH, -1, -1, 0), PASS, PASS]
+    client.policy.inventory.side_effect = [[(m, 1.)] for m in (
+        (lm.market.BUY, 2, -1, 0), (lm.market.REFRESH, -1, -1, 0), PASS, PASS)]
     client.shop(lm.decode(first).stamp)
     assert writes == ["buy", "refresh"]
-    last, phase = client.actor._choose.call_args.args
+    last, phase, _ = client.policy.inventory.call_args.args
     assert phase == 1 and last.money == 12 and last.refresh_cost == 5
     assert last.levels[10] == 2 and last.offers[1].item_id == 56
 
@@ -122,17 +146,31 @@ def test_shop_uses_observed_limit_without_double_counting_bonus():
 
 
 @pytest.mark.parametrize("available", [False, True])
-def test_reorder_only_with_pointer_support(controller, monkeypatch, available):
+def test_reorder_uses_one_supported_transport(controller, monkeypatch, available):
     client, writes, replay = controller
     raw = shop(jokers=JOKER+";54,1,0,8,1.0,0")
     replay([raw, raw])
-    client.actor._choose.side_effect = [PASS, (lm.market.SWAP, 1, 0, 0)]
+    client.policy.inventory.side_effect = [[(PASS, 0.)], [((lm.market.SWAP, 1, 0, 0), 1.)]]
     reply = {"ok": True} if available else {"ok": False, "code": "pointer_incompatible"}
     monkeypatch.setattr(lm, "probe_service", lambda target: reply)
-    client.swap = Mock()
+    client._drag, client._panel_move = Mock(), Mock()
     client.shop(lm.decode(raw).stamp)
-    assert client.swap.call_count == int(available)
+    assert client._drag.call_count == int(available)
+    assert client._panel_move.call_count == int(not available)
     assert not writes
+
+
+def test_panel_drag_requires_complete_receipt(controller):
+    client, _, _ = controller
+    raw = shop(jokers=JOKER+";54,1,0,8,1.0,0")
+    rev = shop(jokers="54,1,0,8,1.0,0;"+JOKER)
+    client.live._request = Mock(side_effect=["ready","sent",raw,raw,rev,rev,"ready"])
+    assert client._panel_move(lm.decode(raw), 0, 1).raw == rev
+    assert sum(bool(c.kwargs.get("write")) for c in client.live._request.call_args_list) == 1
+    client.live._request = Mock(side_effect=["ready",TimeoutError()])
+    with pytest.raises(TimeoutError):
+        client._panel_move(lm.decode(raw), 0, 1)
+    assert client.live._request.call_count == 2
 
 
 @pytest.mark.parametrize("result", ["unknown", None, "X/buy_item", "stop/UMG_Dialog_C",
@@ -176,7 +214,7 @@ def test_two_seals_rebuild_observation_and_check_selection(controller):
     after = after.replace(old.encode().hex(), old.replace("|19|225|", "|38|225|").encode().hex())
     replay([first, first, "sent", "sent", picked, picked, "sent", "sent",
             "wait/animation", second, second, second, second, second, second, "sent", "sent", after, after])
-    client.actor._choose.side_effect = [(lm.market.USE, 0, -1, 5), (lm.market.USE, 0, -1, 0)]
+    client.policy.inventory.side_effect = [[((lm.market.USE, 0, -1, m), 1.)] for m in (5, 0)]
     for raw in (first, second):
         stamp = lm.decode(raw).stamp
         assert client.before_hand(stamp, live._snapshot(stamp))
@@ -186,7 +224,7 @@ def test_two_seals_rebuild_observation_and_check_selection(controller):
     with pytest.raises(TargetRuntimeError):
         client.decide(live._snapshot(lm.decode(first).stamp))
     final = live._snapshot(lm.decode(after).stamp)
-    client.player.select.return_value.action = ("play", (0,))
+    client.policy.hands.return_value = [(Mock(action=("play", (0,))), 1.)]
     assert client.decide(final) == ("play", (0,))
 
 
@@ -194,7 +232,7 @@ def test_selection_mismatch_never_opens_seal(controller):
     client, writes, replay = controller
     raw = hand()
     replay([raw, raw, "sent", hand("010"), hand("010")])
-    client.actor._choose.return_value = (lm.market.USE, 0, -1, 1)
+    client.policy.inventory.return_value = [((lm.market.USE, 0, -1, 1), 1.)]
     stamp = lm.decode(raw).stamp
     with pytest.raises(TargetRuntimeError, match="选择不符"):
         client.before_hand(stamp, live._snapshot(stamp))
@@ -205,7 +243,7 @@ def test_unconfirmed_use_is_not_retried(controller):
     client, writes, replay = controller
     raw = hand(seals="3,4")
     replay([raw, raw, raw, raw, "sent", "unknown"])
-    client.actor._choose.return_value = (lm.market.USE, 0, -1, 0)
+    client.policy.inventory.return_value = [((lm.market.USE, 0, -1, 0), 1.)]
     stamp = lm.decode(raw).stamp
     with pytest.raises(TargetRuntimeError):
         client.before_hand(stamp, live._snapshot(stamp))
@@ -219,6 +257,7 @@ def test_modal_hit_stops_before_drag(controller, monkeypatch):
     gesture = Mock()
     gesture.return_value.send.return_value = {"ok": True, "path_count": 1, "modal_count": 1}
     monkeypatch.setattr(lm, "PointerGesture", gesture)
+    monkeypatch.setattr(lm, "probe_service", lambda target: {"ok": True})
     with pytest.raises(TargetRuntimeError):
         client.swap(f, 1, 0)
     assert [req.args[0] for req in gesture.call_args_list] == ["hit"]
@@ -308,6 +347,30 @@ a.TarotCard={isHideTarot=true}
 bind(a.TarotCard,'TarotClicked',95100,{1,tw})
 bind(a.TarotCard,'TarotUseClicked',95101,{1,tw})
 bind(a.TarotCard,'TarotSellClicked',95102,{1,tw})
+function panel_drag()
+ shop_page()
+ local c=a.JokerCard
+ c.Widget=panel.Joker_CardSlot
+ c.Widget.Text_Count.text='知情者2/5'
+ js[2]={JokerID=54,Edition=1,Chips=0,Mult=8,MultMultiplier=1.0}
+ local y=node('slot2',nil,'UMG_Balatro_JokerCard_C')
+ click(y,'Btn_Click','unexpected')
+ c.JokerCardTable={{EntryWidget=jw},{EntryWidget=y}}
+ c.BindJokerClicked[2]=93999
+ entries[93999]={LuaObject=c,Callback=c.OnJokerClicked,Args={2,y}}
+ c.BindJokerDragStart=45 c.BindJokerDragOver=46
+ c.OnJokerDragStarted=function() end c.OnJokerDragEnded=function() end
+ entries[45]={LuaObject=c,Callback=c.OnJokerDragStarted}
+ entries[46]={LuaObject=c,Callback=c.OnJokerDragEnded}
+ c.OnUpdateCards=function() table.insert(events,'update') end
+ local p=node('CardPanel_Joker',c.Widget)
+ p.GetCardIDByIndex=function(_,i) return 536+i end
+ p.GetListItems=function() return {Length=function()return 2 end} end
+ p.GetCardDataByID=function(_,id) return c.JokerCardTable[id-535] end
+ p.GetIndexFromItem=function(_,v) return v==c.JokerCardTable[1] and 0 or 1 end
+ p.OnCardDragStarted={Broadcast=function(_,v)table.insert(events,'from'..v)end}
+ p.OnCardDragEnded={Broadcast=function(_,v)table.insert(events,'to'..v)end}
+end
 """
 
 
@@ -322,6 +385,24 @@ def lua():
 def send(lua, raw, action, slot=0, price=0):
     source = query.click(raw, action, slot, price)
     return lua.execute(" ".join(source.splitlines()))
+
+
+def test_panel_move_guards_both_endpoints(lua):
+    lua.execute("panel_drag()")
+    raw = lua.execute(query.READ)
+    assert lua.execute(query.panel_move(raw,1,0)) == "ready"
+    source = " ".join(query.panel_move(raw,1,0,send=True).splitlines())
+    assert lua.execute(source) == "sent"
+    assert lua.eval("table.concat(events,',')") == "from537,to536,update"
+    lua.execute("events={} entries[93999].Args[1]=1")
+    assert lua.execute(source) == "X/reorder_slot"
+    lua.execute("entries[46].Callback=nil")
+    assert lua.execute(source) == "X/reorder_binding"
+    lua.execute("a.JokerCard.JokerList[1].Edition=2")
+    assert lua.execute(source) == "X/market_changed"
+    assert lua.eval("#events") == 0
+    with pytest.raises(ValueError):
+        query.panel_move(raw,0,2,send=True)
 
 
 def test_lua_realistic_shop_snapshot_and_binding_checks(lua):
@@ -391,6 +472,27 @@ def test_lua_use_seal_requires_exact_mask_and_no_blocking_panel(lua):
     assert lua.eval("table.concat(events,',')") == "seal,use"
 
 
+def test_slot_only_seal_sale_matches_selected_widget_and_item(lua):
+    lua.execute("""
+      shop_page()
+      seals={{Type=3,Data={ID=17}}}
+      entries[95102].Args={1}
+      local c=a.TarotCard
+      c.isHideTarot=false
+      c.TarotCardTable={{EntryWidget=tw}}
+      c.TarotList=seals
+      c.CurTarotIndex=1
+      tw.Bubble_Card.Btn_Sell.Text_Currency.text='1'
+    """)
+    raw = lua.execute(query.READ)
+    assert send(lua, raw, "sell_seal", price=1) == "sent"
+    for change in ("c.CurTarotIndex=2", "c.CurTarotIndex=1 c.TarotCardTable[1].EntryWidget=jw",
+                   "c.TarotCardTable[1].EntryWidget=tw c.TarotList={}"):
+        lua.execute("local c=a.TarotCard " + change)
+        assert send(lua, raw, "sell_seal", price=1) == "X/seal_action"
+    assert lua.eval("table.concat(events,',')") == "sell"
+
+
 def test_lua_blocks_error_layer_and_wrong_page(lua):
     lua.execute("shop_page() seals={{Type=3,Data={ID=2}}} a.TarotCard.isHideTarot=false")
     raw = lua.execute(query.READ)
@@ -419,20 +521,52 @@ def test_fast_animation_keeps_user_speed_or_restores_once(controller):
     client.live._request.assert_called_once_with(lm.live_query.SCALE)
 
 
+def test_history_is_public_and_scoped_to_round_and_campaign(controller):
+    client, _, _ = controller
+    raw=hand(seals="",cards="13,2,1,0,0,4,0;9,3,0,0,0,0,0;4,4,0,0,0,0,0")
+    frame=lm.decode(raw)
+    client.live._request=Mock(return_value=raw)
+    s=live._snapshot(frame.stamp)
+    assert not client.before_hand(frame.stamp,s)
+    move=Mock(action=("play",(0,)),kind=12,slots=(0,),op="play",points=63)
+    client.policy.hands.return_value=[(move,1.)]
+    client.decide(s)
+    with pytest.raises(TargetRuntimeError,match="过期"):
+        client.decide(s)
+    obs=client._observation(s,frame)
+    assert (obs.played,obs.previous_kind,obs.marked_played)==(((12,1),),12,1)
+    assert obs.exposed==(s.hand[0],)
+    client.last=obs
+    drop=Mock(action=("discard",(1,)),kind=0,slots=(1,),op="discard",points=0)
+    client.policy.hands.return_value=[(drop,1.)]
+    client.decide(s)
+    f=lm.decode(shop())
+    f.campaign.round_index=3
+    client.policy.inventory.return_value=[(PASS,0.)]
+    client._choose(f,0)
+    assert f.campaign.played=={12:1}
+    assert (client.previous_kind,client.marked_played)==(12,1)
+    next_state=replace(s,round_id=10503)
+    frame.campaign.round_index=3
+    client._account_for_stones(frame,next_state)
+    nxt=client._observation(next_state,frame)
+    assert (nxt.played,nxt.previous_kind,nxt.marked_played,nxt.exposed)==(((12,1),),0,0,())
+    client.reset_run()
+    assert not client.played and client.exposed_round is None and client.last is None
+
+
 def test_recorded_decisions_use_one_evaluation_each(controller):
     client, _, _ = controller
     client.observer = Mock()
     frame = lm.decode(shop())
-    client.actor.rank.return_value = [(PASS, 0.)]
+    client.policy.inventory.return_value = [(PASS, 0.)]
     assert client._choose(frame,0) == PASS
-    client.actor.rank.assert_called_once()
-    client.actor._choose.assert_not_called()
+    client.policy.inventory.assert_called_once()
     client.live._request = Mock(return_value=hand(seals=""))
     stamp = lm.decode(hand(seals="")).stamp
     s = live._snapshot(stamp)
     client.before_hand(stamp,s)
     choice = Mock(op="play",points=300,slots=(0,),kind=12,action=("play",(0,)))
-    client.player.rank.return_value = [(choice,1.)]
+    client.policy.hands.return_value = [(choice,1.)]
     assert client.decide(s) == ("play",(0,))
-    client.player.rank.assert_called_once()
-    client.player.select.assert_not_called()
+    client.policy.hands.assert_called_once()

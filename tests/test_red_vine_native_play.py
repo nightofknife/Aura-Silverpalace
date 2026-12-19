@@ -55,6 +55,24 @@ def _observations():
     yield replace(s, score=0, deck_count=0, hand=(Card(1, 2), Card(12, 4)))
 
 
+def test_joint_rankings_match_native_campaign(check_exe):
+    from plans.silver_city.src.services.red_vine.joint import JointPolicy
+    from tools.refine_red_vine_joint import observations
+    model = JointPolicy()
+    weights = np.concatenate([arr.ravel() for layer in model.layers for arr in layer] + [model.net[-9:]])
+    states = [*_observations(), *observations()]
+    payload = "\n".join([" ".join(map(str, weights)), *map(_line, states)]) + "\n"
+    out = subprocess.run([str(check_exe), "joint"], input=payload, text=True,
+                         capture_output=True, check=True)
+    for s, row in zip(states, out.stdout.splitlines(), strict=True):
+        values = {_mask(m): q for m,q in model.base_hands(s)}
+        best, *pairs = row.split()
+        assert set(map(int, pairs[::2])) == values.keys()
+        np.testing.assert_allclose(np.asarray(pairs[1::2], np.float32),
+                                   [values[int(i)] for i in pairs[::2]], rtol=1e-5, atol=2e-6)
+        assert values[int(best)] >= max(values.values()) - 2e-6
+
+
 def test_all_native_action_values(check_exe):
     policy = Policy()
     weights = np.concatenate([arr.ravel() for layer in policy.layers for arr in layer])

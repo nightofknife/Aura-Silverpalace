@@ -4,10 +4,11 @@ from time import monotonic, sleep
 
 from . import navigation_query as query
 from .campaign_data import ROOMS
-from .live import _error
+from .live import MissingClickReceipt, _error
 from .live_campaign import LiveCampaign
 
 CLEAR = "通关模式"
+SINGLE = "单局模式"
 FARM = "领奖模式"
 PRICE = 5
 OFFERS = {"offer", "offer_exit"}
@@ -15,6 +16,18 @@ OFFERS = {"offer", "offer_exit"}
 
 def _ids(field):
     return frozenset(map(int, field.split(","))) if field else frozenset()
+
+
+def _full_clear(level, result):
+    """The activity's passed flag may cover just the regular rounds."""
+    actual, index = divmod(result["round_id"], 100)
+    targets = ROOMS[level].targets
+    if actual != level or not 1 <= index <= len(targets):
+        raise _error("结算关卡或回合编号不符。")
+    target = targets[index - 1]
+    if result.get("target", target) != target:
+        raise _error("本轮目标分数与关卡不符。")
+    return result["won"] and index == len(targets) and result["score"] >= target
 
 
 @dataclass(frozen=True)
@@ -49,12 +62,14 @@ class RedVineTask:
             if raw.partition("|")[0] in pages and raw == last and raw != previous:
                 return raw
             last = raw
-            sleep(.025 if raw.partition("|")[0] in pages and raw != previous else .065)
+            sleep(self.live.waiting_delay(.025 if raw.partition("|")[0] in pages and raw != previous else .065))
         raise _error(f"等候界面超时，最后状态为 {last[:96]}。")
 
     def _send(self, raw, action, arg=0):
         self.live._ready(query.ready(raw, action, arg), timeout=5)
         self.live._request(query.click(raw, action, arg), write=True)
+        if action in query.TRANSITIONS:
+            self.live.transition()
         self.live.log(dict(event="navigation", action=action, arg=arg))
 
     def _select(self, menu, level):
@@ -70,8 +85,19 @@ class RedVineTask:
             menu = updated
         if menu.role != level // 100:
             raise _error("未找到指定角色。")
-        self._send(menu.raw, "open")
-        page = self._wait({"levels"})
+        try:
+            self._send(menu.raw, "open")
+        except MissingClickReceipt:
+            # 303 opened its difficulty page before the bridge timed out.
+            # Require two stable reads of the exact requested level. Never
+            # repeat the click or infer any other operation from a timeout.
+            page = self._wait({"levels"}, timeout=8)
+            _, _, balance, selected, _, saved = page.split("|")
+            if int(selected)!=level or saved!="0" or int(balance)<menu.stamina:
+                raise
+            self.live.log(dict(event="navigation_verified", action="open", level=level))
+        else:
+            page = self._wait({"levels"})
         _, _, _, selected, _, saved = page.split("|")
         if saved != "0" or int(selected) // 100 != level // 100:
             raise _error("角色或存档已改变。")
@@ -82,6 +108,21 @@ class RedVineTask:
         if int(selected) != level or saved != "0":
             raise _error("选关结果不符，未开始。")
         return page
+
+    def resume_saved(self):
+        """Explicit opt-in from the activity or the selected saved difficulty."""
+        page = self._wait({"main", "levels"}, timeout=8)
+        if page.startswith("main|"):
+            if not Menu.read(page).unfinished:
+                raise _error("当前没有未完成的对局。")
+            self._send(page, "open_saved")
+            page = self._wait({"levels"})
+        _, _, _, selected, _, saved = page.split("|")
+        level = int(selected)
+        if saved != "1" or level not in ROOMS:
+            raise _error("无法确认存档关卡。")
+        self._send(page, "resume", level)
+        return self.game.play(expected_level=level, continuing=True)
 
     def finish(self, result, copies=0):
         """Return to the activity. A claim must have an exact, confirmed debit."""
@@ -145,18 +186,25 @@ class RedVineTask:
         self.live.log(dict(event="claim_confirmed", round_id=result["round_id"], copies=copies,
                            stamina_before=before, stamina_after=after, stamina_cost=spent))
 
-    def run(self, mode=CLEAR, stage=101, times=1, copies=1):
-        if (mode not in (CLEAR, FARM) or type(stage) is not int or stage not in ROOMS
-                or type(times) is not int or times < 0 or type(copies) is not int or not 1 <= copies <= 100):
-            raise _error("请检查模式、关卡编号、次数和领取份数。")
-        stats = dict(task_mode=mode, rounds=0, claims=0, copies_claimed=0, stamina_spent=0, last=None)
+    def run(self, mode=CLEAR, stage=101, times=1, copies=1, auto_retry=False):
+        if (mode not in (CLEAR, SINGLE, FARM) or type(stage) is not int or stage not in ROOMS
+                or type(times) is not int or times < 0 or type(copies) is not int or not 1 <= copies <= 100
+                or type(auto_retry) is not bool):
+            raise _error("请检查模式、关卡编号、次数、领取份数和自动续打开关。")
+        stats = dict(task_mode=mode, auto_retry=auto_retry, rounds=0, retries=0, claims=0,
+                     copies_claimed=0, stamina_spent=0, last=None)
+        retry_level = None
         with self.live.target.operation():
             menu = Menu.read(self._wait({"main"}, timeout=8))
             while True:
                 stats.update(stamina=menu.stamina, passed=sorted(menu.passed))
                 if menu.unfinished:
                     return dict(stats, reason="unfinished")
-                if mode == CLEAR:
+                # A regular clear can mark the level passed and unlock another
+                # level. Finish the current challenge before reading that queue.
+                if retry_level is not None:
+                    level = retry_level
+                elif mode == CLEAR:
                     pending = set(ROOMS).difference(menu.passed)
                     if not pending:
                         return dict(stats, reason="all_cleared")
@@ -166,12 +214,12 @@ class RedVineTask:
                     level = min(choices)
                 else:
                     level = stage
-                    if times and stats["claims"] >= times:
-                        return dict(stats, reason="count_reached")
-                    if level not in menu.unlocked:
-                        return dict(stats, reason="locked")
-                    if menu.stamina < PRICE * copies:
-                        return dict(stats, reason="insufficient_stamina")
+                if mode == FARM and times and stats["claims"] >= times:
+                    return dict(stats, reason="count_reached")
+                if level not in menu.unlocked:
+                    return dict(stats, reason="locked")
+                if mode == FARM and menu.stamina < PRICE * copies:
+                    return dict(stats, reason="insufficient_stamina")
                 page = self._select(menu, level)
                 _, _, stamina, _, price, _ = page.split("|")
                 if mode == FARM and (int(price) != PRICE or int(stamina) < PRICE * copies):
@@ -180,18 +228,29 @@ class RedVineTask:
                     return dict(stats, stamina=current.stamina,
                                 reason="cost_changed" if int(price) != PRICE else "insufficient_stamina")
                 self._send(page, "start", level)
+                if retry_level is not None:
+                    stats["retries"] += 1
+                    self.live.log(dict(event="retry", level=level, retries=stats["retries"],
+                                       previous_round=stats["last"]["round_id"]))
+                    retry_level = None
                 results = self.game.play(expected_level=level)
                 last = results[-1]
-                menu, spent = self.finish(last, copies if mode == FARM else 0)
+                full_clear = _full_clear(level, last)
+                menu, spent = self.finish(last, copies if mode == FARM and full_clear else 0)
                 stats["rounds"] += 1
                 stats["claims"] += int(spent > 0)
                 stats["copies_claimed"] += copies if spent else 0
                 stats["stamina_spent"] += spent
-                stats.update(last=dict(last, level=level, claimed=bool(spent), stamina_cost=spent,
+                stats.update(last=dict(last, level=level, full_clear=full_clear, claimed=bool(spent), stamina_cost=spent,
                                        copies_claimed=copies if spent else 0),
                              stamina=menu.stamina, passed=sorted(menu.passed))
-                if not last["won"]:
+                if not full_clear:
+                    if auto_retry:
+                        retry_level = level
+                        continue
                     return dict(stats, reason="lost")
+                if mode == SINGLE:
+                    return dict(stats, reason="completed")
                 if mode == CLEAR and level not in menu.passed:
                     return dict(stats, reason="progress_unconfirmed")
                 if mode == FARM and not spent:

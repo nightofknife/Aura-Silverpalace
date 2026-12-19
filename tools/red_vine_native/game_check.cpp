@@ -1,10 +1,38 @@
 // Offline differential test. Shorten rounds to one play after recording
 // starting conditions; this checks transitions, not a policy's win rate.
 #include "game.hpp"
+#include "market.hpp"
+#include "play.hpp"
+#include "redraw.hpp"
 #include <cassert>
 #include <iostream>
 
 using namespace rv;
+
+// Every subset estimate must equal enumerating the actual hand obtained
+// after that discard from the very same hypothetical deal.
+void check_redraws() {
+    for(int level:{201,301,501,601}) {
+        Game source(level,793);
+        source.s.jokers={{27,2},{61,1,100},{24,1},{54,1,0,32}};
+        if(level==201) source.s.exposed.push_back({3,2});
+        Game sampled(level,137);
+        std::vector<Card> draw;
+        sampled.sample_public(source.s,1,0,1.e9,{}, {},4,false,&draw);
+        RedrawTable table(int(sampled.s.hand.size()));
+        table.fill(sampled.s,draw);
+        for(auto d:PlayNet::selections(int(sampled.s.hand.size()))) {
+            Game replay=sampled;
+            replay.act(PlayNet::discard_bit|d.mask);
+            double best=0;
+            for(auto a:PlayNet::selections(int(replay.s.hand.size()))) {
+                auto r=score(replay.s,a.mask);
+                if(r.supported) best=std::max(best,r.points);
+            }
+            assert(best==table.after(d.mask));
+        }
+    }
+}
 
 template<class F> void reject(F f) {
     try { f(); }
@@ -54,6 +82,13 @@ void check_level(int level) {
 }
 
 void check_seals() {
+    Game cash(201, 5201);
+    cash.s.money=73;
+    cash.seals={{3,4},{3,4}};
+    cash.use(0,0);
+    assert(cash.s.money==93);
+    cash.use(0,0);
+    assert(cash.s.money==113);
     for (int id = 1; id <= 18; ++id) {
         Game g(104, 778);
         g.s.jokers = {{16}, {38}, {65}, {66}};
@@ -145,6 +180,18 @@ void check_shop() {
 }
 
 int main() {
+    int kinds[4]={};
+    for (int seed=0;seed<128;++seed) {
+        Game g(203,seed);
+        g.total=g.target-1;
+        g.act(1);
+        for(int k=0;k<3;++k) {
+            for(int i=0;i<4;++i) kinds[i]|=1<<g.offers[i].type;
+            g.s.money=50;
+            g.refresh();
+        }
+    }
+    assert(kinds[0]==14 && kinds[1]==14 && kinds[2]==4 && kinds[3]==8);
     reject([]{ Game unknown(109, 0); });
     reject([]{ Game unknown(204, 0); });
     for (int role = 1; role <= 6; ++role)
@@ -158,5 +205,23 @@ int main() {
                           << item.price() << ' ' << item.sale() << '\n';
             }
     check_shop();
+    check_redraws();
     check_seals();
+    // Recorded pair of queens in 20106. The upgrade applies before scoring.
+    State s;
+    s.hand = {{12,2}, {12,4}};
+    s.jokers = {{41}, {63,2}};
+    s.levels[11] = 2;
+    assert(score(s,3).points == 2185);
+    std::mt19937 proc(7);
+    assert(score(s,3,&proc).points == 2730);
+    assert(s.levels[11] == 3);
+    // Actual 30117 receipt. Only the four-card straight participates.
+    State four;
+    four.hand = {{8,4},{5,2},{4,2},{3,2},{2,1}};
+    four.jokers = {{54,1,0,64},{61,1,200},{18,3},{67},{62,1,0,36}};
+    four.deck_counts[0] = 40;
+    four.levels[8] = 3;
+    assert(score(four,31,&proc).points == 87360);
+    assert(four.jokers[1].chips == 250 && four.jokers[4].mult == 36);
 }

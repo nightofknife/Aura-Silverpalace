@@ -342,7 +342,7 @@ exports:
     public: false
     read_only: false
     timeout: null
-    description: 红藤秘弈自动通关并跳过奖励，或按关卡和次数领取竞秘奖励。
+    description: 红藤秘弈自动通关、单局挑战或按次数领奖，可开启自动续打。
     parameters:
     - name: mode
       type: Any
@@ -360,6 +360,10 @@ exports:
       type: Any
       required: false
       default: 1
+    - name: auto_retry
+      type: Any
+      required: false
+      default: false
   - name: silver_tab_status
     module: plans.silver_city.src.actions.tab_actions
     function: silver_tab_status
@@ -446,7 +450,7 @@ exports:
   - id: red_vine
     title: 红藤秘弈
     source: tasks/red_vine.yaml
-    description: 从红藤秘弈活动页开始。通关模式补齐未通过的关卡并跳过奖励。领奖模式反复挑战指定关卡并消耗空闲行程。游戏需失焦且未最小化。
+    description: 从红藤秘弈活动页开始，可开启自动续打直到打满当前关卡。只有领奖模式消耗空闲行程。游戏需失焦且未最小化。
     role: user_task
     domain: 小游戏
   - id: silver_info_pose

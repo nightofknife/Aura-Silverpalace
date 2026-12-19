@@ -14,7 +14,7 @@ rows[#rows+1]=table.concat(lv,',')
 local js,ts,items={},{},{}
 local jokers=g:GetJokerSlots()
 for i,j in ipairs(jokers) do
- js[i]=table.concat({j.JokerID,j.Edition,j.Chips,j.Mult,j.MultMultiplier,j.IsEternal and 1 or 0},',')
+ js[i]=table.concat({j.JokerID,j.Edition,j.Chips,j.Mult,precise(j.MultMultiplier),j.IsEternal and 1 or 0},',')
 end
 local seals=g:GetConsumableSlots()
 for i,t in ipairs(seals) do
@@ -126,7 +126,13 @@ elseif action=='seal' or action=='use' or action=='sell_seal' then
   local z=use and bound(c,c.BindTarotUseClicked,c.OnTarotUseClicked)
   if not use then z=bound(c,c.BindTarotSellClicked,c.OnTarotSellClicked) end
   local wrap=x.Bubble_Card:GetWidgetFromName(use and 'Btn_Use' or 'Btn_Sell')
-  if c.isHideTarot or not z or z[2]~=x or not ready(x.Bubble_Card) or not ready(wrap)
+  local linked=z and z[2]==x
+  if z and z[2]==nil then
+   local data=c.TarotCardTable and c.TarotCardTable[slot]
+   linked=c.CurTarotIndex==slot and data and data.EntryWidget==x
+      and c.TarotList and c.TarotList[slot]==seals[slot]
+  end
+  if c.isHideTarot or not linked or not ready(x.Bubble_Card) or not ready(wrap)
      then return 'X/seal_action' end
   local title
   if use then title=wrap.Text_Use_Able else title=wrap.Text_Info end
@@ -159,6 +165,56 @@ def ready(observed, action, slot, price):
 
 def click(observed, action, slot, price):
     return _check(observed, action, slot, price) + live_query._SEND
+
+
+def panel_move(observed, src, dst, *, send=False):
+    """One adjacent drag via the shop's own CardPanel delegates."""
+    if (type(src) is not int or type(dst) is not int or min(src, dst) < 0
+            or max(src, dst) >= 16 or abs(src - dst) != 1):
+        raise ValueError("Expected two adjacent card slots")
+    args = (f" local expected='{observed.encode().hex()}' "
+            f"local src,dst={src+1},{dst+1} ")
+    guard = live_query._FRAME + _DETAILS + args + _HELPERS + """
+local c=a.JokerCard
+if not shop or not c or not c.isHideJoker or c.Widget~=panel.Joker_CardSlot
+   or not jokers[src] or not jokers[dst] then return 'X/reorder_page' end
+local p=c.Widget.CardPanel_Joker
+local events=_SP.DelegateEntry.EventIDTable
+local start,finish=events[c.BindJokerDragStart],events[c.BindJokerDragOver]
+if not p or not p.OnCardDragStarted or not p.OnCardDragEnded or not c.OnUpdateCards
+   or not start or not finish or start.LuaObject~=c or finish.LuaObject~=c
+   or start.Callback~=c.OnJokerDragStarted or finish.Callback~=c.OnJokerDragEnded
+   then return 'X/reorder_binding' end
+if not ready(p) or #c.JokerCardTable~=#jokers or #c.JokerList~=#jokers
+   or p:GetListItems():Length()~=#jokers then return 'wait/layout' end
+local ids={}
+for i,j in ipairs(jokers) do
+ local id=p:GetCardIDByIndex(i-1)
+ local data=c.JokerCardTable[i]
+ local entry=events[c.BindJokerClicked[i]]
+ if not id or id<0 or not data or p:GetCardDataByID(id)~=data or p:GetIndexFromItem(data)~=i-1
+    or c.JokerList[i].JokerID~=j.JokerID or c.JokerList[i].Edition~=j.Edition
+    or not entry or entry.LuaObject~=c or entry.Callback~=c.OnJokerClicked
+    or entry.Args[1]~=i or entry.Args[2]~=data.EntryWidget then return 'X/reorder_slot' end
+ ids[i]=id
+ if i==src or i==dst then
+  local card=data.EntryWidget
+  if not ready(card) or card:GetClass():GetName()~='UMG_Balatro_JokerCard_C'
+     then return 'wait/layout' end
+  local button=card.Btn_Click
+  if not ready(button) or button:GetVisibility()~=0 then return 'wait/layout' end
+""" + navigation_query._BOUNDS + """
+ end
+end
+"""
+    if not send:
+        return guard + " return 'ready'"
+    return guard + """
+p.OnCardDragStarted:Broadcast(ids[src])
+p.OnCardDragEnded:Broadcast(ids[dst])
+c:OnUpdateCards()
+return 'sent'
+"""
 
 
 def positions(observed):

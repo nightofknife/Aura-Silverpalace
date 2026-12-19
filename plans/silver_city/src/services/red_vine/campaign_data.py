@@ -1,7 +1,8 @@
 """Numerical PVE, item and shop parameters observed on 2026-12-18.
 
 The 23 level IDs share eight distinct P_BalatroPVEFieldTable sequences.
-The shop model uses the four mixed drop pools, not the separate rewards.
+The first two slots use the mixed drop pool. The other two draw from
+the drink and seal subsets, respectively (observed on 2026-12-19).
 """
 from dataclasses import dataclass
 from random import Random
@@ -103,13 +104,19 @@ _WEIGHTS = (
 ) + (159,) * 9 + (83, 83, 83, 72) + (83,) * 12 + (114,)
 _EDITION_WEIGHTS = (8130, 800, 560, 300, 210)
 _ETERNAL = {100: 0, 106: .1, 107: .2, 108: .3}
+_POOLS = ((0, len(_SKUS)), (0, len(_SKUS)), (72, 81), (81, len(_SKUS)))
 
 
-def roll_shop(rng: Random, shop_id: int) -> tuple[Offer, ...]:
-    """Training approximation. Four independent draws, not the server RNG."""
+def roll_shop(rng: Random, shop_id: int, owned=()) -> tuple[Offer, ...]:
+    """Condition the two mixed offers on not repeating an owned informant."""
     items = []
-    for kind, sku in rng.choices(_SKUS, weights=_WEIGHTS, k=4):
+    excluded = set(owned)
+    for lo, hi in _POOLS:
+        kind, sku = rng.choices(_SKUS[lo:hi], weights=_WEIGHTS[lo:hi], k=1)[0]
+        while kind == 1 and sku in excluded:
+            kind, sku = rng.choices(_SKUS[lo:hi], weights=_WEIGHTS[lo:hi], k=1)[0]
         if kind == 1:
+            excluded.add(sku)
             edition = rng.choices(range(1, 6), weights=_EDITION_WEIGHTS)[0]
             eternal = rng.random() < _ETERNAL[shop_id]
             items.append(Offer(kind, sku, edition, eternal))

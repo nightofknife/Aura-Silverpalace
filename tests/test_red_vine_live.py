@@ -32,8 +32,8 @@ def rig(monkeypatch):
 
         def request(pid, data, *, mutating, **kwargs):
             assert data.startswith(b"E 750 ") and data.count(b"\n") == 1
-            assert (b"Broadcast" in data) == mutating
-            calls.append((data.decode(), mutating))
+            assert (b"Broadcast" in data or b"bShowMouseCursor=true" in data) == mutating
+            calls.append((data.decode(), b"Broadcast" in data))
             if data.rstrip().endswith(b"return 'ready'"):
                 return {"ok": True, "result": "ready"}
             return {"ok": True, "result": next(replies)}
@@ -42,6 +42,44 @@ def rig(monkeypatch):
 
     monkeypatch.setattr(live, "sleep", lambda _: None)
     return client, responses, calls, log
+
+
+@pytest.mark.parametrize("reason", ["timeout", "bridge_busy"])
+def test_loading_only_repolls_the_page(rig, monkeypatch, reason):
+    client, _, _, _ = rig
+    failed = {"ok": False, "reason": reason}
+    ok = {"ok": True, "result": SHOP}
+    exchange = Mock(side_effect=[ok, failed, ok, ok, failed, failed])
+    monkeypatch.setattr(live.bridge_io, "exchange", exchange)
+    assert client._wait({"shop"}) == SHOP[:-1]
+    assert exchange.call_count == 4
+    with pytest.raises(TargetRuntimeError):
+        client._request("guard")
+    with pytest.raises(TargetRuntimeError):
+        client._request("click", write=True)
+    assert exchange.call_count == 6
+
+
+def test_cursor_maintenance_is_scoped_and_never_repeats_clicks(rig, monkeypatch):
+    client, responses, calls, _ = rig
+    clock = [10.]
+    monkeypatch.setattr(live, "monotonic", lambda: clock[0])
+    responses(SHOP, SHOP, SHOP, SHOP)
+    client._request(live_query.READ)
+    client.transition()
+    client._request(live_query.READ)
+    client._request(live.navigation_query.READ)
+    assert client.waiting_delay(.065) == .005
+    clock[0] += 5
+    client._request(live_query.READ)
+    assert client.waiting_delay(.065) == .065
+    assert ["bShowMouseCursor=true" in body for body, _ in calls] == [False, True, True, False]
+    assert not any(click for _, click in calls)
+    client.target.is_foreground.return_value = True
+    client.transition()
+    with pytest.raises(TargetRuntimeError):
+        client._request(live_query.READ)
+    assert len(calls) == 4
 
 
 def play(s):
@@ -181,6 +219,7 @@ def test_manual_control_or_reward_panel(rig):
 
 
 _LUA = """
+pc={bShowMouseCursor=true}
 local methods={}
 local function node(name,parent,kind)
  local t=setmetatable({name=name,parent=parent,kind=kind or name,children={},vis=4},
@@ -244,6 +283,7 @@ b={DataSystem={GameController=g},GetEnableBalatroUIInput=function() return true 
 _SP={UIManager={GetMainWidget=function()return main end},GetWorld=function()return {} end,
  ModuleManager={GetSubModule=function() return b end}}
 UE={UButton={StaticClass=function()return {} end},FVector2D=function(x,y)return {X=x,Y=y} end,
+ UGameplayStatics={GetPlayerController=function()return pc end},
  UWidgetLayoutLibrary={GetViewportSize=function()return {X=1280,Y=720} end},
  USlateBlueprintLibrary={GetLocalSize=function()return {X=100,Y=40} end,
  LocalToViewport=function(_,g,v)return {X=v.X,Y=v.Y} end}}
@@ -358,6 +398,25 @@ def test_ready_hand_has_no_fixed_sleeps_and_waits_only_for_preview(rig, monkeypa
         writes = [c for c in client._request.call_args_list if c.kwargs.get("write")]
         assert len(writes) == 6
         assert sum("local action,index='play'" in c.args[0] for c in writes) == 1
+
+
+def test_preview_changed_after_ready_rechecks_same_selection(rig):
+    client, responses, calls, _ = rig
+    stamp = RUN.rsplit("|", 1)[0]
+    responses("X/preview", "sent")
+    client._click(stamp, "play", "11111", preview=live._preview(live._snapshot(stamp), range(5)))
+    assert [write for _,write in calls] == [False, True, False, True]
+    assert calls[:2] == calls[2:]
+
+
+@pytest.mark.parametrize("outcome", ["X/changed", "unknown", "X/blocked"])
+def test_unknown_play_never_repeats(rig, outcome):
+    client, responses, calls, _ = rig
+    stamp = RUN.rsplit("|", 1)[0]
+    responses(outcome)
+    with pytest.raises(TargetRuntimeError):
+        client._click(stamp, "play", "11111", preview=live._preview(live._snapshot(stamp), range(5)))
+    assert len(calls) == 2
 
 
 def test_early_ready_frame_still_requires_two_matching_reads(rig, monkeypatch):

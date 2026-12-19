@@ -5,7 +5,7 @@ pass the updated deck, balance and growing informants to finish_round. At the
 shop call buy/refresh/sell, then next_round. All slot arguments are zero based.
 No account rewards or stamina are simulated.
 
-Known approximations: seeded independent shop rolls (pass offers for replays),
+Known approximations: seeded slot-specific shop rolls (pass offers for replays),
 interest of one per five clues up to five, no interest for role 4, and immediate
 use of drinks. First-time tutorial shops and server-side unlocks are not inferred.
 At the hell boundary, next_round means choosing to continue.
@@ -31,7 +31,7 @@ def _offers(items):
 
 
 def _grow(joker, *, chips=0, factor=0):
-    return replace(joker, chips=joker.chips + chips, factor=round(joker.factor + factor, 8))
+    return replace(joker, chips=joker.chips + chips, factor=joker.factor + factor)
 
 
 class Campaign:
@@ -156,7 +156,9 @@ class Campaign:
             self.phase = "lost"
             return 0
         bonus = self.room.reward + hands_left
-        bonus += discards_left if self.role == 4 else min(self.money // 5, 5)
+        # 401 still pays the regular unused-hand bonus. Its ability adds
+        # another clue per unused hand and discard in place of interest.
+        bonus += hands_left + discards_left if self.role == 4 else min(self.money // 5, 5)
         bonus += 3 * sum(c.buff == 6 for c in held)
         bonus += 4 * self._count(17) + self.drinks_used * self._count(43)
         first_play = hands_left == self.hands - 1
@@ -174,7 +176,7 @@ class Campaign:
             self.round_index += 1
             self.phase = "shop"
             self.refresh_cost = 4
-            self.offers = offers if offers is not None else roll_shop(self.rng, self.room.shop_id)
+            self.offers = offers if offers is not None else self._roll()
         return bonus
 
     def next_round(self):
@@ -186,11 +188,14 @@ class Campaign:
         self.offers = ()
         self.phase = "round"
 
+    def _roll(self):
+        return roll_shop(self.rng, self.room.shop_id, (j.id for j in self.jokers))
+
     def refresh(self, *, offers=None):
         self._require("shop")
         if self.money < self.refresh_cost:
             raise ValueError("Insufficient clues")
-        self.offers = _offers(offers) if offers is not None else roll_shop(self.rng, self.room.shop_id)
+        self.offers = _offers(offers) if offers is not None else self._roll()
         self.money -= self.refresh_cost
         self.refresh_cost += 1
         self.jokers = tuple(_grow(j, chips=20, factor=.1) if j.id == 58 else j for j in self.jokers)
@@ -245,7 +250,8 @@ class Campaign:
         if not int(limit > 0) <= len(cards) <= limit:
             raise ValueError("Invalid number of targets")
         if sku == 4:
-            self.money += min(self.money, 500)
+            # Observed 7 -> 14, 56 -> 76 and two consecutive uses 73 -> 93 -> 113.
+            self.money += min(self.money, 20)
         elif sku == 16:
             self.deck += tuple(cards)
             self.jokers = tuple(_grow(j, factor=.2) if j.id == 38 else j for j in self.jokers)

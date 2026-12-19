@@ -11,7 +11,7 @@ from .campaign_data import ROOMS
 from .score import rank
 from .scoring_batch import evaluate
 
-MODEL = Path(__file__).with_name("red_vine_q.npz")
+MODEL = Path(__file__).resolve().parents[5] / "tools/red_vine_native/teachers/red_vine_q.npz"
 VERSION = 3
 GAMMA = .985
 NEXT_ROUND = .35
@@ -143,6 +143,14 @@ def describe(s, moves, *, lookahead=True):
     return x
 
 
+def hand_values(x, layers):
+    """Evaluate identical observations once to retain first-legal tie order."""
+    rows = np.ascontiguousarray(x)
+    keys = rows.view(np.dtype((np.void, rows.shape[1] * rows.itemsize))).ravel()
+    _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
+    return Policy.predict(rows[first], layers)[inverse]
+
+
 class Policy:
     """Model-based Q(s,a) = environment reward + gamma * learned afterstate value."""
     def __init__(self, path=MODEL):
@@ -165,12 +173,7 @@ class Policy:
         return x[:, 0] + GAMMA * x[:, 1] / (1 + np.exp(-np.clip(y[:, 0], -40, 40)))
 
     def values(self, x):
-        # BLAS tail kernels can differ by one ULP on identical rows. Evaluate
-        # each distinct observation once to retain the first legal tie.
-        rows = np.ascontiguousarray(x)
-        keys = rows.view(np.dtype((np.void, rows.shape[1] * rows.itemsize))).ravel()
-        _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
-        return self.predict(rows[first], self.layers)[inverse]
+        return hand_values(x, self.layers)
 
     def _evaluate(self, s):
         moves = candidates(s)

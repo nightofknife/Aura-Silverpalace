@@ -222,5 +222,5 @@ def evaluate(hand, levels, jokers, *, with_growth=False, **ctx):
             elif ((op == 63 and participants == 2) or (op == 5 and shape != 12)
                   or (op == 6 and shape in (5, 6, 9)) or (op == 7 and shape in (6, 10))):
                 b += value
-        row = slots, kind, floor(a * b + 1e-8)
+        row = slots, kind, floor(a * b)
         yield row + ((0, dm_perm, df_perm),) if with_growth else row

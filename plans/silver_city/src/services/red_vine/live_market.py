@@ -1,5 +1,5 @@
 """Execute the learned actor on the observed inventory, never a simulated shop roll."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from time import monotonic, sleep
 
 from .campaign import Campaign
@@ -7,7 +7,7 @@ from .campaign_data import Offer, PLANET_TARGET, ROOMS
 from .env import Observation
 from .live import _error, _snapshot
 from . import live_market_query as query, live_query, market
-from .policy import Policy
+from .joint import JointPolicy
 from .score import Card, Joker
 from ..virtual_pointer import PointerGesture, probe_service
 
@@ -57,11 +57,18 @@ def decode(raw):
 class LiveMarket:
     def __init__(self, live):
         self.live = live
-        self.actor = market.Market(log=live.log)
-        self.player = Policy()
-        self.last = None
+        self.policy = JointPolicy()
         self.observer = None
         self.fast_animation = False
+        self.reset_run()
+
+    def reset_run(self):
+        self.last = None
+        self.exposed = ()
+        self.exposed_round = None
+        self.extra_stones = 0
+        self.played = {}
+        self.previous_kind = self.marked_played = 0
         self.reset_speed()
 
     def reset_speed(self):
@@ -90,20 +97,49 @@ class LiveMarket:
             sleep(.035)
         raise _error("动画倍速未确认。")
 
+    def _account_for_stones(self, f, state=None):
+        """Correct the public deck summary when it omits generated stones.
+
+        At the first deal of 20104–20114 the hand plus draw count grew from
+        53 to 63 with informant 39. The persistent summary stayed at 52.
+        Never consult the face or order of a hidden card.
+        """
+        c = f.campaign
+        if state is not None and state.round_id != self.exposed_round:
+            previous = self.exposed_round
+            self.exposed_round = state.round_id
+            self.exposed = ()
+            self.previous_kind = self.marked_played = 0
+            if previous != state.round_id - 1 or c.round_index == 1:
+                self.extra_stones = 0
+                self.played.clear()
+            if (state.score == 0 and state.hands == c.hands and state.discards == c.discards
+                    and (self.extra_stones or any(j.id == 39 for j in c.jokers))):
+                size = len(state.hand) + state.deck_count
+                if size <= 256:
+                    self.extra_stones = max(0, size - len(c.deck))
+        if not self.extra_stones or self.exposed_round not in (c.round_id, c.round_id - 1):
+            return
+        # Only adjust the model's view. f.raw is the exact UI receipt.
+        if state is None:
+            if c.round_index > 1 and c.round_id == self.exposed_round + 1:
+                c.deck += (Card(1, 1, buff=8),) * self.extra_stones
+        else:
+            counts = dict(f.counts)
+            counts[8] += self.extra_stones
+            f.counts = tuple(counts.items())
+
     def _choose(self, f, phase, obs=None):
+        if self.exposed_round in (f.campaign.round_id, f.campaign.round_id - 1):
+            f.campaign.played = self.played.copy()
+        ranked = self.policy.inventory(f.campaign, phase, obs)
+        action, logit = ranked[0]
+        op, slot, other, mask = action
+        self.live.log(dict(phase=phase, round_id=f.campaign.round_id, op=market._NAMES[op],
+                           slot=slot, other=other, mask=mask, logit=logit, options=len(ranked)))
         if self.observer:
-            # rank() returns the same first maximum as _choose(). Use that
-            # single evaluation for both the recording and the actual action.
-            ranked = self.actor.rank(f.campaign, phase, obs)
-            action, logit = ranked[0]
-            op, slot, other, mask = action
-            self.live.log(dict(phase=phase, round_id=f.campaign.round_id, op=market._NAMES[op],
-                               slot=slot, other=other, mask=mask, logit=logit, options=len(ranked)))
             self.observer.market(f, phase, ranked)
-            return action
-        if obs is None:
-            return self.actor._choose(f.campaign, phase)
-        return self.actor._choose(f.campaign, phase, obs)
+        return action
 
     def read(self, rid, *, accept=lambda f: True, timeout=12):
         deadline = monotonic() + timeout
@@ -122,7 +158,9 @@ class LiveMarket:
         raise _error("无法确认商店或手牌变化。")
 
     def _click(self, f, op, slot=0, price=0):
-        if op in ('sell', 'sell_seal', 'use'):
+        # A purchased item is visible in inventory before its button has
+        # finished moving into the slot. Poll bounds before opening it.
+        if op in ('joker', 'seal', 'sell', 'sell_seal', 'use'):
             self.live._ready(query.ready(f.raw, op, slot, price))
         self.live._request(query.click(f.raw, op, slot, price), write=True)
 
@@ -177,6 +215,7 @@ class LiveMarket:
         if f.stamp != stamp:
             raise _error("商店实例已变。")
         for _ in range(64):
+            self._account_for_stones(f)
             c = f.campaign
             self.live.log(dict(event='shop', rid=rid, money=c.money, cost=c.refresh_cost,
                                joker_limit=c.max_jokers, eternal=c.eternal,
@@ -199,16 +238,6 @@ class LiveMarket:
                 raise _error("未知商店动作。")
         else:
             raise _error("商店操作过多。")
-        # Older bridge builds have UMG events but no virtual drag service.
-        # Reordering is optional. Never fall back to the desktop cursor.
-        if len(f.campaign.jokers) > 1:
-            self.live._check()
-            status = probe_service(self.live.target)
-            if status.get("code") == "pointer_incompatible":
-                self.live.log(dict(event="reorder_unavailable", rid=rid))
-                return
-            if not status.get("ok"):
-                raise _error("无法确认虚拟指针状态。")
         op, slot, other, _ = self._choose(f, 1)
         if op == market.SWAP:
             self.swap(f,slot,other)
@@ -220,10 +249,39 @@ class LiveMarket:
         lo, hi = sorted((slot, other))
         if lo == hi or not 0 <= lo < hi < len(f.campaign.jokers):
             raise _error("无效的调序位置。")
+        self.live._check()
+        status = probe_service(self.live.target)
+        if status.get("ok"):
+            move = self._drag
+        elif status.get("code") == "pointer_incompatible":
+            move = self._panel_move
+        else:
+            raise _error("无法确认虚拟指针状态。")
         for j in range(hi, lo, -1):
-            f = self._drag(f, j, j-1)
+            f = move(f, j, j-1)
         for j in range(lo+1, hi):
-            f = self._drag(f, j, j+1)
+            f = move(f, j, j+1)
+        return f
+
+    def _panel_move(self, f, src, dst):
+        c = f.campaign
+        before = list(zip(c.jokers, c.eternal, strict=True))
+        if before[src] == before[dst]:
+            return f
+        expected = before.copy()
+        expected[src], expected[dst] = expected[dst], expected[src]
+        self.live._ready(query.panel_move(f.raw, src, dst))
+        self.live._request(query.panel_move(f.raw, src, dst, send=True), write=True)
+        def confirmed(updated):
+            new = updated.campaign
+            return (updated.stamp == f.stamp and new.offers == c.offers and new.money == c.money
+                    and new.consumables == c.consumables and new.refresh_cost == c.refresh_cost
+                    and list(zip(new.jokers, new.eternal, strict=True)) == expected)
+        after = self.read(c.round_id, accept=confirmed, timeout=5)
+        self.live._ready(query.panel_move(after.raw, src, dst))
+        self.live.log(dict(event="drag", backend="card_panel", rid=c.round_id, src=src, dst=dst,
+                           before=[j.id for j in c.jokers], after=[j.id for j in after.campaign.jokers]))
+        return after
 
     def _drag(self, f, src, dst):
         c = f.campaign
@@ -272,6 +330,11 @@ class LiveMarket:
                          u.campaign.money == c.money and u.campaign.offers == c.offers and
                          list(zip(u.campaign.jokers, u.campaign.eternal)) == expected, timeout=4)
 
+    def _observation(self, s, frame):
+        return Observation(**vars(s), deck_counts=frame.counts, exposed=self.exposed,
+                           played=tuple(self.played.items()), previous_kind=self.previous_kind,
+                           marked_played=self.marked_played)
+
     def before_hand(self, stamp, s):
         if self.fast_animation and self.initial_speed is None:
             self._sync_speed(stamp, 2)
@@ -280,7 +343,8 @@ class LiveMarket:
         f = self.read(s.round_id)
         if f.stamp != stamp or f.mask != '0'*len(s.hand):
             raise _error("牌桌状态已变。")
-        obs = Observation(**vars(s), deck_counts=f.counts)
+        self._account_for_stones(f, s)
+        obs = self._observation(s, f)
         self.last = obs
         self.last_frame = f
         if not f.campaign.consumables:
@@ -305,18 +369,19 @@ class LiveMarket:
         after = self.read(s.round_id, accept=lambda updated:
                   updated.campaign.consumables == seals[:slot]+seals[slot+1:] and
                   '1' not in updated.mask)
-        self.last = Observation(**vars(_snapshot(after.stamp)), deck_counts=after.counts)
+        updated = _snapshot(after.stamp)
+        self._account_for_stones(after, updated)
+        self.live.log(dict(event="seal_used", round_id=s.round_id, sku=seals[slot].item_id,
+                           money_before=s.money, money_after=updated.money))
+        self.last = self._observation(updated, after)
         self.last_frame = after
         return True
 
     def decide(self, s):
-        if self.last is None or replace(self.last, deck_counts=()) != Observation(**vars(s)):
+        if self.last is None or self.last != self._observation(s, self.last_frame):
             raise _error("牌桌决策过期。")
-        if self.observer:
-            ranked = self.player.rank(self.last)
-            m = ranked[0][0]
-        else:
-            m = self.player.select(self.last)
+        ranked = self.policy.hands(self.last, self.last_frame.campaign)
+        m = ranked[0][0]
         if self.fast_animation and self.initial_speed == 1 and m.op == "play":
             level, index = divmod(s.round_id, 100)
             final = index == len(ROOMS[level].targets)
@@ -325,5 +390,13 @@ class LiveMarket:
                 self._sync_speed(self.last_frame.stamp, 1)
         if self.observer:
             self.observer.hand(self.last_frame, ranked)
-        self.live.log(dict(event="prediction", op=m.op, points=m.points, kind=m.kind, slots=m.slots))
+        self.live.log(dict(event="prediction", op=m.op, points=m.points, kind=m.kind, slots=m.slots,
+                            deck_counts=self.last.deck_counts, played=self.last.played,
+                            previous_kind=self.last.previous_kind, marked_played=self.last.marked_played))
+        # There is no next decision unless the UI confirms the hand was spent.
+        self.exposed += tuple(s.hand[i] for i in m.action[1])
+        if m.action[0] == "play":
+            self.played[m.kind] = self.played.get(m.kind, 0) + 1
+            self.previous_kind = m.kind
+            self.marked_played += sum(bool(s.hand[i].buff) for i in m.action[1])
         return m.action

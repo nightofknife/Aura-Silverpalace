@@ -1,5 +1,6 @@
 """Build offline simulation code only. No client, hooks or installation required."""
 import hashlib
+from importlib.util import find_spec
 import os
 from pathlib import Path
 import shutil
@@ -29,10 +30,20 @@ def compile_source(src: Path, out: Path, shared=False):
         elif shutil.which("cl"):
             cl = "cl"
         else:
-            raise FileNotFoundError("Install Visual C++ x64 and the Windows 10/11 SDK")
-        cmd = [str(cl), "/nologo", "/O2", "/EHsc", "/std:c++17", "/utf-8", "/MT",
-               "/arch:AVX2", "/fp:precise", "/DNOMINMAX", "/I"+str(SOURCE),
-               str(src), "/Fe"+str(out)] + (["/LD"] if shared else [])
+            cl = None
+        if cl:
+            cmd = [str(cl), "/nologo", "/O2", "/EHsc", "/std:c++17", "/utf-8", "/MT",
+                   "/arch:AVX2", "/fp:precise", "/DNOMINMAX", "/I"+str(SOURCE),
+                   str(src), "/Fe"+str(out)] + (["/LD"] if shared else [])
+        else:
+            # The ziglang wheel includes the Windows GNU target and C++ runtime.
+            spec = find_spec("ziglang")
+            if not spec or not spec.origin:
+                raise FileNotFoundError("Install Visual C++ x64 with Windows SDK or pip install ziglang==0.14.1")
+            zig = Path(spec.origin).with_name("zig.exe")
+            cmd = [str(zig), "c++", "-target", "x86_64-windows-gnu", "-std=c++17",
+                   "-O2", "-mavx2", "-mfma", "-ffp-contract=off", "-DNOMINMAX",
+                   "-I", str(SOURCE), str(src), "-o", str(out)] + (["-shared"] if shared else [])
     else:
         cmd = [env.get("CXX", "c++"), "-std=c++17", "-O3", "-march=native", "-pthread",
                "-I", str(SOURCE), str(src), "-o", str(out)] + (["-shared", "-fPIC"] if shared else [])

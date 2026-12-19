@@ -1,6 +1,17 @@
 """Single-frame UMG guards for the activity, difficulty tabs and settlement."""
 from .. import umg_query
 
+# The game can switch back to mouse capture while replacing its UI. Keep
+# the player controller in cursor mode without touching the desktop pointer.
+CURSOR = """
+do
+ local world=_SP.GetWorld()
+ local pc=world and UE.UGameplayStatics.GetPlayerController(world,0)
+ if pc and pc.bShowMouseCursor==false then pc.bShowMouseCursor=true end
+end
+"""
+TRANSITIONS = {"start", "resume", "skip", "exit"}
+
 _PAGES = """
 local pages={UMG_Balatro_DifficultySelect_Main_V2_C='main',
  UMG_Balatro_DifficultySelect_V2_C='levels',UMG_IntelCenter_CompleteSettlement_V2_C='win',
@@ -93,9 +104,13 @@ READ = _FRAME + " return stamp"
 _ACTION = """
 if hex(stamp)~=expected then return 'X/page_changed' end
 local button,tab
-if action=='open' and phase=='main' and not e.bHasUnFinishedRun
+if phase=='main' and ((action=='open' and not e.bHasUnFinishedRun)
+   or (action=='open_saved' and e.bHasUnFinishedRun))
    and label(w.UMG_Balatro_DifficultySelect_Btn.Text_Name,'挑战') then
  button=w.UMG_Balatro_DifficultySelect_Btn.Btn_Click
+elseif action=='resume' and phase=='levels' and e.bHasUnFinishedRun and level==arg
+   and w.Btn_Resume and label(w.Btn_Resume.Text_Info,'继续游戏') then
+ button=w.Btn_Resume.Btn_ClickArea
 elseif action=='right' and phase=='main' and not e.bHasUnFinishedRun then
  button=w.UMG_Page_R.Btn_ClickArea
 elseif action=='back' and phase=='levels' then
@@ -146,7 +161,8 @@ _BOUNDS = umg_query._BUTTON_BOUNDS_AND_LAYERS.replace(
 
 
 def _check(stamp, action, arg):
-    if action not in ('open', 'right', 'back', 'tab', 'start', 'continue', 'skip', 'exit', 'reduce', 'claim'):
+    if action not in ('open', 'open_saved', 'resume', 'right', 'back', 'tab', 'start',
+                      'continue', 'skip', 'exit', 'reduce', 'claim'):
         raise ValueError('Invalid red vine navigation action')
     if type(arg) is not int or not 0 <= arg <= 603:
         raise ValueError('Invalid red vine argument')
@@ -166,4 +182,6 @@ def click(stamp, action, arg=0):
     # The character pager repeats while pressed. Pair both edges in the same frame.
     send = (" button.OnPressed:Broadcast() button.OnReleased:Broadcast()"
             if action == 'right' else " button.OnClicked:Broadcast()")
+    if action in TRANSITIONS:
+        send += CURSOR
     return _check(stamp, action, arg) + send + " return 'sent'"

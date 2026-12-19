@@ -230,6 +230,8 @@ function levels()
  panel.Text_Title.text='测试难度一'
  node('Text_EnergyCost',node('Reward_Repeat',panel)).text='5/次'
  control('Btn_Start','开始竞秘')
+ control('Btn_Resume','继续游戏')
+ control('Btn_Settle','结算')
  a._SelectedLevelId=101
  a.selectedIndex=0
  a._DifficultyList={{Config={ID=101,Name='测试难度一'},IsUnlocked=true},
@@ -268,6 +270,22 @@ def test_main_role_change_releases_button_and_stops_on_existing_run(menu):
     assert menu.globals().last is None
 
 
+def test_resume_requires_matching_save_level_and_label(menu):
+    assert event(menu, "open_saved") == "X/action"
+    menu.execute("entrance.bHasUnFinishedRun=true")
+    assert event(menu, "open_saved") == "sent"
+    menu.execute("levels() last=nil")
+    assert event(menu, "start", 101) == event(menu, "resume", 102) == "X/action"
+    assert menu.globals().last is None
+    assert event(menu, "resume", 101) == "sent"
+    assert menu.globals().last == "Btn_Resume"
+    menu.execute("last=nil panel.Btn_Resume.Text_Info.text='结算'")
+    assert event(menu, "resume", 101) == "X/action"
+    menu.execute("panel.Btn_Resume.Text_Info.text='继续游戏' entrance.bHasUnFinishedRun=false")
+    assert event(menu, "resume", 101) == "X/action"
+    assert menu.globals().last is None
+
+
 def test_start_only_selected_unlocked_level(menu):
     menu.execute("levels()")
     assert menu.execute(nav.READ).endswith("|209|101|5|0")
@@ -277,6 +295,23 @@ def test_start_only_selected_unlocked_level(menu):
     menu.execute("last=nil entrance.locked=true")
     assert event(menu, "start", 101) == "X/action"
     assert menu.globals().last is None
+
+
+def test_level_entry_keeps_game_cursor_visible_in_same_frame(menu):
+    menu.execute("""levels()
+    panel.Btn_Start.Btn_ClickArea.OnClicked.Broadcast=function()
+      pc.bShowMouseCursor=false
+      last='start'
+    end""")
+    assert event(menu, "start", 101) == "sent"
+    assert menu.globals().last == "start" and menu.globals().pc.bShowMouseCursor
+    menu.execute("pc.bShowMouseCursor=false")
+    assert event(menu, "start", 102) == "X/action"
+    assert not menu.globals().pc.bShowMouseCursor
+    menu.execute(nav.CURSOR)
+    assert menu.globals().pc.bShowMouseCursor
+    menu.execute("pc=nil")
+    menu.execute(nav.CURSOR)
 
 
 def test_tab_rechecks_delegate_index_label_and_availability(menu):

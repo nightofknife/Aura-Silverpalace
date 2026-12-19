@@ -13,6 +13,13 @@ from plans.silver_city.src.services.red_vine.market import Market
 OBSERVED = (Offer(3, 7), Offer(1, 33, 1), Offer(2, 7), Offer(3, 17))
 
 
+@pytest.mark.parametrize("before,after", [(0,0), (7,14), (14,28), (20,40), (56,76), (73,93), (93,113)])
+def test_cash_seal_cap(before, after):
+    c = Campaign(201, money=before, consumables=(Offer(3,4),))
+    c.use(0, (), hand_indices=tuple(range(c.hand_limit)))
+    assert c.money == after and not c.consumables
+
+
 @pytest.mark.parametrize("level", sorted(ROOMS))
 def test_start_and_all_level_transitions(level):
     c = Campaign(level, seed=12)
@@ -77,13 +84,22 @@ def test_observed_10415_to_10416_and_replay_shop():
         c.buy(0)
 
 
+@pytest.mark.parametrize("round_index,balance,hands,discards,after", [
+    (1, 5, 3, 3, 17), (2, 18, 3, 1, 28), (6, 25, 3, 4, 38), (10, 26, 2, 4, 37),
+])
+def test_recorded_401_income(round_index,balance,hands,discards,after):
+    c=Campaign(401,round_index=round_index,money=balance)
+    c.finish_round(c.target,hands,discards_left=discards)
+    assert c.money==after
+
+
 def test_round_growth_limits_and_economy():
     c = Campaign(401, money=25, jokers=tuple(Joker(i) for i in (21, 23, 48, 55, 70)))
     assert (c.hands, c.discards, c.hand_limit) == (3, 7, 10)
     with pytest.raises(ValueError):
         c.finish_round(150, 2)
     assert c.phase == "round"
-    assert c.finish_round(150, 2, discards_left=4, held=(Card(1, 2, 6),)) == 3 + 2 + 4 + 3
+    assert c.finish_round(150, 2, discards_left=4, held=(Card(1, 2, 6),)) == 3 + 2 * 2 + 4 + 3
     assert (c.jokers[1].factor, c.jokers[3].factor) == (1.3, 1.1)
 
 
@@ -134,6 +150,19 @@ def test_build_respects_eternal_slots():
     assert all(a in {"buy", "refresh", "replace", "sell", "swap", "sell_seal"} for a in actions)
     assert c.money >= 0 and c.phase == "shop"
     assert 1 in [j.id for j, tag in zip(c.jokers, c.eternal) if tag]
+
+
+@pytest.mark.parametrize("level", [101,106,107,108,201,503])
+def test_shop_layout_applies_on_entry_and_every_refresh(level):
+    kinds = [set() for _ in range(4)]
+    for seed in range(64):
+        campaign = Campaign(level,seed=seed,money=50)
+        campaign.finish_round(campaign.target,1)
+        for _ in range(3):
+            for seen, offer in zip(kinds,campaign.offers,strict=True):
+                seen.add(offer.item_type)
+            campaign.refresh()
+    assert kinds == [{1,2,3},{1,2,3},{2},{3}]
 
 
 def test_rolls_reproducible_and_refresh_growth():

@@ -4,7 +4,7 @@
 #include <iomanip>
 #include <iostream>
 
-int main() {
+int main(int argc, char**) {
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
     std::cout << std::setprecision(9);
@@ -12,6 +12,13 @@ int main() {
     std::array<float, rv::PlayNet::weight_count> weights;
     for (auto& x : weights) if (!(std::cin >> x)) return 2;
     net.load(weights.data());
+    if (argc == 2 && !(std::cin >> net.margin >> net.final_margin)) return 7;
+    if (argc == 2) {
+        float enabled;
+        if (!(std::cin >> enabled)) return 7;
+        net.preserve_chance = enabled != 0;
+        for (auto& x:net.residual) if (!(std::cin >> x)) return 7;
+    }
     int rid, n, m;
     double total, goal, next;
     while (std::cin >> rid) {

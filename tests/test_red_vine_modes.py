@@ -1,8 +1,12 @@
 """Offline mode transitions, including explicit purchase reconciliation."""
 from contextlib import nullcontext
+import asyncio
+import json
+from pathlib import Path
 from unittest.mock import MagicMock, call
 
 import pytest
+import yaml
 
 from plans.aura_base.src.platform.contracts import TargetRuntimeError
 from plans.silver_city.src.services.red_vine import modes
@@ -36,6 +40,86 @@ def actions(task):
     return [c.args[1:] for c in task._send.call_args_list]
 
 
+def test_open_reconciles_only_exact_difficulty_without_another_click(task):
+    task._send.side_effect = modes.MissingClickReceipt()
+    task._wait.return_value = OPEN
+    assert task._select(modes.Menu.read(main()),105)==OPEN
+    assert actions(task)==[("open",)]
+    task._wait.assert_called_once_with({"levels"}, timeout=8)
+
+
+@pytest.mark.parametrize("actual", [
+    "levels|level|209|104|5|0", "levels|level|209|105|5|1", "levels|level|204|105|5|0"
+])
+def test_uncertain_open_cannot_switch_levels_or_spend(task,actual):
+    task._send.side_effect = modes.MissingClickReceipt()
+    task._wait.return_value = actual
+    with pytest.raises(modes.MissingClickReceipt):
+        task._select(modes.Menu.read(main()),105)
+    assert actions(task)==[("open",)]
+
+
+def test_action_preflights_and_keeps_cli_output_clean(monkeypatch, tmp_path, capsys):
+    from plans.silver_city.src.actions import red_vine_actions as entry
+    deps = MagicMock()
+    deps.config.provider = "bridge"
+    deps.session.root = tmp_path
+    monkeypatch.setattr(entry, "resolve_runtime_config", lambda _: deps.config)
+    monkeypatch.setattr(entry, "get_log_session", lambda: deps.session)
+    monkeypatch.setattr(entry, "runtime", deps.runtime)
+    monkeypatch.setattr(entry, "SilverCityWindow", deps.window)
+    monkeypatch.setattr(entry, "RedVineTask", deps.task)
+    deps.runtime.side_effect = FileNotFoundError("compiler")
+    with pytest.raises(FileNotFoundError):
+        entry.red_vine(None)
+    deps.window.create.assert_not_called()
+    deps.runtime.side_effect = None
+    deps.task.return_value.run.return_value = {"reason": "completed"}
+    result = entry.red_vine(None, mode=modes.SINGLE)
+    deps.task.return_value.run.assert_called_once_with(modes.SINGLE, 101, 1, 1, auto_retry=False)
+    assert capsys.readouterr().out == ""
+    rows = Path(result["log_path"]).read_text(encoding="utf8").splitlines()
+    assert [json.loads(r)["event"] for r in rows] == ["start", "stop"]
+    result = entry.red_vine(None, mode=modes.SINGLE, stage=105, auto_retry=True)
+    deps.task.return_value.run.assert_called_with(modes.SINGLE, 105, 1, 1, auto_retry=True)
+    assert json.loads(Path(result["log_path"]).read_text(encoding="utf8").splitlines()[0])["auto_retry"]
+
+
+@pytest.mark.parametrize("provided,expected", [({}, False), ({"auto_retry": True}, True),
+                                                ({"auto_retry": "false"}, False)])
+def test_auto_retry_input_renders_as_boolean(provided, expected):
+    from packages.aura_core.config.template import TemplateRenderer
+    from packages.aura_core.scheduler.validation import InputValidator
+    plan = Path(__file__).resolve().parents[1] / "plans" / "silver_city"
+    task = yaml.safe_load((plan / "tasks/red_vine.yaml").read_text(encoding="utf8"))
+    ok, inputs = InputValidator(None).validate_inputs_against_meta(task["meta"]["inputs"], provided)
+    assert ok, inputs
+    params = asyncio.run(TemplateRenderer(None, None).render(
+        task["steps"]["play"]["params"], {"inputs": inputs}))
+    assert params["auto_retry"] is expected
+    manifest = yaml.safe_load((plan / "manifest.yaml").read_text(encoding="utf8"))
+    action = next(a for a in manifest["exports"]["actions"] if a["name"] == "red_vine")
+    field = next(f for f in action["parameters"] if f["name"] == "auto_retry")
+    assert not field["required"] and field["default"] is False
+
+
+def test_resume_only_existing_save(task):
+    page = "levels|level|244|106|5|1"
+    task._wait.side_effect = [main(saved=1), page]
+    task.resume_saved()
+    assert actions(task) == [("open_saved",), ("resume", 106)]
+    task.game.play.assert_called_once_with(expected_level=106, continuing=True)
+
+
+@pytest.mark.parametrize("stamp", [main(), OPEN, "levels|level|244|109|5|1"])
+def test_resume_does_not_start_new_game(task, stamp):
+    task._wait.return_value = stamp
+    with pytest.raises(TargetRuntimeError):
+        task.resume_saved()
+    task._send.assert_not_called()
+    task.game.play.assert_not_called()
+
+
 def test_auto_updates_progress_and_skips_reward(task):
     first = "levels|level|209|106|5|0"
     task._wait.side_effect = [main(passed="101,102,103,104"), first, OPEN,
@@ -65,6 +149,17 @@ def test_farm_counts_only_confirmed_claims(task, times, balance, reason):
     assert result["copies_claimed"] == 2 and result["last"]["copies_claimed"] == 1
     assert actions(task) == [("open",), ("start", 105), ("continue",), ("reduce", 1),
                              ("claim", 1), ("exit",)] * 2
+
+
+def test_single_replays_one_cleared_stage_without_spending(task):
+    task._wait.side_effect = [main(0), "levels|level|0|105|5|0",
+                              page("offer_exit", 0, 4, 20, 4), main(0)]
+    task.game.play.return_value = [WIN]
+    result = task.run(modes.SINGLE, stage=105, times=0, copies=4)
+    assert result["reason"] == "completed" and result["rounds"] == 1
+    assert result["stamina_spent"] == result["claims"] == result["copies_claimed"] == 0
+    assert actions(task) == [("open",), ("start", 105), ("skip",)]
+    task.game.play.assert_called_once_with(expected_level=105)
 
 
 def test_multiple_copies_are_one_confirmed_transaction(task):
@@ -138,7 +233,93 @@ def test_loss_does_not_claim_or_restart(task):
     task.game.play.return_value = [dict(WIN, won=False)]
     out = task.run(modes.FARM, 105, times=0)
     assert out["reason"] == "lost" and not out["claims"]
+    assert not out["auto_retry"] and out["retries"] == 0
     assert actions(task)[-2:] == [("skip",), ("exit",)]
+
+
+END_LOSS = dict(round_id=10520, score=120942, target=142500, won=False)
+REGULAR_OFFER = "offer_exit|w|209|10520|120942|1|4|4|20"
+
+
+def test_retry_stays_on_same_level_after_a_regular_clear(task):
+    # An ordinary victory marks 105 passed and unlocks 106. Retry 105 first,
+    # even though the list of unpassed levels now starts at 106.
+    task._wait.side_effect = [
+        main(passed="101,102,103,104"), OPEN,
+        "summary|w|209|10520|120942|1|0|0|0", REGULAR_OFFER,
+        main(), OPEN, page("offer_exit", count=2, maximum=2, cost=10),
+        main(passed=",".join(map(str, modes.ROOMS))),
+    ]
+    task.game.play.side_effect = [[END_LOSS], [WIN]]
+    out = task.run(auto_retry=True)
+    assert task.game.play.call_args_list == [call(expected_level=105)] * 2
+    assert out["reason"] == "all_cleared" and out["last"]["full_clear"]
+    assert (out["rounds"], out["retries"], out["stamina_spent"]) == (2, 1, 0)
+    assert actions(task) == [("open",), ("start", 105), ("continue",), ("skip",),
+                             ("open",), ("start", 105), ("skip",)]
+    task.live.log.assert_called_once_with(dict(event="retry", level=105, retries=1, previous_round=10520))
+
+
+def test_single_auto_retry_before_final_and_without_end_stage(task):
+    opening = "levels|v|0|101|5|0"
+    failure = dict(round_id=10104, score=900, target=1000, won=False)
+    win = dict(round_id=10106, score=2000, target=2000, won=True)
+    task.game.play.side_effect = [[failure], [failure], [win]]
+    task._wait.side_effect = [
+        main(0), opening, "exit|w|0|10104|900|0|0|0|0",
+        main(0), opening, "exit|w|0|10104|900|0|0|0|0",
+        main(0), opening, "exit|w|0|10106|2000|1|0|0|0", main(0),
+    ]
+    stats = task.run(modes.SINGLE, 101, times=5, auto_retry=True)
+    assert stats["reason"] == "completed"
+    assert (stats["rounds"], stats["retries"], stats["claims"]) == (3, 2, 0)
+    assert stats["last"]["score"] == 2000 and stats["last"]["full_clear"]
+    assert actions(task).count(("start", 101)) == 3
+
+
+def test_retry_farm_skips_incomplete_win_and_counts_only_full_claims(task):
+    partial = dict(round_id=10512, score=18000, target=16000, won=True)
+    task.game.play.side_effect = [[partial], [END_LOSS], [WIN], [WIN]]
+    task._wait.side_effect = [
+        main(), OPEN, "offer_exit|w|209|10512|18000|1|2|2|10", main(),
+        OPEN, REGULAR_OFFER, main(),
+        OPEN, page("offer", 209, 2, 10, 2), page("exit", 199), main(199),
+        "levels|v|199|105|5|0", page("offer", 199, 2, 10, 2), page("exit", 189), main(189),
+    ]
+    out = task.run(modes.FARM, 105, times=2, copies=2, auto_retry=True)
+    assert out["reason"] == "count_reached"
+    assert (out["rounds"], out["retries"], out["claims"]) == (4, 2, 2)
+    assert out["copies_claimed"] == 4 and out["stamina_spent"] == 20
+    assert [a for a in actions(task) if a[0] in ("skip", "claim")] == [
+        ("skip",), ("skip",), ("claim", 2), ("claim", 2)]
+
+
+@pytest.mark.parametrize("next_menu,reason", [(main(saved=1), "unfinished"),
+                                               (main(levels="101"), "locked"),
+                                               (main(4), "insufficient_stamina")])
+def test_retry_observes_returned_menu_before_starting(task, next_menu, reason):
+    task.game.play.return_value = [END_LOSS]
+    task._wait.side_effect = [main(), OPEN, REGULAR_OFFER, next_menu]
+    out = task.run(modes.FARM, 105, times=0, auto_retry=True)
+    assert out["reason"] == reason and out["retries"] == 0 and out["rounds"] == 1
+    assert actions(task) == [("open",), ("start", 105), ("skip",)]
+
+
+def test_retry_does_not_catch_ui_exceptions_or_replay_unknown_calls(task):
+    task.game.play.return_value = [END_LOSS]
+    task._wait.side_effect = [main(), OPEN, REGULAR_OFFER, TimeoutError("missing skip receipt")]
+    with pytest.raises(TimeoutError):
+        task.run(modes.SINGLE, 105, auto_retry=True)
+    assert actions(task) == [("open",), ("start", 105), ("skip",)]
+
+
+@pytest.mark.parametrize("last", [dict(END_LOSS, round_id=10420), dict(END_LOSS, target=1)])
+def test_retry_will_not_restart_on_an_unrelated_result(task, last):
+    task.game.play.return_value = [last]
+    task._wait.side_effect = [main(), OPEN]
+    with pytest.raises(TargetRuntimeError):
+        task.run(modes.SINGLE, 105, auto_retry=True)
+    assert actions(task) == [("open",), ("start", 105)]
 
 
 def test_10520_regular_clear_but_failed_final_does_not_pay_or_hang(task):
@@ -175,7 +356,8 @@ def test_price_changed_before_start(task):
     assert actions(task) == [("open",), ("back",)]
 
 
-@pytest.mark.parametrize("kw", [{"mode": "领取"}, {"copies": 0}, {"times": True}, {"stage": 109}])
+@pytest.mark.parametrize("kw", [{"mode": "领取"}, {"copies": 0}, {"times": True}, {"stage": 109},
+                                {"auto_retry": 1}, {"auto_retry": "false"}])
 def test_invalid_parameters(task, kw):
     with pytest.raises(TargetRuntimeError):
         task.run(**kw)

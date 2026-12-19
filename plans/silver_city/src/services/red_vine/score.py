@@ -106,6 +106,27 @@ def _classify(hand, slots, ids):
         suits = [_suit(hand[i], ids) for i in slots if hand[i].buff not in (3, 8)]
         flush = not suits or max(suits.count(x) for x in suits) + size - len(suits) >= minimum
         straight = _straight(groups.keys(), minimum, 2 if 29 in ids else 1)
+    # Four Fingers can make a valid run using only four of the five
+    # selected cards. In 30117 the off-run eight produced no chips and
+    # did not count for the full-hand growth bonus. Include the union of
+    # matching combinations if there are overlapping valid subsets.
+    if minimum == 4 and size == 5 and (straight or flush) and largest < 4:
+        participants = set()
+        if straight:
+            ranks = set(groups)
+            if len(ranks) == 5:
+                gap = 2 if 29 in ids else 1
+                removable = [n for n in ranks if _straight(ranks - {n}, 4, gap)]
+                if len(removable) == 1:
+                    ranks.remove(removable[0])
+            participants.update(i for n in ranks for i in groups[n])
+        if flush:
+            wild = size - len(suits)
+            participants.update(i for i in slots if hand[i].buff == 3
+                                or suits.count(_suit(hand[i], ids)) + wild >= 4)
+        if straight or not (largest == 3 and len(groups) == 2):
+            kind = 4 if straight and flush else 8 if straight else 7
+            return kind, tuple(i for i in slots if i in participants)
     if straight and flush:
         return 4, slots
     if largest >= 4:
@@ -252,11 +273,20 @@ def score(hand: tuple[Card, ...], slots: tuple[int, ...], levels: dict[int, int]
     kind, scoring = _classify(hand, slots, ids)
     if 15 in ids:
         scoring = slots
+    # In 20106 and 20112 the upgrade is logged before the base chips.
+    # A no-proc preview still uses the level visible before playing.
+    random_effects, level_ups = [], []
+    for _ in range(ids.count(41)):
+        random_effects.append("joker:41")
+        if rng and rng.random() < 0.25:
+            level_ups.append(kind)
+    if level_ups:
+        levels = {**levels, kind: levels.get(kind, 1) + len(level_ups)}
     level = levels.get(kind, 1)
     base_chips, base_mult = base_score(kind, level)
     chips, mult = base_chips, base_mult
-    unsupported, random_effects, destroyed = [], [], []
-    updates, level_ups = [], []
+    unsupported, destroyed = [], []
+    updates = []
     earnings = lucky = extra_discards = 0
     contains = None
     if len(scoring) == 5 and kind in (5, 6):
@@ -352,9 +382,7 @@ def score(hand: tuple[Card, ...], slots: tuple[int, ...], levels: dict[int, int]
         elif effect == 40:
             mult += 3 * len(jokers)
         elif effect == 41:
-            random_effects.append("joker:41")
-            if rng and rng.random() < 0.25:
-                level_ups.append(kind)
+            pass  # Already applied before base_score. Edition still scores here.
         elif effect == 42 and hands_left == 1:
             mult *= 3
         elif effect == 47:
@@ -417,6 +445,6 @@ def score(hand: tuple[Card, ...], slots: tuple[int, ...], levels: dict[int, int]
         if j.edition > 1:
             chips, mult = _edition(chips, mult, j.edition)
         after.append(j)
-    return Score(kind, chips, mult, floor(chips * mult + 1e-8), tuple(after), scoring,
+    return Score(kind, chips, mult, floor(chips * mult), tuple(after), scoring,
                  tuple(unsupported), base_chips, base_mult, tuple(destroyed), earnings,
                  tuple(random_effects), tuple(level_ups), tuple(updates), extra_discards)

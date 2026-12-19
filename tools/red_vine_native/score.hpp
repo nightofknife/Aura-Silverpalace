@@ -21,6 +21,7 @@ struct Joker {
 };
 struct State {
     std::vector<Card> hand;
+    std::vector<Card> exposed; // already played or discarded in this round
     std::vector<Joker> jokers;
     int levels[13] = {}, played[13] = {}, deck_counts[9] = {};
     int hands = 4, discards = 4, money = 0, deck_left = 0, marked_played = 0, previous_kind = 0;
@@ -151,7 +152,26 @@ inline Result score(State& s, unsigned mask, std::mt19937* rng) {
 
     unsigned active = mask;
     if (!splash && ranks) {
-        if (kind == 12) active = stones | groups[rv_top(ranks)];
+        if (need==4 && size==5 && !stones && (kind==4 || kind==7 || kind==8)) {
+            active=0;
+            if(straight) {
+                active=mask;
+                if(rv_pop(ranks)==5) {
+                    unsigned removable=0;
+                    for(unsigned u=ranks;u;u&=u-1) {
+                        unsigned bit=u&-u;
+                        if(run(ranks^bit,4,gaps)) removable|=bit;
+                    }
+                    if(rv_pop(removable)==1) active&=~groups[rv_low(removable)];
+                }
+            }
+            if(flush) for(unsigned u=mask;u;u&=u-1) {
+                const int i=rv_low(u);
+                const auto& c=s.hand[i];
+                if(c.buff==3 || suits[merge?(c.suit+1)/2:c.suit]+wild>=4)
+                    active|=1u<<i;
+            }
+        } else if (kind == 12) active = stones | groups[rv_top(ranks)];
         else if (kind == 5 || kind >= 9) {
             active = stones;
             for (unsigned bits = ranks; bits; bits &= bits - 1) {
@@ -166,7 +186,10 @@ inline Result score(State& s, unsigned mask, std::mt19937* rng) {
         {40, 20, 2, 2}, {30, 15, 2, 2}, {10, 10, 1, 2}
     };
     const int* row = base[kind - 4];
-    const int lvl = score_detail::level(s, kind);
+    int early = 0;
+    if (rng) for (const auto& j : s.jokers)
+        if (j.id == 41) early += roll(rng, 0.25);
+    const int lvl = score_detail::level(s, kind) + early;
     double chips = row[0] + row[1] * (lvl - 1);
     double mult = row[2] + row[3] * (lvl - 1);
     int earnings = 0, lucky = 0, lost_faces = 0;
@@ -247,7 +270,7 @@ inline Result score(State& s, unsigned mask, std::mt19937* rng) {
             case 36: if (s.discards >= 2) mult += 15; break;
             case 37: chips += 25 * s.deck_counts[8]; break;
             case 40: mult += 3 * s.jokers.size(); break;
-            case 41: upgrades += roll(rng, 0.25); break;
+            case 41: break; // Upgrades precede the current play's base score.
             case 42: if (s.hands == 1) mult *= 3; break;
             case 44: case 67: case 69: {
                 int count = 0, types = 0;
@@ -267,7 +290,7 @@ inline Result score(State& s, unsigned mask, std::mt19937* rng) {
                 break;
             case 50: extra_discards += (s.marked_played % 2 + rv_pop(marked)) / 2; break;
             case 51: {
-                int sum = 0;
+                int sum = early;
                 for (int k = 4; k <= 12; ++k) sum += score_detail::level(s, k);
                 mult += 2 * sum;
                 break;
@@ -313,7 +336,7 @@ inline Result score(State& s, unsigned mask, std::mt19937* rng) {
     }
     // Match Python's multiply then add, including on machines with FMA.
     volatile double product = chips * mult;
-    out.points = std::floor(product + 1e-8);
+    out.points = std::floor(product);
     if (rng) {
         for (unsigned left = mask; left; left &= left - 1) {
             int i = rv_low(left);

@@ -61,7 +61,12 @@ def simulate(level, seed, decide, market=None):
             env.reset(rng.getrandbits(64))
             while not env.done:
                 s = market.use_seals(run, env)
-                action = decide(s)
+                # A unified policy also needs the public inventory and
+                # permanent-slot flags while comparing plays.
+                if decide is market and hasattr(decide, "hands"):
+                    action = decide.hands(s,run)[0][0].action
+                else:
+                    action = decide(s)
                 s, _, _, info = env.step(action)
                 record["plays" if action[0] == "play" else "discards"] += 1
             record.update(score=s.score, target=s.target)

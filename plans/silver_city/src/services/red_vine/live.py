@@ -6,7 +6,7 @@ from time import monotonic, sleep
 from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from .....aura_base.src.platform.contracts import TargetRuntimeError
 from .. import bridge_io
-from . import live_query
+from . import live_query, navigation_query
 from .campaign_data import ROOMS
 from .score import Card, Joker, base_score, recognize
 
@@ -31,6 +31,13 @@ class Snapshot:
 
 def _error(reason):
     return TargetRuntimeError("red_vine_stop", f"红藤秘弈已停止，未重发操作。{reason}")
+
+
+class MissingClickReceipt(TargetRuntimeError):
+    """The submitted action may have happened. It must not be sent again."""
+
+    def __init__(self):
+        super().__init__("red_vine_stop", "红藤秘弈已停止，未重发操作。桥接响应未确认。")
 
 
 def _numbers(row, ints, floats):
@@ -84,6 +91,13 @@ class Live:
         self.target = target
         self.binding = target.binding.pid, target.binding.hwnd
         self.log = log
+        self._cursor_until = 0.
+
+    def transition(self):
+        self._cursor_until = monotonic() + 4.5
+
+    def waiting_delay(self, default):
+        return .005 if monotonic() < self._cursor_until else default
 
     def _check(self):
         scope = current_operation_scope()
@@ -97,13 +111,27 @@ class Live:
 
     def _request(self, source, write=False):
         self._check()
-        line = ("E 750 " + " ".join(source.splitlines()) + "\n").encode()
+        maintain = (not write and source in (live_query.READ, navigation_query.READ)
+                    and monotonic() < self._cursor_until)
+        script = navigation_query.CURSOR + source if maintain else source
+        line = ("E 750 " + " ".join(script.splitlines()) + "\n").encode()
         reply = bridge_io.exchange(self.binding[0], line, operation="red_vine_ui", kind="red_vine",
-                                   timeout_ms=1100, mutating=write)
+                                   timeout_ms=1100, mutating=write or maintain)
         self._check()
         value = reply.get("result")
+        # During a level load the game thread can miss a read deadline.
+        # Only the page polling loop may try again, never a click or a guard.
+        if (not write and source in (live_query.READ,navigation_query.READ) and reply.get("ok") is False
+                and reply.get("reason") in ("timeout", "bridge_busy")):
+            return "wait/" + reply["reason"]
         if reply.get("ok") is not True or not isinstance(value, str):
+            if write and reply.get("reason") in ("timeout", "bridge_busy", None):
+                raise MissingClickReceipt()
             raise _error("桥接响应未确认。")
+        # Only this exact play guard returns before the button event. A lost
+        # receipt, a different selection or an unknown result stays terminal.
+        if write and value == "X/preview" and "local action,index='play'," in source:
+            return value
         if value.startswith(("stop/", "X/")) or (write and value != "sent"):
             raise _error(value[:100])
         return value
@@ -145,13 +173,23 @@ class Live:
                     raise _error("牌桌已有选牌。")
                 return stamp
             last = raw
-            sleep(.018 if phase in phases else .065)
+            sleep(self.waiting_delay(.018 if phase in phases else .065))
         raise _error(f"界面切换超时。最后状态 {last[:80]}")
 
     def _click(self, stamp, action, mask="", **args):
-        if action != "pick":
-            self._ready(live_query.ready(stamp, mask, action, **args))
-        self._request(live_query.click(stamp, mask, action, **args), write=True)
+        request = live_query.click(stamp, mask, action, **args)
+        deadline = monotonic() + 3
+        while True:
+            if action != "pick":
+                self._ready(live_query.ready(stamp, mask, action, **args))
+            reply = self._request(request, write=True)
+            if reply == "sent":
+                break
+            if action != "play" or reply != "X/preview" or monotonic() >= deadline:
+                raise _error("选牌预览未稳定。")
+            sleep(.035)
+        if action in live_query.TRANSITIONS:
+            self.transition()
 
     def _act(self, stamp, s, op, slots):
         if (op not in ("play", "discard") or (op == "discard" and not (s.discards and s.deck_count))

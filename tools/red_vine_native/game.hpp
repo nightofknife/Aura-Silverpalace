@@ -50,6 +50,10 @@ struct Game {
     void sell(int joker_slot);
     void sell_seal(int slot);
     void use(int slot, unsigned mask);
+    // Reconstruct a random hidden state from the public history only.
+    void sample_public(const State& visible,int round,double points,double goal,
+                       const std::vector<Item>& inventory,const std::array<Item,4>& stock,
+                       int cost,bool shopping,std::vector<Card>* redraw=nullptr);
 
 private:
     int difficulty, start_hands;
@@ -116,6 +120,7 @@ inline void Game::start() {
     s.hands = start_hands;
     s.discards = 4 - room().discard_penalty + 3 * count(21) + count(49);
     s.marked_played = s.previous_kind = 0;
+    s.exposed.clear();
     std::fill(s.deck_counts, s.deck_counts + 9, 0);
     for (const auto& c : deck) ++s.deck_counts[c.buff];
     pile.resize(deck.size());
@@ -123,6 +128,86 @@ inline void Game::start() {
     std::shuffle(pile.begin(), pile.end(), rng);
     held.clear();
     draw();
+}
+
+inline void Game::sample_public(const State& visible,int round,double points,double goal,
+                                const std::vector<Item>& inventory,const std::array<Item,4>& stock,
+                                int cost,bool shopping,std::vector<Card>* redraw) {
+    if (round<1 || round>num_rounds || goal<=0) throw std::invalid_argument("unknown round");
+    // This object was constructed from a new independent seed. Never copy
+    // the referee's shuffled pile or its random state into a search node.
+    round_index=round;
+    update_target();
+    target=goal;
+    total=shopping?0:points;
+    s=visible;
+    seals=inventory;
+    offers=stock;
+    refresh_cost=cost;
+    update_limits();
+    start_hands=4-(role==2)-count(70);
+    drinks_used=0;
+    for(int k=4;k<=12;++k) drinks_used+=std::max(0,s.levels[k]-1);
+    if(shopping) {
+        phase=1;
+        s.hand.clear();
+        s.exposed.clear();
+    } else {
+        phase=0;
+        if(s.hand.empty() || s.deck_left<0 || s.deck_left>256 || s.exposed.size()>256)
+            throw std::invalid_argument("invalid public pile");
+    }
+    const int known=int(s.hand.size()+s.exposed.size());
+    int inventory_size=0;
+    int left[9]={};
+    for(int i=0;i<=8;++i) inventory_size+=(left[i]=s.deck_counts[i]);
+    int size=shopping?inventory_size:known+s.deck_left;
+    if(size<=0 || size>256) throw std::invalid_argument("invalid deck size");
+    // The live persistent summary can omit stones created by informant 39.
+    if(size>inventory_size && count(39)) left[8]+=size-inventory_size;
+    std::vector<Card> other;
+    other.swap(deck); // role's starter cards, in canonical order
+    deck.reserve(size);
+    auto expose=[&](Card c) {
+        if(c.buff<0 || c.buff>8) throw std::invalid_argument("unknown card mark");
+        --left[c.buff];
+        // Generated stones do not remove a normal rank from the starter deck.
+        if(c.buff!=8) {
+            auto it=std::find_if(other.begin(),other.end(),[&](auto& x){
+                return x.number==c.number && x.suit==c.suit;
+            });
+            if(it!=other.end()) other.erase(it);
+        }
+        deck.push_back(c);
+    };
+    for(auto c:s.hand) expose(c);
+    for(auto c:s.exposed) expose(c);
+    std::shuffle(other.begin(),other.end(),rng);
+    int hidden=size-known;
+    while(int(other.size())<hidden) {
+        other.push_back({std::uniform_int_distribution<int>(1,role==3?10:13)(rng),
+                         std::uniform_int_distribution<int>(1,4)(rng)});
+    }
+    other.resize(hidden);
+    int pos=hidden;
+    for(int k=8;k>=1;--k) for(int j=0;j<left[k] && pos>0;++j) {
+        auto& c=other[--pos];
+        c.buff=k;
+        c.buff_value=k==1?4:0;
+    }
+    deck.insert(deck.end(),other.begin(),other.end());
+    held.resize(s.hand.size());
+    std::iota(held.begin(),held.end(),0);
+    pile.resize(hidden);
+    std::iota(pile.begin(),pile.end(),known);
+    std::shuffle(pile.begin(),pile.end(),rng);
+    if(redraw) {
+        redraw->clear();
+        for(int i=0;i<std::min(5,hidden);++i)
+            redraw->push_back(deck[pile[hidden-1-i]]);
+    }
+    std::fill(s.deck_counts,s.deck_counts+9,0);
+    for(auto c:deck) ++s.deck_counts[c.buff];
 }
 
 inline void Game::draw() {
@@ -206,6 +291,10 @@ inline void Game::act(unsigned action) {
         total += result.points;
         --s.hands;
     }
+    for(unsigned bits=mask;bits;bits&=bits-1) {
+        const auto& c=s.hand[score_detail::rv_low(bits)];
+        if(c.number) s.exposed.push_back(c);
+    }
     commit(mask);
     if (total >= target) finish();
     else if (!s.hands || (pile.empty() && held.empty())) phase = 3;
@@ -213,8 +302,8 @@ inline void Game::act(unsigned action) {
 }
 
 inline void Game::finish() {
-    // Interest and the role-4 exception are assumptions shared with Campaign.
-    int bonus = room().reward + s.hands + (role == 4 ? s.discards : std::min(s.money / 5, 5));
+    // Role 4 replaces interest with another payment for unused plays and discards.
+    int bonus = room().reward + s.hands + (role == 4 ? s.hands + s.discards : std::min(s.money / 5, 5));
     for (const Card& c : s.hand) if (c.buff == 6) bonus += 3;
     for (auto& j : s.jokers) {
         if (j.id == 17) bonus += 4;
@@ -248,13 +337,23 @@ inline void Game::next_round() {
 }
 
 inline void Game::roll() {
-    // Simulated mixed pool. This does not reproduce tutorial offers or server RNG.
+    // Observed layout: two mixed slots, one drink, one seal. Sample the
+    // conditional CDF directly; don't reroll until a requested type appears.
     const auto pick = [&](const auto& cdf) {
         const int value = std::uniform_int_distribution<int>(1, *std::prev(std::end(cdf)))(rng);
         return static_cast<int>(std::lower_bound(std::begin(cdf), std::end(cdf), value) - std::begin(cdf));
     };
-    for (auto& item : offers) {
-        const int ix = pick(game_data::weight_cdf);
+    for (int slot=0; slot<4; ++slot) {
+        auto& item=offers[slot];
+        const auto& cdf=game_data::weight_cdf;
+        const int lo=slot==3?81:slot==2?72:0;
+        const int hi=slot==2?81:int(std::size(cdf));
+        int ix;
+        do {
+            const int ticket=std::uniform_int_distribution<int>(lo?cdf[lo-1]+1:1,cdf[hi-1])(rng);
+            ix=int(std::lower_bound(cdf+lo,cdf+hi,ticket)-cdf);
+        } while(ix<72 && (count(ix+1) ||
+                (slot==1 && offers[0].type==1 && offers[0].id==ix+1)));
         if (ix < 72) {
             const int edition = 1 + pick(game_data::edition_cdf);
             const bool eternal = std::uniform_int_distribution<int>(0, 99)(rng) < room().eternal_percent;
@@ -322,6 +421,21 @@ inline void Game::sell_seal(int slot) {
     seals.erase(seals.begin() + slot);
 }
 
+// Currency, duplication and destruction affect the inventory itself and
+// are handled separately from these single-card transformations.
+inline void transform_card(Card& c, int id) {
+    if (id >= 5 && id <= 8) {
+        constexpr int suits[] = {3, 4, 2, 1};
+        c.suit = suits[id - 5];
+    } else if (id >= 13 && id <= 15) {
+        c.edition = id - 11;
+    } else {
+        constexpr int buffs[] = {0, 1, 2, 3, 0, 0, 0, 0, 0, 8, 5, 4, 6, 0, 0, 0, 0, 7};
+        c.buff = buffs[id];
+        c.buff_value = c.buff == 1 ? 4 : 0;
+    }
+}
+
 inline void Game::use(int slot, unsigned mask) {
     const int n = selection(mask);
     if (slot < 0 || slot >= static_cast<int>(seals.size())) throw std::runtime_error("invalid seal");
@@ -330,16 +444,11 @@ inline void Game::use(int slot, unsigned mask) {
     const int limit = id == 4 ? 0 : (id <= 2 || id == 18) ? 2 : (id >= 5 && id <= 8) ? 3 : 1;
     if (n > limit || (!n && limit) || (id == 18 && n >= static_cast<int>(deck.size())))
         throw std::runtime_error("invalid seal target count");
-    if (id == 4) s.money += std::min(500, s.money);
+    if (id == 4) s.money += std::min(20, s.money);
     for (int i = 0; i < static_cast<int>(s.hand.size()); ++i) {
         if (!(mask & (1u << i))) continue;
         auto& c = s.hand[i];
-        if (id >= 5 && id <= 8) {
-            constexpr int suits[] = {3, 4, 2, 1};
-            c.suit = suits[id - 5];
-        } else if (id >= 13 && id <= 15) {
-            c.edition = id - 11;
-        } else if (id == 16) {
+        if (id == 16) {
             deck.push_back(c);
             ++s.deck_counts[c.buff];
             for (auto& j : s.jokers) if (j.id == 38) j.factor += .2;
@@ -351,9 +460,7 @@ inline void Game::use(int slot, unsigned mask) {
             }
             c.number = 0;
         } else {
-            constexpr int buffs[] = {0, 1, 2, 3, 0, 0, 0, 0, 0, 8, 5, 4, 6, 0, 0, 0, 0, 7};
-            c.buff = buffs[id];
-            c.buff_value = c.buff == 1 ? 4 : 0;
+            transform_card(c, id);
         }
     }
     commit(0);

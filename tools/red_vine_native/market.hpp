@@ -33,16 +33,25 @@ struct Option {
 struct Profile {
     double logpoints[9]{}, mean=0, chips=0, mult=0, factor=0;
 };
-inline Profile profile(State& s) {
+inline Profile profile(State& s, int deck_role=0) {
     static constexpr int ranks[][5] = {
         {13,12,11,10,9}, {7,7,7,7,3}, {6,6,6,2,2}, {1,11,8,4,2}, {10,9,8,7,6},
         {12,12,12,9,2}, {11,11,5,5,3}, {8,8,6,4,3}, {1,10,7,4,2}
     };
+    // Role 3 starts with only A..10. Evaluating its purchases on queens
+    // or jacks gives a spurious positive return for face-only effects.
+    static constexpr int short_deck[][5] = {
+        {10,9,8,7,6}, {7,7,7,7,3}, {6,6,6,2,2}, {1,10,8,4,2}, {10,9,8,7,6},
+        {10,10,10,9,2}, {9,9,5,5,3}, {8,8,6,4,3}, {1,10,7,4,2}
+    };
     Profile p;
     s.hand.resize(5);
     for (int k=0;k<9;++k) {
-        for (int i=0;i<5;++i)
-            s.hand[i]=Card{ranks[k][i], k==0 || k==3 ? k+1 : 1+(i+k)%4};
+        for (int i=0;i<5;++i) {
+            int suit=k==0 || k==3 ? k+1 : 1+(i+k)%4;
+            if(deck_role==6) suit=(suit%2?1:4);
+            s.hand[i]=Card{deck_role==3?short_deck[k][i]:ranks[k][i],suit};
+        }
         const auto r=score(s,31);
         p.mean += (p.logpoints[k]=std::log1p(r.points))/9.;
         p.chips += r.dc/90.;
@@ -89,13 +98,14 @@ inline void reset_counts(State& s, int role, int level) {
     s.hands=4-(role==2)-nheld(s,70);
     s.discards=4-(role==1 ? level>=107 : level%100>=2)+3*nheld(s,21)+nheld(s,49);
 }
-inline void market(const View& v, std::vector<Option>& opts, bool reorder=false) {
+inline void market(const View& v, std::vector<Option>& opts, bool reorder=false, bool role_deck=false) {
     opts.clear();
     opts.emplace_back(Move{});
     State s=v.s;
     const int role=v.level/100, n=int(s.jokers.size());
     reset_counts(s,role,v.level);
-    const auto old=profile(s);
+    const int deck_role=role_deck?role:0;
+    const auto old=profile(s,deck_role);
     const double time=(v.length-v.index)/20.;
     const double gap=std::clamp((old.mean + std::log(std::max(1,s.hands)) - std::log(v.target))*.5,-1.5,1.5);
     const int money=s.money;
@@ -104,7 +114,7 @@ inline void market(const View& v, std::vector<Option>& opts, bool reorder=false)
         for (int j=0;j<n;++j) for (int k=0;k<j;++k) {
             std::swap(s.jokers[j],s.jokers[k]);
             auto& o=opts.emplace_back(Move{SWAP,j,k});
-            change(o,old,profile(s),gap,time);
+            change(o,old,profile(s,deck_role),gap,time);
             o.add(1200+s.jokers[j].id,.3);
             o.add(1200+s.jokers[k].id,-.3);
             std::swap(s.jokers[j],s.jokers[k]);
@@ -139,7 +149,7 @@ inline void market(const View& v, std::vector<Option>& opts, bool reorder=false)
             if (j.id==58) { j.chips+=20; j.factor+=.1; }
         }
         if (nheld(s,58)) {
-            change(o,old,profile(s),gap,time);
+            change(o,old,profile(s,deck_role),gap,time);
             s.jokers=v.s.jokers;
         }
     }
@@ -150,7 +160,7 @@ inline void market(const View& v, std::vector<Option>& opts, bool reorder=false)
         item_features(o,item,-1,time,gap,role);
         s.jokers.erase(s.jokers.begin()+j);
         reset_counts(s,role,v.level);
-        change(o,old,profile(s),gap,time);
+        change(o,old,profile(s,deck_role),gap,time);
         s.jokers=v.s.jokers;
         reset_counts(s,role,v.level);
     }
@@ -167,7 +177,10 @@ inline void market(const View& v, std::vector<Option>& opts, bool reorder=false)
             const bool space=n<v.limit;
             for (int j=-1;j<n;++j) {
                 if (j<0 && !space) continue;
-                if (j>=0 && (s.jokers[j].eternal || (space && price<=money))) continue;
+                if (j>=0 && s.jokers[j].eternal) continue;
+                // The original offline benchmark did not enumerate a
+                // composite sale and purchase when a direct buy was possible.
+                if (!role_deck && j>=0 && space && price<=money) continue;
                 int delta=-price;
                 if (j>=0) {
                     // Selling an active capacity bonus can leave the inventory
@@ -185,7 +198,7 @@ inline void market(const View& v, std::vector<Option>& opts, bool reorder=false)
                     common(o,delta,j<0?3:4);
                     item_features(o,item,1,time,gap,role);
                     if (j>=0) item_features(o,inventory(v.s.jokers[j]),-1,time,gap,role);
-                    change(o,old,profile(s),gap,time);
+                    change(o,old,profile(s,deck_role),gap,time);
                     for (const auto& z:v.s.jokers) {
                         o.add(1400+z.id,.15);
                         o.add(188,z.id==item.id);
@@ -202,7 +215,7 @@ inline void market(const View& v, std::vector<Option>& opts, bool reorder=false)
                 constexpr int kinds[]={0,11,9,6,5,7,8,10,4,12};
                 int k=kinds[item.id];
                 ++s.levels[k];
-                change(o,old,profile(s),gap,time);
+                change(o,old,profile(s,deck_role),gap,time);
                 --s.levels[k];
             }
         }

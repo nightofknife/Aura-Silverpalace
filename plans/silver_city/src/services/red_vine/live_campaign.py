@@ -25,18 +25,18 @@ class LiveCampaign:
         live.log(dict(event="advanced", round_id=rid+1, money=int(shop.split('|')[4])))
         return shop
 
-    def play(self, *, expected_level=None):
+    def play(self, *, expected_level=None, continuing=False):
         live = self.live
         results = []
         with live.target.operation():
             stamp = live._wait({'shop','opponent','run'})
             level, first = divmod(int(stamp.split('|')[2]),100)
-            if expected_level is not None and (level, first) != (expected_level, 1):
+            if expected_level is not None and (level != expected_level or (not continuing and first != 1)):
                 raise _error("开局关卡或首轮编号不符。")
             room = ROOMS.get(level)
             if not room or first < 1 or first > len(room.targets):
                 raise _error("无法识别关卡。")
-            self.market.reset_speed()
+            self.market.reset_run()
             for number in range(first, len(room.targets)+1):
                 if int(stamp.split('|')[2]) != level*100+number:
                     raise _error("对局已改变。")

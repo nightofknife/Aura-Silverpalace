@@ -2,28 +2,28 @@ meta:
   role: user_task
   domain: 小游戏
   title: 红藤秘弈
-  description: 从红藤秘弈活动页开始。通关模式补齐未通过的关卡并跳过奖励。领奖模式反复挑战指定关卡并消耗空闲行程。游戏需失焦且未最小化。
+  description: 从红藤秘弈活动页开始，可开启自动续打直到打满当前关卡。只有领奖模式消耗空闲行程。游戏需失焦且未最小化。
   entry_point: true
   concurrency: exclusive
   inputs:
     - name: mode
       type: string
-      enum: [通关模式, 领奖模式]
+      enum: [通关模式, 单局模式, 领奖模式]
       default: 通关模式
-      description: 通关模式按编号挑战已解锁且未通过的关卡。只有领奖模式会领取每局竞秘奖励。
+      description: 通关模式按编号挑战已解锁且未通过的关卡。单局模式挑战指定关卡并跳过奖励。只有领奖模式会领取竞秘奖励。
     - name: stage
       type: number
       strict_integer: true
       min: 101
       max: 603
       default: 101
-      description: 领奖关卡编号。角色 1 为 101–108，其余角色为 201–203、301–303、401–403、501–503、601–603。
+      description: 单局模式和领奖模式的关卡编号。角色 1 为 101–108，其余角色为 201–203、301–303、401–403、501–503、601–603。
     - name: times
       type: number
       strict_integer: true
       min: 0
       default: 1
-      description: 成功领奖的局数。0 表示持续挑战，直到行程不足、遇到失败或手动停止。
+      description: 成功领奖的局数。0 表示不限局数，失败重开不占次数。
     - name: copies
       type: number
       strict_integer: true
@@ -31,6 +31,11 @@ meta:
       max: 100
       default: 1
       description: 每局领取份数，每份消耗 5 点空闲行程。可领份数不足时停止，不自动改为领取全部。
+    - name: auto_retry
+      title: 自动续打
+      type: boolean
+      default: false
+      description: 自动续打。未打满时跳过奖励并重打同一关，直到通过最后一轮（含红藤尽头）。关闭时失败即停止。
 steps:
   play:
     action: red_vine
@@ -39,5 +44,6 @@ steps:
       stage: "{{ inputs.stage }}"
       times: "{{ inputs.times }}"
       copies: "{{ inputs.copies }}"
+      auto_retry: "{{ inputs.auto_retry }}"
 returns:
   red_vine: "{{ nodes.play.output }}"

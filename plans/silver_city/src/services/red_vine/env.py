@@ -24,6 +24,7 @@ class Observation:
     deck_counts: tuple = ()
     previous_kind: int = 0
     marked_played: int = 0
+    exposed: tuple[Card, ...] = ()
 
 
 @lru_cache(maxsize=16)
@@ -129,6 +130,8 @@ class RoundEnv:
             bonus = 5 * ids.count(25) if sum(bool(s.hand[i].buff) for i in slots) >= 2 else 0
             jokers = tuple(replace(j, chips=j.chips + 5 * faces) if j.id == 22 else j for j in s.jokers)
             self.state = replace(s, discards=s.discards - 1, jokers=jokers, money=s.money + bonus)
+        exposed = tuple(self.cards[self.held[i]] for i in slots if self.cards[self.held[i]] is not None)
+        self.state = replace(self.state, exposed=s.exposed + exposed)
         self.held = [idx for i, idx in enumerate(self.held) if i not in slots]
         won = self.state.score >= s.target
         self.done = won or self.state.hands == 0 or not (self.held or self.pile)

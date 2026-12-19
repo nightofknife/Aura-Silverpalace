@@ -22,8 +22,10 @@ def runtime():
     lib.decide.argtypes = [p, p, i, i, p, p]
     try:
         lib.market_rank_v1.argtypes = [p, p, i, i, p, p, i]
+        lib.joint_rank_v1.argtypes = [p, i, p, i, i, p, p, i]
+        lib.campaign_scores_v1.argtypes = [p, i, p, p, i, i, i, p, p, p]
     except AttributeError as exc:
-        raise RuntimeError("Incompatible red-vine simulator, missing market_rank_v1") from exc
+        raise RuntimeError(f"Incompatible red-vine simulator: {exc}") from exc
     return lib
 
 

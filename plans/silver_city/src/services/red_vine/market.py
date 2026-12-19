@@ -15,9 +15,14 @@ from tools.red_vine_native.runtime import ACTOR, SIZE, VERSION, runtime
 from .policy import MODEL as PLAY_MODEL
 
 
-MODEL = Path(__file__).with_name("red_vine_market.npz")
+MODEL = PLAY_MODEL.with_name("red_vine_market.npz")
 PASS, REFRESH, BUY, SELL, SELL_SEAL, REPLACE, SWAP, USE = range(8)
 _NAMES = ("pass", "refresh", "buy", "sell", "sell_seal", "replace", "swap", "use")
+
+# Exactly the counters that the scorer reads from the previous play.
+_GROWING_CHIPS = frozenset((22, 28, 58, 61, 65))
+_GROWING_MULT = frozenset((54, 56, 62, 71))
+_GROWING_FACTOR = frozenset((16, 23, 38, 47, 55, 58, 66, 68))
 
 
 def _view(c, state):
@@ -28,7 +33,7 @@ def _view(c, state):
     if len(hand) > 30 or len(c.eternal) != len(s.jokers) or len(c.offers) not in (0, 4):
         raise ValueError("Invalid market inventory")
     data = [c.level_id, c.round_index, len(c.room.targets), c.max_jokers, c.refresh_cost,
-            c.target, 0 if state is None else s.score, s.money, s.hands, s.discards,
+            s.target, 0 if state is None else s.score, s.money, s.hands, s.discards,
             0 if state is None else s.deck_count]
     data.extend(s.levels[k] for k in range(4, 13))
     data.extend(counts.get(i, 0) for i in range(9))
@@ -46,12 +51,31 @@ def _view(c, state):
     for j, eternal in zip(s.jokers, c.eternal):
         if not 1 <= j.id <= 72 or not 1 <= j.edition <= 5:
             raise ValueError("Unknown informant")
-        data.extend((j.id, j.edition, j.chips, j.mult, j.factor, eternal))
+        # Some UI counters are the previous play's conditional payout. The
+        # referee derives them again from the new selection or the deck size.
+        # Only persistent growth belongs in the model's inventory features.
+        chips = j.chips if j.id in _GROWING_CHIPS else 0
+        mult = j.mult if j.id in _GROWING_MULT else 0
+        factor = j.factor if j.id in _GROWING_FACTOR else 1
+        data.extend((j.id, j.edition, chips, mult, factor, eternal))
     data.append(len(hand))
     for card in hand:
         if not 1 <= card.number <= 14 or not 1 <= card.suit <= 4:
             raise ValueError("Invalid seal target")
         data.extend((card.number, card.suit, card.buff, card.edition, card.seal, card.buff_value, card.extra))
+    exposed = getattr(state, 'exposed', ())
+    # An optional tail preserves old replay views. The three public counters
+    # affect extra discards (50), upgrades (52) and consecutive plays (53).
+    played = dict(getattr(s, "played", ()))
+    previous = getattr(s, "previous_kind", 0)
+    marked = getattr(s, "marked_played", 0)
+    if exposed or played or previous or marked:
+        data.append(len(exposed))
+        for card in exposed:
+            data.extend((card.number, card.suit, card.buff, card.edition, card.seal, card.buff_value, card.extra))
+    if played or previous or marked:
+        data.extend((previous, marked))
+        data.extend(played.get(i, 0) for i in range(4, 13))
     view = np.asarray(data, dtype=np.float64)
     if not np.isfinite(view).all():
         raise ValueError("Non-finite market observation")
@@ -87,7 +111,58 @@ def _apply(campaign, env, slot, mask):
     env._draw()  # Refill removed slots and reorder displayed cards before the next decision.
 
 
-class Market:
+class InventoryActions:
+    """Apply legal decisions to the Python referee, shared by both evaluation paths."""
+
+    def build(self, campaign):
+        """Perform shop actions and a single reorder decision. Caller advances the round."""
+        campaign._require("shop")
+        actions = []
+        for _ in range(257):
+            op, slot, other, _ = self._choose(campaign, 0)
+            if op == PASS:
+                break
+            if op == REFRESH:
+                campaign.refresh()
+            elif op == SELL:
+                campaign.sell_joker(slot)
+            elif op == SELL_SEAL:
+                campaign.sell_consumable(slot)
+            elif op in (BUY, REPLACE):
+                if op == REPLACE:
+                    campaign.sell_joker(other)
+                campaign.buy(slot)
+            else:
+                raise RuntimeError("Unexpected shop action")
+            actions.append(_NAMES[op])
+        else:
+            raise RuntimeError("Shop did not terminate")
+        op, slot, other, _ = self._choose(campaign, 1)
+        if op == SWAP:
+            for field in ("jokers", "eternal"):
+                items = list(getattr(campaign, field))
+                items[slot], items[other] = items[other], items[slot]
+                setattr(campaign, field, tuple(items))
+            actions.append("swap")
+        elif op != PASS:
+            raise RuntimeError("Unexpected reorder action")
+        return actions
+
+    def use_seals(self, campaign, env):
+        campaign._require("round")
+        if env.done or env.state.round_id != campaign.round_id:
+            raise ValueError("Inactive round for seal decisions")
+        while campaign.consumables:
+            op, slot, _, mask = self._choose(campaign, 2, env.state)
+            if op == PASS:
+                break
+            if op != USE:
+                raise RuntimeError("Unexpected seal action")
+            _apply(campaign, env, slot, mask)
+        return env.state
+
+
+class Market(InventoryActions):
     """Deterministic argmax over the same actor and legal actions used in training."""
 
     def __init__(self, path=MODEL, log=None):
@@ -145,50 +220,3 @@ class Market:
             self.log(dict(phase=phase, round_id=campaign.round_id, op=_NAMES[op], slot=slot,
                           other=other, mask=mask, logit=float(value[0]), options=n))
         return op, slot, other, mask
-
-    def build(self, campaign):
-        """Perform shop actions and a single reorder decision. Caller advances the round."""
-        campaign._require("shop")
-        actions = []
-        for _ in range(257):
-            op, slot, other, _ = self._choose(campaign, 0)
-            if op == PASS:
-                break
-            if op == REFRESH:
-                campaign.refresh()
-            elif op == SELL:
-                campaign.sell_joker(slot)
-            elif op == SELL_SEAL:
-                campaign.sell_consumable(slot)
-            elif op in (BUY, REPLACE):
-                if op == REPLACE:
-                    campaign.sell_joker(other)
-                campaign.buy(slot)
-            else:
-                raise RuntimeError("Unexpected shop action")
-            actions.append(_NAMES[op])
-        else:
-            raise RuntimeError("Shop did not terminate")
-        op, slot, other, _ = self._choose(campaign, 1)
-        if op == SWAP:
-            for field in ("jokers", "eternal"):
-                items = list(getattr(campaign, field))
-                items[slot], items[other] = items[other], items[slot]
-                setattr(campaign, field, tuple(items))
-            actions.append("swap")
-        elif op != PASS:
-            raise RuntimeError("Unexpected reorder action")
-        return actions
-
-    def use_seals(self, campaign, env):
-        campaign._require("round")
-        if env.done or env.state.round_id != campaign.round_id:
-            raise ValueError("Inactive round for seal decisions")
-        while campaign.consumables:
-            op, slot, _, mask = self._choose(campaign, 2, env.state)
-            if op == PASS:
-                break
-            if op != USE:
-                raise RuntimeError("Unexpected seal action")
-            _apply(campaign, env, slot, mask)
-        return env.state

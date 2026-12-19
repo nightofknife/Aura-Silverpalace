@@ -42,6 +42,10 @@ if b.bIsShowPauseUI or _SP.UIManager.bErrorPanelShow then return 'stop/paused' e
 local a=b.ViewModel:GetWidgetLuaObjectByUserWidget(panel)
 local rid=g:GetCurrentRoundID()
 local header={phase,instance,rid,g:GetTotalScore(),g:GetMoney()}
+local function precise(n)
+ if tonumber(tostring(n))==n then return n end
+ return string.format('%.17g',n)
+end
 local mask=''
 local function label(x,expected)
  return x and state(x,panel,false) and tostring(x:GetText())==expected
@@ -66,7 +70,7 @@ if phase=='run' then
   cards[i]=table.concat({c.Number,c.Suit,c.BuffType or 0,c.Edition,c.Seal,c.BuffValue or 0,c.ExtraBonus or 0},',')
  end
  for i,j in ipairs(a.JokerCard.JokerList) do
-  jokers[i]=table.concat({j.JokerID,j.Edition,j.Chips,j.Mult,j.MultMultiplier},',')
+  jokers[i]=table.concat({j.JokerID,j.Edition,j.Chips,j.Mult,precise(j.MultMultiplier)},',')
  end
  local lv=g:GetHandLevels()
  for i=4,12 do levels[i-3]=lv[i] end
@@ -159,8 +163,14 @@ def ready(stamp, mask, action, **args):
     return checks + " return 'ready'"
 
 
+TRANSITIONS = {"next", "nightmare", "continue"}
+
+
 def click(stamp, mask, action, index=0, preview=("", 0, 0)):
-    return _check(stamp, mask, action, index, preview) + _SEND
+    send = _SEND
+    if action in TRANSITIONS:
+        send = send.replace("return 'sent'", navigation_query.CURSOR + " return 'sent'")
+    return _check(stamp, mask, action, index, preview) + send
 
 
 # ScoreData is available while the visible score is still animating. Read

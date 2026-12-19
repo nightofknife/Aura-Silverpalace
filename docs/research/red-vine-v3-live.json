@@ -1,0 +1,289 @@
+{
+  "totals": {
+    "openings": 227,
+    "scores": 379,
+    "replayed": 379,
+    "exact": 374,
+    "cleared": 226,
+    "settlements": 217,
+    "moves": 337,
+    "claims": 0,
+    "stamina_spent": 0
+  },
+  "runs": [
+    {
+      "level": 201,
+      "sha256": "e298795e796bd3e3aaf9d59b441921414a82937f9bb90e8bd25f9a6bf42cbae1",
+      "rounds_started": 17,
+      "cleared": 16,
+      "final_round": 20117,
+      "score": 45594,
+      "target": 64500,
+      "total_score": 293344,
+      "hands": 30,
+      "initial_predictions_correct": 28,
+      "random_upgrades": [
+        [
+          20106,
+          2185,
+          2730
+        ],
+        [
+          20112,
+          11289,
+          12540
+        ]
+      ],
+      "other_original_discrepancies": [],
+      "replay_errors": [],
+      "income_checks": 16,
+      "panel_moves": 16,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {}
+    },
+    {
+      "level": 201,
+      "sha256": "ffaccdc0fb9a60e2c9c3b5d3b92d3515eb7f89a9bf425ac73b133bcd286f7b37",
+      "rounds_started": 22,
+      "cleared": 22,
+      "final_round": 20122,
+      "score": 283915,
+      "target": 210000,
+      "total_score": 1468007,
+      "hands": 32,
+      "initial_predictions_correct": 32,
+      "random_upgrades": [],
+      "other_original_discrepancies": [],
+      "replay_errors": [],
+      "income_checks": 21,
+      "panel_moves": 27,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {
+        "at_center": 0,
+        "jumps_to_center": 0,
+        "captured_in_background": 0,
+        "clipping_changed": 0
+      }
+    },
+    {
+      "level": 202,
+      "sha256": "e48324d8bd3424e8e89adcf1b41758ab3f7270dc1b2c9db0870420b60d6dd7ee",
+      "rounds_started": 24,
+      "cleared": 24,
+      "final_round": 20224,
+      "score": 584347,
+      "target": 420000,
+      "total_score": 2382609,
+      "hands": 49,
+      "initial_predictions_correct": 49,
+      "random_upgrades": [],
+      "other_original_discrepancies": [],
+      "replay_errors": [],
+      "income_checks": 23,
+      "panel_moves": 56,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {
+        "at_center": 0,
+        "jumps_to_center": 0,
+        "captured_in_background": 0,
+        "clipping_changed": 0
+      }
+    },
+    {
+      "level": 203,
+      "sha256": "a8f79247cdeaf89ab5aad5975ed88bfe673cfa820e1334d3e2a80397ba34eb3f",
+      "rounds_started": 24,
+      "cleared": 24,
+      "final_round": 20324,
+      "score": 765749,
+      "target": 460000,
+      "total_score": 3458012,
+      "hands": 44,
+      "initial_predictions_correct": 44,
+      "random_upgrades": [],
+      "other_original_discrepancies": [],
+      "replay_errors": [],
+      "income_checks": 23,
+      "panel_moves": 40,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {
+        "at_center": 0,
+        "jumps_to_center": 0,
+        "captured_in_background": 0,
+        "clipping_changed": 0
+      }
+    },
+    {
+      "level": 301,
+      "sha256": "a8f79247cdeaf89ab5aad5975ed88bfe673cfa820e1334d3e2a80397ba34eb3f",
+      "rounds_started": 22,
+      "cleared": 22,
+      "final_round": 30122,
+      "score": 250182,
+      "target": 210000,
+      "total_score": 1451816,
+      "hands": 23,
+      "initial_predictions_correct": 22,
+      "random_upgrades": [],
+      "other_original_discrepancies": [
+        [
+          "score",
+          30117,
+          90768,
+          87360
+        ]
+      ],
+      "replay_errors": [],
+      "income_checks": 21,
+      "panel_moves": 26,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {
+        "at_center": 0,
+        "jumps_to_center": 0,
+        "captured_in_background": 0,
+        "clipping_changed": 0
+      }
+    },
+    {
+      "level": 302,
+      "sha256": "a8f79247cdeaf89ab5aad5975ed88bfe673cfa820e1334d3e2a80397ba34eb3f",
+      "rounds_started": 24,
+      "cleared": 24,
+      "final_round": 30224,
+      "score": 905691,
+      "target": 420000,
+      "total_score": 3017731,
+      "hands": 40,
+      "initial_predictions_correct": 40,
+      "random_upgrades": [],
+      "other_original_discrepancies": [],
+      "replay_errors": [],
+      "income_checks": 23,
+      "panel_moves": 23,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {
+        "at_center": 0,
+        "jumps_to_center": 0,
+        "captured_in_background": 0,
+        "clipping_changed": 0
+      }
+    },
+    {
+      "level": 303,
+      "sha256": "a8f79247cdeaf89ab5aad5975ed88bfe673cfa820e1334d3e2a80397ba34eb3f",
+      "rounds_started": 24,
+      "cleared": 24,
+      "final_round": 30324,
+      "score": 579522,
+      "target": 460000,
+      "total_score": 3143196,
+      "hands": 39,
+      "initial_predictions_correct": 39,
+      "random_upgrades": [],
+      "other_original_discrepancies": [],
+      "replay_errors": [],
+      "income_checks": 23,
+      "panel_moves": 42,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {
+        "at_center": 0,
+        "jumps_to_center": 0,
+        "captured_in_background": 0,
+        "clipping_changed": 0
+      }
+    },
+    {
+      "level": 401,
+      "sha256": "7679903b71bcd57fb7eec88ab38298fdb423617fd69c10d1ce78f46eafed2a59",
+      "rounds_started": 22,
+      "cleared": 22,
+      "final_round": 40122,
+      "score": 382562,
+      "target": 210000,
+      "total_score": 2382314,
+      "hands": 30,
+      "initial_predictions_correct": 28,
+      "random_upgrades": [
+        [
+          40120,
+          110111,
+          120249
+        ],
+        [
+          40121,
+          148719,
+          161279
+        ]
+      ],
+      "other_original_discrepancies": [],
+      "replay_errors": [],
+      "income_checks": 21,
+      "panel_moves": 56,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {
+        "at_center": 0,
+        "jumps_to_center": 0,
+        "captured_in_background": 0,
+        "clipping_changed": 0
+      }
+    },
+    {
+      "level": 402,
+      "sha256": "94b9ec38da02249dd75107062d988409770d91f4502fb62c6386d1cef9ef8e3d",
+      "rounds_started": 24,
+      "cleared": 24,
+      "final_round": 40224,
+      "score": 595805,
+      "target": 420000,
+      "total_score": 2846093,
+      "hands": 64,
+      "initial_predictions_correct": 64,
+      "random_upgrades": [],
+      "other_original_discrepancies": [],
+      "replay_errors": [],
+      "income_checks": 23,
+      "panel_moves": 28,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {
+        "at_center": 0,
+        "jumps_to_center": 0,
+        "captured_in_background": 0,
+        "clipping_changed": 0
+      }
+    },
+    {
+      "level": 403,
+      "sha256": "6353a98c7d76ea290016e88cc2bf0668f7cbfa4e0e5cb80a5569b6ec8a83b494",
+      "rounds_started": 24,
+      "cleared": 24,
+      "final_round": 40324,
+      "score": 1149080,
+      "target": 460000,
+      "total_score": 5154318,
+      "hands": 28,
+      "initial_predictions_correct": 28,
+      "random_upgrades": [],
+      "other_original_discrepancies": [],
+      "replay_errors": [],
+      "income_checks": 23,
+      "panel_moves": 23,
+      "claims": 0,
+      "stamina_spent": 0,
+      "cursor": {
+        "at_center": 0,
+        "jumps_to_center": 0,
+        "captured_in_background": 0,
+        "clipping_changed": 0
+      }
+    }
+  ]
+}

@@ -52,6 +52,18 @@ def test_regular_win_then_final_score(runner):
         for stamp in [first, last]]
 
 
+def test_only_resume_accepts_midgame_and_still_checks_level(runner):
+    runner.live._wait.return_value = "shop|shop|10616|0|19"
+    with pytest.raises(TargetRuntimeError):
+        runner.play(expected_level=106)
+    with pytest.raises(TargetRuntimeError):
+        runner.play(expected_level=105, continuing=True)
+    runner.live.play_round.assert_not_called()
+    loss = dict(round_id=10616, score=1, won=False)
+    runner.live.play_round.return_value = loss
+    assert runner.play(expected_level=106, continuing=True) == [loss]
+
+
 def test_loss_stops_before_any_transition(runner):
     runner.live._wait.return_value = "opponent|panel|10512|19220|9|16000"
     loss = dict(round_id=10512, score=15999, won=False)
