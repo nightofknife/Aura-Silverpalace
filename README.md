@@ -10,6 +10,7 @@
 | `packages/aura_game` | 在进程内或子进程中运行任务，读取目标状态和画面 |
 | `plans/aura_base` | 输入映射、截图接口、OpenCV 模板匹配、ONNX OCR、识别结果与输入的同步 |
 | `plans/silver_city` | 白银之城配置、桥接状态入口，以及后续该游戏的适配和任务 |
+| [大世界宝箱地图与开箱进度](docs/chest-atlas.md) | 导出宝箱 XYZ 和获取条件，读取当前角色进度，过滤已开箱并保留状态未知的点位。 |
 | [PC 连续跟线](docs/research/pc-forward-policy.md) | 从前方 12 米的三维路线选择步态和镜头转向，沿线纠偏，分别检查到达、停稳和终点视角。 |
 | [PC 移动模拟器](plans/silver_city/pc_motion/README.md) | 复现键鼠输入、角色步态和镜头响应，对照实测轨迹，支持离线训练与回放。 |
 | [平地移动实验室](plans/silver_city/motion/README.md) | 独立的 C++ 运动和镜头模型、Python 批量接口、Gymnasium 到点任务及离线轨迹对照。支持 21 个角色，尚未做 PC 实机校准。 |
