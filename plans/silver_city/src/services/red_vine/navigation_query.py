@@ -149,15 +149,7 @@ else
 end
 """
 
-# The common UI keeps a high empty popup container attached after some transitions.
-_BOUNDS = umg_query._BUTTON_BOUNDS_AND_LAYERS.replace(
-    "elseif p.kind~='UMG_Common_BottomPlayerInfo_C'", """
-  elseif p.kind=='UMG_BottomPopupPanel_C' and p.layer=='CanvasPanel_LayerHigh' then
-   local r=p.widget.WidgetTree.RootWidget
-   if not r or r:GetName()~='SB_Root' or r:GetChildrenCount()~=1 then return 'X/popup' end
-   local ov=r:GetChildAt(0)
-   if not ov or ov:GetName()~='Overlay' or ov:GetChildrenCount()~=0 then return 'X/popup' end
-  elseif p.kind~='UMG_Common_BottomPlayerInfo_C'""")
+_BOUNDS = umg_query._EMPTY_POPUP + umg_query._BOUNDS_ALLOW_EMPTY_POPUP
 
 
 def _check(stamp, action, arg):

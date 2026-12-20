@@ -1,0 +1,29 @@
+meta:
+  role: user_task
+  domain: 关卡导航
+  title: 日常筹备
+  description: 从大世界或历练目录开始，自动传送、寻路、挑战一阶并领取一次奖励。需关闭游戏内辅助战斗，精力不足时停止。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: stage
+      title: 关卡
+      type: string
+      enum: [实战锻炼, 动机分析, 资金筹集]
+      default: 实战锻炼
+    - name: multiplier
+      title: 奖励倍率
+      type: number
+      strict_integer: true
+      enum: [1, 2]
+      default: 1
+      description: 1 倍消耗 30 精力，2 倍消耗 60 精力。两种倍率都只挑战一次。
+steps:
+  play:
+    action: daily_preparation
+    params:
+      category: 日常筹备
+      stage: "{{ inputs.stage }}"
+      multiplier: "{{ inputs.multiplier }}"
+returns:
+  preparation: "{{ nodes.play.output }}"

@@ -92,6 +92,110 @@ exports:
       type: Any
       required: false
       default: 退出
+  - name: auto_defense
+    module: plans.silver_city.src.actions.combat_actions
+    function: auto_defense
+    public: false
+    read_only: false
+    timeout: null
+    description: 根据敌人预警和接近距离自动格挡、闪避或打断。可独立开关，支持只读观察。
+    parameters:
+    - name: duration_s
+      type: Any
+      required: false
+      default: 90
+    - name: auto_parry
+      type: Any
+      required: false
+      default: true
+    - name: auto_dodge
+      type: Any
+      required: false
+      default: true
+    - name: auto_interrupt
+      type: Any
+      required: false
+      default: true
+    - name: observe_only
+      type: Any
+      required: false
+      default: false
+    - name: record
+      type: Any
+      required: false
+      default: false
+  - name: auto_combat
+    module: plans.silver_city.src.actions.combat_actions
+    function: auto_combat
+    public: false
+    read_only: false
+    timeout: null
+    description: 当前角色自动追击、释放技能和绝技、普攻，优先响应格挡和闪避。不切人。
+    parameters:
+    - name: duration_s
+      type: Any
+      required: false
+      default: 300
+    - name: auto_parry
+      type: Any
+      required: false
+      default: true
+    - name: auto_dodge
+      type: Any
+      required: false
+      default: true
+    - name: auto_skill
+      type: Any
+      required: false
+      default: true
+    - name: auto_ultimate
+      type: Any
+      required: false
+      default: true
+    - name: reach_cm
+      type: Any
+      required: false
+      default: 200
+    - name: observe_only
+      type: Any
+      required: false
+      default: false
+    - name: record
+      type: Any
+      required: false
+      default: false
+  - name: dungeon_navigation
+    module: plans.silver_city.src.actions.dungeon_actions
+    function: dungeon_navigation
+    public: false
+    read_only: false
+    timeout: 100
+    description: 打开历练目录，按名称或关卡组编号导航到入口。目标留空时仅列出目录。
+    parameters:
+    - name: target
+      type: Any
+      required: false
+      default: ''
+  - name: daily_preparation
+    module: plans.silver_city.src.actions.dungeon_actions
+    function: daily_preparation
+    public: false
+    read_only: false
+    timeout: 520
+    description: 按分类传送到大世界历练关卡，寻路交互、挑战一阶、自动战斗并按指定倍率领奖后退出。
+    parameters:
+    - name: stage
+      type: Any
+      required: false
+      default: 实战锻炼
+    - name: multiplier
+      type: Any
+      required: false
+      default: 1
+    - name: category
+      type: Any
+      required: false
+      default: 日常筹备
   - name: background_gamepad
     module: plans.silver_city.src.actions.gamepad_actions
     function: background_gamepad
@@ -393,6 +497,18 @@ exports:
       required: true
       default: null
   tasks:
+  - id: auto_combat
+    title: 单角色自动战斗
+    source: tasks/auto_combat.yaml
+    description: 从战斗中启动，靠近目标后优先使用绝技和技能，空档普攻，黄光优先格挡、红光闪避。换人、打开菜单或脱战即停止。
+    role: user_task
+    domain: 自动战斗
+  - id: auto_defense
+    title: 自动格挡、闪避与打断
+    source: tasks/auto_defense.yaml
+    description: 从战斗中启动。黄光优先格挡，红光闪避，蓝光尝试打断。打开菜单或脱战即停止。
+    role: user_task
+    domain: 自动战斗
   - id: background_button
     title: 后台按钮
     source: tasks/background_button.yaml
@@ -441,12 +557,36 @@ exports:
     description: 连续执行方向、步态和视角操作，记录实际位移、速度和输入事件，结束后核对停稳。
     role: user_tool
     domain: 导航
+  - id: daily_preparation
+    title: 日常筹备
+    source: tasks/daily_preparation.yaml
+    description: 从大世界或历练目录开始，自动传送、寻路、挑战一阶并领取一次奖励。需关闭游戏内辅助战斗，精力不足时停止。
+    role: user_task
+    domain: 关卡导航
+  - id: dungeon_navigation
+    title: 历练关卡导航
+    source: tasks/dungeon_navigation.yaml
+    description: 从大世界或城中漫游打开历练。按完整名称或关卡组编号前往，停在入口或选关页。留空只列出目录。
+    role: user_task
+    domain: 关卡导航
+  - id: equipment_preparation
+    title: 行装整顿
+    source: tasks/equipment_preparation.yaml
+    description: 从大世界或历练目录开始，自动传送、寻路、挑战行装整顿一阶并领取一次奖励。需关闭游戏内辅助战斗，精力不足时停止。
+    role: user_task
+    domain: 关卡导航
   - id: follow_ground_path
     title: 连续跟随地面路线
     source: tasks/follow_ground_path.yaml
     description: 默认用 W、步态和双轴镜头沿可走的路线移动，途中自动回线。只判定终点到达，另报停稳位置及可选的终点视角。
     role: user_tool
     domain: 导航
+  - id: potential_exploration
+    title: 潜质探索
+    source: tasks/potential_exploration.yaml
+    description: 从大世界或历练目录开始，自动传送、寻路、挑战潜质探索一阶并领取一次奖励。需关闭游戏内辅助战斗，精力不足时停止。
+    role: user_task
+    domain: 关卡导航
   - id: red_vine
     title: 红藤秘弈
     source: tasks/red_vine.yaml
@@ -495,6 +635,12 @@ exports:
     description: 仅限已确认同层、无遮挡的短直路。输入目标脚底 XYZ 厘米。后台执行后检查 position_ok，未包含地图选路或动态避障。
     role: user_tool
     domain: 导航
+  - id: technique_training
+    title: 手法积累
+    source: tasks/technique_training.yaml
+    description: 从大世界或历练目录开始，自动传送、寻路、挑战手法积累一阶并领取一次奖励。需关闭游戏内辅助战斗，精力不足时停止。
+    role: user_task
+    domain: 关卡导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-18T18:15:28Z'
+  generated_at: '2026-12-20T16:00:51Z'

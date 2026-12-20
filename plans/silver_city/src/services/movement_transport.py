@@ -70,7 +70,8 @@ class TimedMovement:
             directions = direction_keys(right, forward)
             self.keys = directions + (("left_shift",) if sprint else ())
             self.started_at = self._last_check = monotonic()
-            self._until = self.started_at + duration_ms / 1000
+            self._hold = duration_ms / 1000
+            self._until = self.started_at + self._hold
             try:
                 Thread(target=self._watch, name="SilverCityMovementStop", daemon=False).start()
                 for key in self.keys:
@@ -88,6 +89,48 @@ class TimedMovement:
         self._next = monotonic() + .016
         move_axes(self.pid, *self._analog)
         self.messages += 1
+
+    def renew_direction(self, right, forward):
+        """Extend a live keyboard hold by its original duration. Keep shared keys down.
+
+        Only a fresh steering decision extends the deadline. The release thread
+        still owns the old deadline if control stalls or the caller stops polling.
+        Fixed movement scripts continue to use refresh() without extending it.
+        """
+        if not all(type(v) in (int, float) and -1 <= v <= 1 for v in (right, forward)):
+            raise TargetRuntimeError("movement_invalid", "Invalid movement axes.")
+        desired = direction_keys(right, forward)
+        if not desired:
+            raise TargetRuntimeError("movement_invalid", "Expected one of eight keyboard directions.")
+        with self._lock:
+            self.check()
+            if self.started_at is None or self._closed:
+                return False
+            if self._analog is not None or "left_shift" in self.keys:
+                raise TargetRuntimeError("movement_invalid", "Only a directional keyboard hold can be renewed.")
+            now = monotonic()
+            if now >= self._until or now - self._last_check >= self.MAX_GAP:
+                self._release_locked()
+                self.check()
+                return False
+            try:
+                self._bound()
+                for key in self.keys:
+                    if key not in desired:
+                        self.keyboard.key_up(key)
+                        self._pressed.remove(key)
+                for key in desired:
+                    if key not in self.keys:
+                        self.keyboard.key_down(key)
+                        self._pressed.append(key)
+                self.keys = desired
+                self._last_check = now
+                self._until = now + self._hold
+                return True
+            except BaseException:
+                self._release_locked()
+                self.check()
+                raise
 
     def _watch(self):
         while True:

@@ -1,0 +1,337 @@
+{
+  "client": "1.0.0.36",
+  "trace": "logs/silver_city/combat/red-20261220-193223.jsonl",
+  "trace_sha256": "1352734b48e1ce651982ad69f3ce4f18e589792d41a4578e8e75f198080f714d",
+  "defense_sha256": "8b5642db925202f32bfc5049add37277db72030bfebacda18e1487932128b2b9",
+  "red_session": {
+    "seconds": 300,
+    "frames": 14025,
+    "no_warning_no_enemy_range_or_hp": 11891,
+    "no_warning_percent": 84.78,
+    "regular_interval_ms": {
+      "n": 13975,
+      "min": 20,
+      "median": 21,
+      "p95": 22,
+      "max": 29
+    },
+    "sent": 49,
+    "receipt_elapsed_ms": {
+      "n": 49,
+      "min": 47,
+      "median": 63,
+      "p95": 78,
+      "max": 78
+    },
+    "interval_after_input_ms": {
+      "n": 49,
+      "min": 63,
+      "median": 75,
+      "p95": 84,
+      "max": 85
+    },
+    "distinct_next_frame_skill_values": 49,
+    "post_input_skill_range": [
+      877,
+      968
+    ],
+    "first_input_delay_game_ms": {
+      "n": 44,
+      "min": 417,
+      "median": 617.0,
+      "p95": 867,
+      "max": 1183
+    },
+    "multi_input_episodes": 5,
+    "damage_count_increase": 2
+  },
+  "sensitivity": {
+    "reference": "first recorded dodge per red episode, not a hit deadline",
+    "method": "Start at the last clear sample. Omit the first N red samples. Step the current policy through the original first input frame inclusive. No simulation after divergence.",
+    "cases": [
+      {
+        "hidden_initial_samples": 0,
+        "episodes": 44,
+        "observed_gap_game_ms_min_max": [
+          16.67,
+          33.34
+        ],
+        "first_dodge_by_recorded_time": 44,
+        "missed_deadline_episode_start_ms": []
+      },
+      {
+        "hidden_initial_samples": 1,
+        "episodes": 44,
+        "observed_gap_game_ms_min_max": [
+          33.33,
+          50.19
+        ],
+        "first_dodge_by_recorded_time": 37,
+        "missed_deadline_episode_start_ms": [
+          11236,
+          18224,
+          24010,
+          31444,
+          38295,
+          46452,
+          287014
+        ]
+      },
+      {
+        "hidden_initial_samples": 3,
+        "episodes": 44,
+        "observed_gap_game_ms_min_max": [
+          83.33,
+          100.19
+        ],
+        "first_dodge_by_recorded_time": 36,
+        "missed_deadline_episode_start_ms": [
+          11236,
+          18224,
+          24010,
+          31444,
+          38295,
+          46452,
+          279635,
+          287014
+        ]
+      },
+      {
+        "hidden_initial_samples": 5,
+        "episodes": 44,
+        "observed_gap_game_ms_min_max": [
+          116.67,
+          133.52
+        ],
+        "first_dodge_by_recorded_time": 36,
+        "missed_deadline_episode_start_ms": [
+          11236,
+          18224,
+          24010,
+          31444,
+          38295,
+          46452,
+          279635,
+          287014
+        ]
+      },
+      {
+        "hidden_initial_samples": 7,
+        "episodes": 44,
+        "observed_gap_game_ms_min_max": [
+          166.67,
+          183.53
+        ],
+        "first_dodge_by_recorded_time": 0,
+        "missed_deadline_episode_start_ms": [
+          4810,
+          11236,
+          18224,
+          24010,
+          31444,
+          38295,
+          46452,
+          52477,
+          57718,
+          63853,
+          70807,
+          78200,
+          85313,
+          93200,
+          99507,
+          108046,
+          115085,
+          120206,
+          127855,
+          136336,
+          143920,
+          151398,
+          159413,
+          165027,
+          171464,
+          179956,
+          187096,
+          193639,
+          201923,
+          208638,
+          215353,
+          220470,
+          229050,
+          234163,
+          240239,
+          247083,
+          255090,
+          259971,
+          265123,
+          272236,
+          279635,
+          287014,
+          292460,
+          298058
+        ]
+      }
+    ]
+  },
+  "earlier_trials": {
+    "yellow": {
+      "lead_ms": {
+        "n": 17,
+        "min": 17,
+        "median": 100,
+        "p95": 1100,
+        "max": 1100
+      },
+      "tail_ms": {
+        "n": 17,
+        "min": 0,
+        "median": 0,
+        "p95": 1534,
+        "max": 1534
+      },
+      "series": [
+        {
+          "file": "monitor7.jsonl",
+          "instance": 3000104,
+          "lead_ms": [
+            33,
+            33,
+            1100,
+            1100,
+            50,
+            1100,
+            100
+          ],
+          "tail_ms_complete_pairs": [
+            0,
+            0,
+            0,
+            0,
+            1534,
+            0,
+            0
+          ]
+        },
+        {
+          "file": "monitor9.jsonl",
+          "instance": 3000104,
+          "lead_ms": [
+            17,
+            117,
+            50
+          ],
+          "tail_ms_complete_pairs": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "file": "monitor11.jsonl",
+          "instance": 3000104,
+          "lead_ms": [
+            33,
+            33,
+            1083,
+            133,
+            1067,
+            1083,
+            100
+          ],
+          "tail_ms_complete_pairs": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "red": {
+      "lead_ms": {
+        "n": 18,
+        "min": 783,
+        "median": 800.0,
+        "p95": 817,
+        "max": 817
+      },
+      "tail_ms": {
+        "n": 16,
+        "min": 0,
+        "median": 3279.5,
+        "p95": 3494,
+        "max": 3494
+      },
+      "series": [
+        {
+          "file": "monitor13.jsonl",
+          "instance": 3800102,
+          "lead_ms": [
+            800,
+            817,
+            800,
+            800
+          ],
+          "tail_ms_complete_pairs": [
+            3494,
+            3301,
+            1667
+          ]
+        },
+        {
+          "file": "monitor14.jsonl",
+          "instance": 3800102,
+          "lead_ms": [
+            817,
+            800
+          ],
+          "tail_ms_complete_pairs": [
+            1667,
+            0
+          ]
+        },
+        {
+          "file": "monitor15.jsonl",
+          "instance": 3800102,
+          "lead_ms": [
+            800,
+            800,
+            817,
+            817,
+            783
+          ],
+          "tail_ms_complete_pairs": [
+            3302,
+            3321,
+            3300,
+            3268,
+            3276
+          ]
+        },
+        {
+          "file": "monitor16.jsonl",
+          "instance": 3800102,
+          "lead_ms": [
+            800,
+            805,
+            817,
+            800,
+            800,
+            817,
+            817
+          ],
+          "tail_ms_complete_pairs": [
+            3304,
+            3270,
+            3284,
+            3268,
+            3283,
+            3267
+          ]
+        }
+      ]
+    }
+  }
+}

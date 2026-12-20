@@ -1,0 +1,20 @@
+meta:
+  role: user_task
+  domain: 关卡导航
+  title: 历练关卡导航
+  description: 从大世界或城中漫游打开历练。按完整名称或关卡组编号前往，停在入口或选关页。留空只列出目录。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: target
+      title: 关卡名称或编号
+      type: string
+      default: ""
+      description: 例如护卫的刚韧或 20302。无需填写难度。
+steps:
+  navigate:
+    action: dungeon_navigation
+    params:
+      target: "{{ inputs.target }}"
+returns:
+  navigation: "{{ nodes.navigate.output }}"

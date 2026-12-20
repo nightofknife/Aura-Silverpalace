@@ -1,0 +1,74 @@
+{
+  "client": "1.0.0.36",
+  "training": "red",
+  "monster_instance": 3800102,
+  "run": {
+    "reason": "duration",
+    "frames": 14025,
+    "elapsed_s": 300.0,
+    "observe_only": false,
+    "decisions": {
+      "dodge": 49
+    },
+    "sent": {
+      "dodge": 49
+    },
+    "skipped": 0,
+    "hits_before": 22,
+    "hits_after": 24
+  },
+  "summary": {
+    "warnings": 44,
+    "without_new_hit": 43
+  },
+  "input_columns": [
+    "elapsed_game_ms",
+    "distance_cm"
+  ],
+  "warnings": [
+    {"start_ms": 4810, "distance_cm": 388, "inputs": [[617, 295]], "duration_ms": 700, "hits_added": 0},
+    {"start_ms": 11236, "distance_cm": 197, "inputs": [[417, 202], [1284, 244]], "duration_ms": 1350, "hits_added": 0},
+    {"start_ms": 18224, "distance_cm": 139, "inputs": [[417, 142]], "duration_ms": 2883, "hits_added": 0},
+    {"start_ms": 24010, "distance_cm": 127, "inputs": [[417, 123], [2734, 302]], "duration_ms": 2951, "hits_added": 0},
+    {"start_ms": 31444, "distance_cm": 200, "inputs": [[417, 203], [2368, 287]], "duration_ms": 2435, "hits_added": 0},
+    {"start_ms": 38295, "distance_cm": 124, "inputs": [[417, 127]], "duration_ms": 3050, "hits_added": 2},
+    {"start_ms": 46452, "distance_cm": 202, "inputs": [[417, 205], [1650, 283]], "duration_ms": 1817, "hits_added": 0},
+    {"start_ms": 52477, "distance_cm": 739, "inputs": [[950, 296]], "duration_ms": 1034, "hits_added": 0},
+    {"start_ms": 57718, "distance_cm": 377, "inputs": [[617, 284]], "duration_ms": 700, "hits_added": 0},
+    {"start_ms": 63853, "distance_cm": 513, "inputs": [[733, 286]], "duration_ms": 817, "hits_added": 0},
+    {"start_ms": 70807, "distance_cm": 587, "inputs": [[817, 295]], "duration_ms": 900, "hits_added": 0},
+    {"start_ms": 78200, "distance_cm": 381, "inputs": [[617, 288]], "duration_ms": 700, "hits_added": 0},
+    {"start_ms": 85313, "distance_cm": 583, "inputs": [[783, 301]], "duration_ms": 867, "hits_added": 0},
+    {"start_ms": 93200, "distance_cm": 418, "inputs": [[633, 308]], "duration_ms": 717, "hits_added": 0},
+    {"start_ms": 99507, "distance_cm": 393, "inputs": [[617, 300]], "duration_ms": 700, "hits_added": 0},
+    {"start_ms": 108046, "distance_cm": 589, "inputs": [[817, 298]], "duration_ms": 900, "hits_added": 0},
+    {"start_ms": 115085, "distance_cm": 594, "inputs": [[817, 302]], "duration_ms": 900, "hits_added": 0},
+    {"start_ms": 120206, "distance_cm": 354, "inputs": [[617, 261]], "duration_ms": 684, "hits_added": 0},
+    {"start_ms": 127855, "distance_cm": 383, "inputs": [[617, 273]], "duration_ms": 683, "hits_added": 0},
+    {"start_ms": 136336, "distance_cm": 592, "inputs": [[817, 300]], "duration_ms": 900, "hits_added": 0},
+    {"start_ms": 143920, "distance_cm": 529, "inputs": [[734, 300]], "duration_ms": 850, "hits_added": 0},
+    {"start_ms": 151398, "distance_cm": 526, "inputs": [[717, 308]], "duration_ms": 833, "hits_added": 0},
+    {"start_ms": 159413, "distance_cm": 352, "inputs": [[583, 291]], "duration_ms": 667, "hits_added": 0},
+    {"start_ms": 165027, "distance_cm": 460, "inputs": [[683, 281]], "duration_ms": 767, "hits_added": 0},
+    {"start_ms": 171464, "distance_cm": 547, "inputs": [[750, 308]], "duration_ms": 850, "hits_added": 0},
+    {"start_ms": 179956, "distance_cm": 391, "inputs": [[618, 298]], "duration_ms": 684, "hits_added": 0},
+    {"start_ms": 187096, "distance_cm": 324, "inputs": [[567, 262]], "duration_ms": 633, "hits_added": 0},
+    {"start_ms": 193639, "distance_cm": 329, "inputs": [[600, 253]], "duration_ms": 667, "hits_added": 0},
+    {"start_ms": 201923, "distance_cm": 381, "inputs": [[600, 305]], "duration_ms": 683, "hits_added": 0},
+    {"start_ms": 208638, "distance_cm": 376, "inputs": [[617, 284]], "duration_ms": 683, "hits_added": 0},
+    {"start_ms": 215353, "distance_cm": 593, "inputs": [[800, 301]], "duration_ms": 883, "hits_added": 0},
+    {"start_ms": 220470, "distance_cm": 378, "inputs": [[600, 285]], "duration_ms": 683, "hits_added": 0},
+    {"start_ms": 229050, "distance_cm": 600, "inputs": [[833, 296]], "duration_ms": 917, "hits_added": 0},
+    {"start_ms": 234163, "distance_cm": 339, "inputs": [[583, 278]], "duration_ms": 667, "hits_added": 0},
+    {"start_ms": 240239, "distance_cm": 520, "inputs": [[717, 304]], "duration_ms": 833, "hits_added": 0},
+    {"start_ms": 247083, "distance_cm": 593, "inputs": [[834, 287]], "duration_ms": 917, "hits_added": 0},
+    {"start_ms": 255090, "distance_cm": 373, "inputs": [[600, 296]], "duration_ms": 683, "hits_added": 0},
+    {"start_ms": 259971, "distance_cm": 637, "inputs": [[867, 297]], "duration_ms": 950, "hits_added": 0},
+    {"start_ms": 265123, "distance_cm": 368, "inputs": [[600, 291]], "duration_ms": 683, "hits_added": 0},
+    {"start_ms": 272236, "distance_cm": 458, "inputs": [[667, 306]], "duration_ms": 750, "hits_added": 0},
+    {"start_ms": 279635, "distance_cm": 199, "inputs": [[433, 199], [1400, 275]], "duration_ms": 1484, "hits_added": 0},
+    {"start_ms": 287014, "distance_cm": 192, "inputs": [[417, 194]], "duration_ms": 2884, "hits_added": 0},
+    {"start_ms": 292460, "distance_cm": 1010, "inputs": [[1183, 309]], "duration_ms": 1267, "hits_added": 0},
+    {"start_ms": 298058, "distance_cm": 605, "inputs": [[817, 300]], "duration_ms": 900, "hits_added": 0}
+  ]
+}

@@ -264,3 +264,20 @@ end
 """
 
 _BUTTON = _BUTTON_LABEL + _BUTTON_BOUNDS_AND_LAYERS
+
+# Some screens keep this high layer mounted permanently. Only the known
+# empty tree is transparent. Ordinary button requests retain the strict rule.
+_EMPTY_POPUP = """
+local function emptyPopup(p)
+ if p.layer~='CanvasPanel_LayerHigh' then return false end
+ local r=p.widget.WidgetTree.RootWidget
+ if not r or r:GetName()~='SB_Root' or r:GetChildrenCount()~=1 then return false end
+ local ov=r:GetChildAt(0)
+ return ov and ov:GetName()=='Overlay' and ov:GetChildrenCount()==0
+end
+"""
+_BOUNDS_ALLOW_EMPTY_POPUP = _BUTTON_BOUNDS_AND_LAYERS.replace(
+    "elseif p.kind~='UMG_Common_BottomPlayerInfo_C'", """
+  elseif p.kind=='UMG_BottomPopupPanel_C' then
+   if not emptyPopup(p) then return 'X/popup' end
+  elseif p.kind~='UMG_Common_BottomPlayerInfo_C'""")
