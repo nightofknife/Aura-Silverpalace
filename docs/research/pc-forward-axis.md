@@ -15,6 +15,8 @@
 | 0.90 | 普通跑 | 450 cm/s |
 | 1.00 | 前进并激活独立疾跑动作 | 701 cm/s |
 
+当走路中的策略请求停止时，执行器先用 0.01 进入实测不产生位移的输入死区，约 100 ms 后在下一次有效决策释放轴。该过渡在日志中标记为 `walk_release`。紧急中断、失去控制、超时和装置接管仍立即释放。参见[松轴加速的同路段对照](pc-walk-release.md)。
+
 这里的数值是控制器的约定。单独把游戏的前进动作提高到 1.25 时，连续 20 个有效样本仍在普通跑档。正式接口只接收 0 到 1，满档同时激活当前映射的 `IA_LeftShift`，降档时停止该动作。地面移动不发送 WASD、Ctrl 或 Shift 窗口按键。装置仍由[设备导航](../pre-design/navigation-device-travel.md)复核后按 F。
 
 ## 为什么更换输入方式
@@ -24,6 +26,8 @@
 旧 `MOVE` 满幅重复发送时，平地速度在约 206–318 cm/s 间波动。新实现查找当前玩家的 `MoveForward` 映射，核实动作名 `IA_LeftStickAxis` 和二维类型，使用 Unreal Enhanced Input 的[持续动作](https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/EnhancedInput/IEnhancedInputSubsystemInterface/StartContinuousI-)和[更新动作值](https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/EnhancedInput/IEnhancedInputSubsystemInterface/UpdateValueOfCon-?application_version=5.5)。引擎每帧保持输入，控制器只在轴值变化时提交。手动中断、超时、装置接管和正常结束均走释放流程，丢失启动回执时也尝试停止。
 
 长疾跑后，游戏有时会继续保持疾跑限速。降档后满 110 ms 仍直读为疾跑时，执行器暂时把轴归零，读到普通跑或走路后再采用模型最新指令。记录使用 `gait_control=pc_forward_axis.v1`，`sprint_neutralizations` 和 `sprint_wait_frames` 记录这类退出次数和等待帧数。短暂的降档请求有时会被接管或停止打断，应检查实际步态。
+
+[思维图钉续走实测](../pre-design/navigation-fast-travel.md)后增加了走路降档处理。连续两次有效决策都要求走路、两次观测仍处于疾跑时，第二次就释放轴。普通跑仍沿用原有等待逻辑。[同路线实机复测](pc-fast-travel-downshift.json)中，临河区触发一次提前释放，停稳水平误差 16.66 cm。丰草区没有触发这一分支，走路松轴后读到普通跑限速，最终越过目标 61.59 cm。
 
 ## 同一路线的实机结果
 

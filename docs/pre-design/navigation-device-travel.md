@@ -1,5 +1,7 @@
 # PC 设备导航与自动互动
 
+普通 `session.navigate` 现在会先比较[已解锁思维图钉和直接走的总耗时](navigation-fast-travel.md)。只复测地面路线时传 `fast_travel=False`。单装置试验和指定必经顺序的路线保持原起点。
+
 2026-12-20 起，地面跟线使用[持续前进轴](../research/pc-forward-axis.md)。下文历史实测中的 W 和 Shift 表示采集当时的控制方式。装置仍逐次核对目标、按 F、确认落地。
 
 需要让移动模型参与选路时，使用 [FastestPlanner](navigation-fastest.md) 代替下文示例里的 `NavigationPlanner`。装置执行器会自动传入起始镜头、动作范围和剩余交接次数。原规划器按接近距离筛选测试装置，新规划器会比较包含装置动作和落地后步行的总时间。
@@ -152,7 +154,7 @@ PC 客户端 1.0.0.36，主世界 1.0.0.28 v7，提速模型 `xyz-76eb9a6a46d5`�
 with NavigationPlanner(pc) as nav:
     goal = [141747.86377, 18935.63385, 31865.56396]
     result = session.navigate(nav, goal, devices=["SMRapidAscent", "SMRapidDescent"],
-                              mode="observed", max_transfers=2)
+                              mode="observed", max_transfers=2, fast_travel=False)
 ```
 
 ## 30145 实机验收

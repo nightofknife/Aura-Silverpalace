@@ -1,0 +1,166 @@
+{
+  "schema": "silver_pc_downshift_retest.v1",
+  "date_local": "2026-12-20",
+  "client": "1.0.0.36",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "actor": "xyz-76eb9a6a46d5",
+  "radius_xy_cm": 35,
+  "tolerance_z_cm": 20,
+  "attempts_per_route": 1,
+  "release_basis": "Last decision observation before final zero forward input. Travel to stop is the horizontal displacement from that sample. Positive along error means overshoot. Timings after ack start at the acknowledged end of the last move command.",
+  "comparison": "Matched ground routes after Quick Move. The first pre-teleport origin differed. No model change, forced gait or manual correction.",
+  "trace_sha256": "f09a7c8231e884ce2551aa60e33acd09416168607ddd29bdcf6fc84a4005deaa",
+  "runs": [
+    {
+      "point_id": 11112401,
+      "zone": "临河区",
+      "goal_cm": [
+        135472.424316,
+        32639.72168,
+        32143.826294
+      ],
+      "route_length_cm": 1250.015501,
+      "initial_yaw": -155.638,
+      "teleport_seconds": 10.319055,
+      "before": {
+        "episode_sha256": "79748000df6bebd337c1ee914f1ecf740bbcbf93179f6355e50f91c3d70443dc",
+        "axis_values": [
+          0.9,
+          1.0,
+          0.35,
+          0.0
+        ],
+        "neutralizations": 1,
+        "wait_frames": 2,
+        "final_release_gait": "sprint",
+        "final_release_cm_s": 701.003,
+        "remaining_at_release_cm": 175.919155,
+        "travel_to_stop_cm": 217.381821,
+        "gait_change_after_ack_ms": 180.431,
+        "next_gait": "run",
+        "peak_after_ack_cm_s": 701.003,
+        "peak_after_ack_ms": 22.083,
+        "closest_sample_xy_cm": 0.774111,
+        "settled_cm": [
+          135478.740647,
+          32598.735782,
+          32139.06016
+        ],
+        "error_xy_cm": 41.469746,
+        "along_error_cm": 41.467462,
+        "delta_z_cm": -4.766134,
+        "released": true,
+        "within_tolerance": false
+      },
+      "after": {
+        "episode_sha256": "1d9b706790f05588c86295acd46713a8816e451ddefa847bc4ff012a61e8965b",
+        "axis_values": [
+          0.9,
+          1.0,
+          0.35,
+          0.0,
+          0.35,
+          0.0
+        ],
+        "neutralizations": 1,
+        "wait_frames": 4,
+        "final_release_gait": "walk",
+        "final_release_cm_s": 158.783,
+        "remaining_at_release_cm": 91.095658,
+        "travel_to_stop_cm": 74.463553,
+        "gait_change_after_ack_ms": null,
+        "next_gait": null,
+        "peak_after_ack_cm_s": 148.411,
+        "peak_after_ack_ms": 15.524,
+        "closest_sample_xy_cm": 16.655785,
+        "settled_cm": [
+          135468.682692,
+          32655.951757,
+          32138.465948
+        ],
+        "error_xy_cm": 16.655785,
+        "along_error_cm": -16.622557,
+        "delta_z_cm": -5.360346,
+        "released": true,
+        "within_tolerance": true
+      },
+      "reduction_cm": 24.813961,
+      "followup_reason": null
+    },
+    {
+      "point_id": 11132401,
+      "zone": "丰草区",
+      "goal_cm": [
+        101242.248535,
+        33411.801147,
+        33463.827515
+      ],
+      "route_length_cm": 1179.997962,
+      "initial_yaw": -129.733,
+      "teleport_seconds": 9.44392,
+      "before": {
+        "episode_sha256": "94ce8b95fb76cb02294caa7b4671ede2e37d5d2cbc91c5a62bd8a20945bbedc5",
+        "axis_values": [
+          0.9,
+          1.0,
+          0.35,
+          0.0
+        ],
+        "neutralizations": 1,
+        "wait_frames": 1,
+        "final_release_gait": "sprint",
+        "final_release_cm_s": 701.003,
+        "remaining_at_release_cm": 151.772125,
+        "travel_to_stop_cm": 249.350637,
+        "gait_change_after_ack_ms": 201.946,
+        "next_gait": "run",
+        "peak_after_ack_cm_s": 701.003,
+        "peak_after_ack_ms": 48.641,
+        "closest_sample_xy_cm": 1.410521,
+        "settled_cm": [
+          101154.041009,
+          33453.534627,
+          33462.250455
+        ],
+        "error_xy_cm": 97.582022,
+        "along_error_cm": 97.576899,
+        "delta_z_cm": -1.57706,
+        "released": true,
+        "within_tolerance": false
+      },
+      "after": {
+        "episode_sha256": "65f186fc29b591137162dfbd8f2bd706249628154874529dd281ff6a6e193529",
+        "axis_values": [
+          0.9,
+          1.0,
+          0.9,
+          0.35,
+          0.0
+        ],
+        "neutralizations": 0,
+        "wait_frames": 0,
+        "final_release_gait": "walk",
+        "final_release_cm_s": 150.0,
+        "remaining_at_release_cm": 95.260524,
+        "travel_to_stop_cm": 156.839377,
+        "gait_change_after_ack_ms": 108.558,
+        "next_gait": "run",
+        "peak_after_ack_cm_s": 475.517,
+        "peak_after_ack_ms": 157.674,
+        "closest_sample_xy_cm": 4.746923,
+        "settled_cm": [
+          101186.784304,
+          33438.575728,
+          33462.25045
+        ],
+        "error_xy_cm": 61.588628,
+        "along_error_cm": 61.578576,
+        "delta_z_cm": -1.577065,
+        "released": true,
+        "within_tolerance": false
+      },
+      "reduction_cm": 35.993394,
+      "followup_reason": "no_feasible_prediction"
+    }
+  ]
+}

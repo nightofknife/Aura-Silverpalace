@@ -1,0 +1,300 @@
+{
+  "schema": "pc_world_pins.v1",
+  "client": "1.0.0.36",
+  "world_id": 100,
+  "map_id": "SP_OW_Main",
+  "map_version": "1.0.0.28",
+  "local_date": "2026-12-20",
+  "radius_xy_cm": 35,
+  "tolerance_z_cm": 20,
+  "runs": [
+    {
+      "actor": "xyz-76eb9a6a46d5",
+      "point_id": 11112401,
+      "zone": "临河区",
+      "start_cm": [
+        92778.16986,
+        54095.976996,
+        33246.10206
+      ],
+      "goal_cm": [
+        135472.424316,
+        32639.72168,
+        32143.826294
+      ],
+      "direct_xy_m": 477.825309,
+      "estimated_operation_s": 9.0,
+      "submitted": 1,
+      "landing": {
+        "point_id": 11112401,
+        "status": "landed",
+        "actual_cm": [
+          135269.084,
+          33873.07,
+          32129.832042
+        ],
+        "surface": 6449166,
+        "delta_z_cm": -7.796132,
+        "error_xy_cm": 0.004595,
+        "expected_cm": [
+          135269.07959,
+          33873.071289,
+          32137.628174
+        ],
+        "spawn_cm": [
+          135269.084,
+          33873.07,
+          32223.88
+        ],
+        "map_s": 1.384923,
+        "selection_s": 0.629901,
+        "click_s": 0.038366,
+        "loading_s": 10.044275,
+        "elapsed_s": 12.097466
+      },
+      "live_start_cm": [
+        135269.084,
+        33873.07,
+        32129.832042
+      ],
+      "post_walk_length_cm": 1250.015501,
+      "first_follow_event_after_landing_s": 0.69899,
+      "stage_to_stop_s": 18.02226,
+      "walk_result": "outside_tolerance",
+      "released": true,
+      "stop_cm": [
+        135478.740647,
+        32598.735782,
+        32139.06016
+      ],
+      "final_xy_cm": 41.469746,
+      "final_dz_cm": -4.766134,
+      "error_code": "navigation_no_route",
+      "replanning_reason": "no_feasible_prediction",
+      "walk_on_sprint": [
+        {
+          "t_ms": 2704.466,
+          "speed_cm_s": 701.003,
+          "observed": "sprint",
+          "axis_real": 0.35,
+          "axis_offline": 0.35
+        },
+        {
+          "t_ms": 2749.623,
+          "speed_cm_s": 701.003,
+          "observed": "sprint",
+          "axis_real": 0.35,
+          "axis_offline": 0.0
+        }
+      ],
+      "offline_default": {
+        "point_id": 11112401,
+        "estimated_seconds": 5.5,
+        "prediction": "ok",
+        "overhead_s": 12.5
+      },
+      "sha256": {
+        "events": "a30a56250afabad97d53b9546224680c0d66641b643cfe5601a6d723cb388e95",
+        "plans": "7feb840c186f725763a47bff739bf15d75f06eea2a6756064992fb6f634e1fa6",
+        "drive": "79748000df6bebd337c1ee914f1ecf740bbcbf93179f6355e50f91c3d70443dc"
+      },
+      "selection_s": 0.37601
+    },
+    {
+      "actor": "xyz-76eb9a6a46d5",
+      "point_id": 11132401,
+      "zone": "丰草区",
+      "start_cm": [
+        135478.740647,
+        32598.735782,
+        32139.06016
+      ],
+      "goal_cm": [
+        101242.248535,
+        33411.801147,
+        33463.827515
+      ],
+      "direct_xy_m": 342.461453,
+      "estimated_operation_s": 12.5,
+      "submitted": 1,
+      "landing": {
+        "point_id": 11132401,
+        "status": "landed",
+        "actual_cm": [
+          102314.001,
+          32918.1,
+          33462.250455
+        ],
+        "surface": 6439968,
+        "delta_z_cm": -1.57706,
+        "error_xy_cm": 0.000465,
+        "expected_cm": [
+          102314.001465,
+          32918.099976,
+          33463.827515
+        ],
+        "spawn_cm": [
+          102314.001,
+          32918.1,
+          33556.4013
+        ],
+        "map_s": 1.527115,
+        "selection_s": 0.604339,
+        "click_s": 0.019524,
+        "loading_s": 7.304024,
+        "elapsed_s": 9.455002
+      },
+      "live_start_cm": [
+        102314.001,
+        32918.1,
+        33462.250455
+      ],
+      "post_walk_length_cm": 1179.997962,
+      "first_follow_event_after_landing_s": 0.6401,
+      "stage_to_stop_s": 15.40173,
+      "walk_result": "outside_tolerance",
+      "released": true,
+      "stop_cm": [
+        101154.041009,
+        33453.534627,
+        33462.250455
+      ],
+      "final_xy_cm": 97.582022,
+      "final_dz_cm": -1.57706,
+      "error_code": "navigation_no_route",
+      "replanning_reason": "no_feasible_prediction",
+      "walk_on_sprint": [
+        {
+          "t_ms": 2809.371,
+          "speed_cm_s": 701.003,
+          "observed": "sprint",
+          "axis_real": 0.35,
+          "axis_offline": 0.35
+        },
+        {
+          "t_ms": 2901.503,
+          "speed_cm_s": 701.003,
+          "observed": "sprint",
+          "axis_real": 0.35,
+          "axis_offline": 0.0
+        }
+      ],
+      "offline_default": {
+        "point_id": 11132401,
+        "estimated_seconds": 5.35,
+        "prediction": "ok",
+        "overhead_s": 12.5
+      },
+      "sha256": {
+        "events": "90e84f3259fef3213c8bda4b2bf3d193b46310bff84b644668f558f756bcbb4a",
+        "plans": "0a4f279557d9ff94401b5a57bf3f274b76cdcacf4f123067b4d51e8d4067d2a7",
+        "drive": "94ce8b95fb76cb02294caa7b4671ede2e37d5d2cbc91c5a62bd8a20945bbedc5"
+      },
+      "selection_s": 0.36675
+    },
+    {
+      "actor": "xyz-76eb9a6a46d5",
+      "point_id": 11412401,
+      "zone": "教堂北区",
+      "start_cm": [
+        101154.041009,
+        33453.534627,
+        33462.250455
+      ],
+      "goal_cm": [
+        170888.330078,
+        35140.148926,
+        32133.398438
+      ],
+      "direct_xy_m": 697.546826,
+      "estimated_operation_s": 12.5,
+      "submitted": 1,
+      "landing": {
+        "point_id": 11412401,
+        "status": "landed",
+        "actual_cm": [
+          169965.110315,
+          36446.931379,
+          32124.015081
+        ],
+        "surface": 6380553,
+        "delta_z_cm": -6.206477,
+        "error_xy_cm": 0.00246,
+        "expected_cm": [
+          169965.112305,
+          36446.929932,
+          32130.221558
+        ],
+        "spawn_cm": [
+          169965.1103,
+          36446.9314,
+          32221.8737
+        ],
+        "map_s": 1.669311,
+        "selection_s": 0.803199,
+        "click_s": 0.02491,
+        "loading_s": 10.115881,
+        "elapsed_s": 12.613301
+      },
+      "live_start_cm": [
+        169965.110315,
+        36446.931379,
+        32124.015081
+      ],
+      "post_walk_length_cm": 1600.005546,
+      "first_follow_event_after_landing_s": 0.73985,
+      "stage_to_stop_s": null,
+      "walk_result": "interrupted",
+      "released": true,
+      "stop_cm": null,
+      "final_xy_cm": null,
+      "final_dz_cm": null,
+      "error_code": "movement_interrupted",
+      "replanning_reason": null,
+      "walk_on_sprint": [],
+      "offline_default": {
+        "point_id": 11412401,
+        "estimated_seconds": 5.7,
+        "prediction": "ok",
+        "overhead_s": 12.5
+      },
+      "sha256": {
+        "events": "2831df25fd18a518e06c8639484c6396c59dcffeddd7363cdecd280d0f89b929",
+        "plans": "33d21d7dafb9c85c6cdc5f1d1db0987a858244793cafca90d1d0bd6fcf3785e6",
+        "drive": "7547471ab132f70b5e8b37b35fbdb00796d157619a01fc971c2649c117c0b9fa"
+      },
+      "selection_s": 0.62335
+    }
+  ],
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "offline_actor": "xyz-4cb0684f7b77",
+  "field_counts": {
+    "ordinary": 20,
+    "unlocked": 17,
+    "projected": 15
+  },
+  "pre_submission_exits": [
+    {
+      "point_id": 11112401,
+      "cause": "opening_input_shield",
+      "clicks": 0
+    },
+    {
+      "point_id": 11112401,
+      "cause": "empty_overlay",
+      "clicks": 0
+    },
+    {
+      "point_id": 11412401,
+      "cause": "icon_assumption",
+      "clicks": 0
+    },
+    {
+      "point_id": 11412401,
+      "cause": "side_panel_not_loaded",
+      "clicks": 0
+    }
+  ],
+  "time_basis": "Top-level selection_s and stage_to_stop_s start at the navigation start event. landing.elapsed_s starts at M, landing.selection_s covers the side panel, and loading_s starts at click receipt. The first follow event precedes physical movement. Null means not observed.",
+  "offline_basis": "Re-score origin choices and landing-to-goal predictions with default weights. Axis replay holds observations fixed only through the first differing decision. No counterfactual stop is measured."
+}

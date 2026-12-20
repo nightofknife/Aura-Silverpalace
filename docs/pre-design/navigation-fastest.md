@@ -6,6 +6,8 @@
 
 ## 直接调用
 
+实机 `session.navigate` 在出发前比较[当前脚底和已解锁思维图钉](navigation-fast-travel.md)。下方 `nav.plan` 始终从明确传入的位置离线规划，不读角色解锁状态。
+
 从仓库根目录使用项目 Python 环境。需要本机重建的 PC 1.0.0.28 `navigation-obstacles-v7`、map-viewer 的 Node 依赖和 [PC 动作模拟器](../research/pc-motion28.md) 的数值表与 FlatMotion。建议在同一会话中保留一个常驻规划器。下面的调用仅作离线规划。
 
 ```python
