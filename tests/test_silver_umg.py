@@ -215,6 +215,115 @@ UE={UButton={StaticClass=function()return {} end},FVector2D=function(x,y)return 
 """
 
 
+_PINS = """
+local id,block=11112401,100001001001
+row={Type=106,TemplateID=241406001,ID=id,MapID=block,POITaskID=0}
+cfg={ID=row.TemplateID}
+live={TeleportPointInstTable={[id]=row},UnlockedTeleportPointList={[id]=row},
+ TeleportPointTemplateTable={[241406001]=cfg}}
+point={bInitializeOver=true,SubSystems={TeleportPoint=live},status=1}
+function point:GetTeleportPointState(i) return self.status end
+function point:CheckTransmitPointUnLockState(i,t) return i==id and t==106 and self.status==1 end
+function point:GetMapIDFromTransmitPoint(i,t) if i==id and t==106 then return block end end
+function point:IsDefaultTeleportPoint(i) return false end
+function point:IsInPOITaskRegion()return false end
+spawn={Translation={X=10,Y=20,Z=30},Rotation={X=0,Y=0,Z=0,W=1}}
+function point:GetTransformFromTransmitPoint(i,t)if i==id and t==106 then return spawn end end
+ts={bTransmitting=false,_frame_PushRequest=false,_pending_requests={}}
+enums={TeleportPointState={Locked=0,Unlocked=1},MapTagType={Teleport=16},FunctionalNPCType={TeleportPoint=106}}
+_SP.DataManager={DataEnumTypeConfig=enums}
+UE.EWorldState={EWS_Normal=1}
+_SP.WorldStateSystem={GetCurrentWorldState=function()return 1 end}
+tag={TagID=id,TagType=16,SubRegionID=block,MapID=100,IconID=8,bUnlock=true}
+local map={GetTagData=function(self,world,ty,r) if world==100 and ty==16 and r==id then return tag end end}
+local vm={}
+_SP.ModuleManager={CurrentModule={SubModules={LocationPointModule=point,
+ TransmitSystem={SubSystems={TransmitSystem=ts}},MapSubModule=map,BigMapSubModule={ViewModel=vm}}}}
+layer.name='CanvasPanel_LayerDefault'
+panel.kind='UMG_BigMap_Common_Popup_C'
+panel.vis=1
+local screen=node('map',layer,'UMG_BigMap_C',1)
+local high=node('CanvasPanel_LayerHigh',root,'CanvasPanel',16)
+local holder=node('placeholder',high,'UMG_BottomPopupPanel_C',3)
+holder.WidgetTree={RootWidget=node('SB_Root')}
+ov=node('Overlay',holder.WidgetTree.RootWidget)
+wrap.name='Btn_Right'
+wrap.kind='UMG_Common_Btn_Primary_Light_C'
+wrap.parent=panel
+panel.children={wrap}
+lbl.GetText=function()return '快速移动' end
+local sys={CurrentSelectTags={},IsInAnimation=false,CanTagClick=function()return true end}
+a={BigMapSys=sys,BigMapSideMgr={OpeningControllerID=22,bLoading=false},bIsShow=true,WorldID=100,
+ bOnControllerFadeInAnimationEndCalled=true,bTagSelected=false}
+w={WidgetBP=panel,TagInfo=tag,WidgetInfo={WidgetName='UMG_BigMap_Teleport'},ControllerID=22,
+ bIsShow=true,bOnControllerFadeInAnimationEndCalled=true}
+function vm:GetWidgetLuaObjectByUserWidget(widget)if widget==screen then return a elseif widget==panel then return w end end
+function sys:OnClickTag(t)
+ assert(t==tag)
+ self.CurrentSelectTags={{TagID=id,TagType=16,TagInfo=tag}}
+ a.bTagSelected=true
+ panel.vis=4
+end
+function sys:TryJumpToTag(world,ty,i)
+ assert(world==100 and ty==16 and i==id)
+ self:OnClickTag(tag)
+ jumped=true
+end
+"""
+
+
+@pytest.mark.parametrize("change,response", [
+    ("", "submitted"), ("point.status=0", "X/locked"), ("live.UnlockedTeleportPointList={}", "X/locked"),
+    ("cfg.CostID=42", "X/locked"), ("row.POITaskID=3", "X/locked"), ("a.WorldID=103", "X/world"),
+    ("w.ControllerID=7", "X/panel"), ("w.TagInfo={}", "X/panel"), ("tag.TagID=11112402", "X/identity"),
+    ("w.WidgetInfo.WidgetName='UMG_BigMap_Dungeon'", "X/panel"), ("ts.bTransmitting=true", "X/busy"),
+    ("spawn.Translation.Z=650", "X/spawn"), ("tag.bUnlock=false", "X/hidden"),
+    ("btn.disabled=true", "X/disabled"), ("btn.x=1240", "X/bounds"), ("popup()", "X/blocked"),
+    ("ov.children={true}", "X/popup"), ("lbl.GetText=function()return '确认' end", "X/label"),
+    ("a.BigMapSys.CurrentSelectTags[1].TagID=999", "X/selection"),
+])
+def test_quick_move_rechecks_active_pin_on_same_frame_as_button(change, response):
+    from plans.silver_city.src.services import fast_travel_query as q
+    from plans.silver_city.src.services.fast_travel import Pin
+
+    runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
+    runtime.execute(_LUA + _PINS)
+    pin = Pin(11112401, 100001001001, "莫戈街", "临河区", (0, 0, 0), True, (10, 20, 30))
+
+    def run(step):
+        return runtime.execute(q.panel(pin, step).decode().split(" ", 2)[2])
+
+    assert run("inspect") == "map"
+    assert run("select") == "selected"
+    assert run("inspect") == "pin"
+    assert run("ready") == "ready" and runtime.globals().clicks == 0
+    runtime.execute(change)
+    assert run("submit") == response
+    assert runtime.globals().clicks == int(response == "submitted")
+
+
+def test_distant_icon_is_neither_an_unlock_flag_nor_an_activation():
+    from plans.silver_city.src.services import fast_travel_query as q
+    from plans.silver_city.src.services.fast_travel import Pin
+
+    runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
+    runtime.execute(_LUA + _PINS + "tag.IconID=7 point.status=0 live.UnlockedTeleportPointList={}")
+    pin = Pin(11112401, 100001001001, "莫戈街", "临河区", (0, 0, 0), True, (10, 20, 30))
+
+    def run(cmd):
+        return runtime.execute(cmd.decode().split(" ", 2)[2])
+
+    catalog = q.catalog([(pin.id, pin.block_id)])
+    assert run(catalog) == "ready|11112401,0"
+    assert run(q.panel(pin, "select")) == "X/locked"
+    runtime.execute("point.status=1")
+    assert run(catalog) == "ready|11112401,?"
+    runtime.execute("live.UnlockedTeleportPointList[11112401]=row")
+    assert run(catalog) == "ready|11112401,1,10.0000,20.0000,30.0000,0.0000"
+    assert run(q.panel(pin, "select")) == "selected"
+    assert runtime.globals().jumped and runtime.globals().clicks == 0
+
+
 def test_lua_discovery_and_read(pair):
     runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
     runtime.execute(_LUA)

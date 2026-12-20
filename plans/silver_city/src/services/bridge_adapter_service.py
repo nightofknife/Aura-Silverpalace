@@ -260,9 +260,28 @@ class SilverCitySession:
                                       forward_axis=policy is None and steer_camera is True)
         return {**result, **follower.report(result["after"], result["stationary"])}
 
+    def fast_travel_points(self, planner=None):
+        """Read main-world pin unlocks, optionally checking the floor at each spawn. No map input."""
+        from .fast_travel_input import status
+        with self._lock:
+            return status(self, planner)
+
+    def fast_travel(self, planner, point_id, *, timeout_ms=60000, on_event=None):
+        """Use a specific unlocked main-world pin, then verify the actual landing."""
+        from .device_travel import DeviceTravel
+        if not self._movement_enabled or not self._camera_enabled:
+            self._unsupported()
+        with self._lock, self.target.operation(), background_movement.stop_channel(self.target) as stop:
+            self.ensure_ready()
+            guard = WindowDrive(self, stop, hz=20)
+            trip = DeviceTravel(self, planner, check=guard.check, check_keys=guard.check_manual_keys,
+                                timeout_ms=timeout_ms, on_event=on_event)
+            return trip.to_pin(point_id)
+
     def navigate(self, planner, goal_cm, *, devices=(), hook_map=None, mode="observed", max_transfers=1,
-                 timeout_ms=120000, record=True, on_event=None, actor=None, link_ids=None, trial=None, via_devices=None):
-        """Plan from current feet, follow walks, confirm and use enabled devices, then replan."""
+                 timeout_ms=120000, record=True, on_event=None, actor=None, link_ids=None, trial=None, via_devices=None,
+                 fast_travel=True):
+        """Compare walking and unlocked pins, then navigate from live feet. Trials keep their origin."""
         from .device_travel import DeviceTravel
         if not self._movement_enabled or not self._camera_enabled:
             self._unsupported()
@@ -272,7 +291,8 @@ class SilverCitySession:
             return DeviceTravel(self, planner, check=guard.check, devices=devices, hook_map=hook_map,
                                 mode=mode, max_transfers=max_transfers, timeout_ms=timeout_ms,
                                 record=record, on_event=on_event, actor=actor, link_ids=link_ids,
-                                check_keys=guard.check_manual_keys).run(goal_cm, trial=trial, via_devices=via_devices)
+                                check_keys=guard.check_manual_keys, fast_travel=fast_travel).run(
+                                    goal_cm, trial=trial, via_devices=via_devices)
 
     def navigate_device(self, planner, kind, *, setup_id=None, direction=None, mode="observed",
                         goal_cm=None, max_walk_cm=25000, hook_map=None, timeout_ms=120000,

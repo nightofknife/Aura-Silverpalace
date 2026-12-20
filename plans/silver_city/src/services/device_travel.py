@@ -11,6 +11,7 @@ from .device_navigation import (MODES, RAPIDS, at_trigger, controlled, descent_c
                                 first_leg, forecast, in_zone, selection)
 from .drive_command import HANDOFF, Drive
 from .drive_look import PITCH_DPS, YAW_DPS, quantize_look
+from .fast_travel import FastTravelOptions, choose, project
 from .forward_window import angles
 from .interaction_landing import check_landing, _xyz
 from .route_follower import RouteFollower
@@ -55,7 +56,7 @@ class DeviceTravel:
 
     def __init__(self, session, planner, *, check, devices=(), hook_map=None, mode="observed",
                  max_transfers=1, timeout_ms=120000, record=True, on_event=None, actor=None,
-                 link_ids=None, check_keys=None):
+                 link_ids=None, check_keys=None, fast_travel=False):
         if (not isinstance(devices, (list, tuple)) or any(k not in MODES for k in devices)
                 or mode not in ("estimated", "observed") or type(max_transfers) is not int
                 or not 0 <= max_transfers <= 100 or type(timeout_ms) is not int or timeout_ms <= 0
@@ -68,6 +69,10 @@ class DeviceTravel:
                 planner.info[k] != hook_map.meta[k] for k in ("map_id", "map_version", "mesh_revision"))):
             raise ValueError("Hook travel needs a matching marker index")
         self.session, self.nav, self.index = session, planner, hook_map
+        if type(fast_travel) is not bool and not isinstance(fast_travel, FastTravelOptions):
+            raise ValueError("Expected a boolean or FastTravelOptions")
+        self.quick = FastTravelOptions() if fast_travel is True else fast_travel
+        self.teleport = self.travel_decision = None
         self.guard, self.listener, self.actor = check, on_event, actor
         self.check_keys = check_keys or check
         self.mode = mode
@@ -415,6 +420,76 @@ class DeviceTravel:
         self.emit("exit_plan", link_id=action["link_id"], **stats)
         return actual, settled, profiles if reused else None
 
+    def to_pin(self, point_id):
+        from .fast_travel_input import MapTravel, read_pins
+        if type(point_id) is not int or point_id <= 0:
+            raise ValueError("Expected a main-world pin ID")
+        self.check_keys()
+        state = self.stand()
+        ready, pins = read_pins(self.session.target.binding.pid)
+        pin = next((p for p in pins if p.id == point_id), None)
+        if not ready or pin is None or pin.unlocked is not True:
+            fail("fast_travel_unavailable", "No available main-world pin.", point_id=point_id)
+        pin = project(self.nav, pin)
+        if not pin:
+            fail("fast_travel_floor", "No unique walkable surface under the pin.", point_id=point_id)
+        try:
+            landed = MapTravel(self).run(pin, feet(state))
+        except TargetRuntimeError as exc:
+            if self.teleport:
+                exc.detail["teleport"] = self.teleport
+            raise
+        return dict(ok=True, stationary=True, background=True, system_input=False,
+                    after=landed["pose"], teleport=self.teleport)
+
+    def _departure(self, state, goal):
+        from .fast_travel_input import MapTravel, read_pins
+        origin = feet(state)
+        direct = None
+        # A completed short walk can already beat the map operation alone.
+        if dist(origin, goal) <= 701 * (self.quick.seconds + self.quick.min_saving):
+            direct = self.nav.plan(origin, goal, grounded=True, **self._heading(state), **self.options)
+            # A failed braking prediction on a short approach is not evidence
+            # that the goal is on a distant floor. Do not warp away for that.
+            near = direct
+            if direct.get("reason") == "no_feasible_prediction":
+                self.check()
+                near = self.nav.preview(origin, goal, grounded=True, capabilities=[], route_style="short")
+            if (near["status"] == "ok" and
+                    near["estimated_seconds"] <= self.quick.seconds + self.quick.min_saving):
+                self.travel_decision = dict(point_id=None, reason="short_walk", direct_s=near["estimated_seconds"],
+                                            cost_model=near.get("cost_model"))
+                self.emit("travel_choice", decision=self.travel_decision)
+                return state, direct
+        self.check_keys()
+        try:
+            ready, pins = read_pins(self.session.target.binding.pid)
+        except (OSError, ValueError) as exc:
+            ready, pins = False, ()
+            reason = type(exc).__name__
+        except TargetRuntimeError as exc:
+            if exc.code not in ("fast_travel_catalog", "fast_travel_unavailable"):
+                raise
+            ready, pins = False, ()
+            reason = exc.code
+        else:
+            reason = "unavailable"
+        if not ready:
+            self.travel_decision = dict(point_id=None, reason=reason)
+            self.emit("travel_choice", decision=self.travel_decision)
+            return state, direct
+        pin, direct, self.travel_decision = choose(
+            self.nav, origin, goal, pins, options=dict(self.options, max_transfers=self.limit), heading=self._heading(state),
+            travel=self.quick, check=self.check, allowed=self.allowed, direct=direct)
+        self.emit("travel_choice", decision=self.travel_decision)
+        if pin is None:
+            return state, direct
+        settled = MapTravel(self).run(pin, origin)
+        # No pre-load sampler, camera pose, corridor or route revision can be
+        # used to issue the next command. The caller replans from these feet.
+        self.check(settled)
+        return settled, None
+
     def run(self, goal_cm, *, trial=None, via_devices=None):
         if via_devices is not None and (
                 trial is not None or not isinstance(via_devices, (tuple, list)) or not 0 < len(via_devices) <= self.limit
@@ -422,8 +497,13 @@ class DeviceTravel:
                 or len(set(via_devices)) != len(via_devices)):
             raise ValueError("Expected distinct ordered device links within the trip limit")
         try:
-            return self._run(goal_cm, trial=trial, remaining=list(via_devices) if via_devices else None)
+            result = self._run(goal_cm, trial=trial, remaining=list(via_devices) if via_devices else None)
+            if self.travel_decision is not None:
+                result.update(travel_decision=self.travel_decision, teleport=self.teleport)
+            return result
         except TargetRuntimeError as exc:
+            if self.teleport:
+                exc.detail["teleport"] = self.teleport
             # A failed final walk must not look like permission to repeat F.
             # Keep unknown submissions separate from observed landings.
             if self.submitted:
@@ -462,8 +542,12 @@ class DeviceTravel:
         state = self.stand()
         self.emit("start", state=state)
         if trial is None:
-            route = self.nav.plan(feet(state), goal_cm, grounded=True, via_devices=remaining,
-                                  **self._heading(state), **self.options)
+            route = None
+            if self.quick and remaining is None and self.nav.info["map_id"] == "SP_OW_Main":
+                state, route = self._departure(state, goal_cm)
+            if route is None:
+                route = self.nav.plan(feet(state), goal_cm, grounded=True, via_devices=remaining,
+                                      **self._heading(state), **self.options)
         else:
             if (len(self.options["capabilities"]) != 1 or self.limit != 1 or not isinstance(trial, dict)
                     or set(trial) - {"setup_id", "direction", "max_walk_cm"}):
@@ -479,7 +563,8 @@ class DeviceTravel:
             self.check()
             self.emit("plan", route=route)
             if route["status"] != "ok":
-                fail("navigation_no_route", "No usable path to the requested goal.", status=route["status"])
+                fail("navigation_no_route", "No usable path to the requested goal.",
+                     **{k: route[k] for k in ("status", "reason", "endpoint") if k in route})
             actions = route["segments"][1::2]
             if remaining is not None and [m["link_id"] for m in actions] != remaining:
                 fail("navigation_scope", "The planned device order changed.", expected=remaining)
