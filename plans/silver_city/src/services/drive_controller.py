@@ -114,7 +114,8 @@ class DriveController:
         sample = state["sample"]
         keys = held["keys_since_ms"] if held else {}
         right, forward = (held["right"], held["forward"]) if held else (0., 0.)
-        state["command"] = dict(forward=forward, right=right, direction_active=bool(forward or right),
+        releasing = self.forward_axis and self.response.braking and held is not None
+        state["command"] = dict(forward=forward, right=right, direction_active=bool(forward or right) and not releasing,
                                 sprint_requested=forward == SPRINT if self.forward_axis else "left_shift" in keys,
                                 jump_requested="space" in keys,
                                 gait_at_start=self.initial or "unknown")
@@ -181,7 +182,8 @@ class DriveController:
             self.log.decide(state, cmd, "expired")
             return
         if self.forward_axis:
-            cmd = self.response.apply(cmd, state["support"]["gait"], state["sample"]["ms"])
+            cmd = self.response.apply(cmd, state["support"]["gait"], state["sample"]["ms"],
+                                      held=state["command"]["forward"])
         if cmd.revision > self.revision:
             self.seq = -1
         self.revision = cmd.revision
@@ -200,7 +202,7 @@ class DriveController:
         until = state["sample"]["ms"] + 150
         if cmd.expires_ms is not None:
             until = min(until, self.started+cmd.expires_ms)
-        decision = self.log.decide(state, cmd)
+        decision = self.log.decide(state, cmd, walk_release=self.forward_axis and self.response.braking)
         self.inputs.apply(cmd, decision=decision, until_ms=until, sprint=sprint, set_gait=set_gait, jump=jump)
 
     def _control(self, policy, duration_ms, phase="active", *, landing=None):
@@ -225,14 +227,23 @@ class DriveController:
         end = self.started + duration_ms
         self.inputs.start(end)
         index = 0
+        finishing = False
         try:
             while self.now() < end:
                 if state is not None:
                     self._progress(state)
-                    cmd = policy(deepcopy(state), self.now()-self.started)
+                    cmd = None if finishing else policy(deepcopy(state), self.now()-self.started)
                     self._check()
-                    if cmd is None or self.now() >= end:
+                    if self.now() >= end:
                         break
+                    if cmd is None:
+                        # A normal policy completion may use the remaining
+                        # lease to settle a walk. Never call the policy again.
+                        if not self.forward_axis or not self.response.can_finish_walk(
+                                state["support"]["gait"], state["command"]["forward"]):
+                            break
+                        finishing = True
+                        cmd = Drive(revision=max(0, self.revision))
                     if cmd is HANDOFF:
                         item = state.get("interaction") or {}
                         if (not self.capture_handoff or item.get("selection") != "selected"
@@ -242,6 +253,8 @@ class DriveController:
                     if not isinstance(cmd, Drive):
                         invalid("A drive policy must return Drive or None.")
                     self._apply(state, cmd)
+                    if finishing and not self.response.braking:
+                        break
                 index = max(index+1, ceil((self.now()-self.started)/self.period))
                 due = min(end, self.started+index*self.period)
                 # After a slow read, leave time for the next observation before
@@ -323,4 +336,5 @@ class DriveController:
     def _axis_report(self):
         if self.response is None:
             return {}
-        return dict(sprint_neutralizations=self.response.releases, sprint_wait_frames=self.response.frames)
+        return dict(sprint_neutralizations=self.response.releases, sprint_wait_frames=self.response.frames,
+                    walk_releases=self.response.walk_releases)

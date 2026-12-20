@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from plans.silver_city.src.services.drive_look import PROFILE, recording_gain, valid_look  # noqa: E402
-from plans.silver_city.src.services.forward_axis import PROFILE as AXIS_GAIT  # noqa: E402
+from plans.silver_city.src.services.forward_axis import PROFILE as AXIS_GAIT, WALK_RELEASE  # noqa: E402
 from plans.silver_city.src.services.motion_state import ground_speed_profile  # noqa: E402
 
 SCHEMA = ROOT / "docs/pre-design/movement-state.schema.json"
@@ -121,6 +121,10 @@ def read_episode(path):
             if not r["overlaps_input"]:
                 require(r["after_event"] == len(inputs), "Frame references the wrong input boundary")
                 require(set((r["held"] or {}).get("keys_since_ms", {})) == held, "Held-key mismatch")
+            snapshot = r["held"] or {}
+            decision = decisions.get(snapshot.get("decision"))
+            if decision and decision.get("walk_release") and snapshot.get("forward") == WALK_RELEASE:
+                r["walk_release"] = True
             frames.append(r)
             previous = sample
         elif r["kind"] == "decision":
@@ -136,6 +140,9 @@ def read_episode(path):
                         and cmd.get("gait") == "keep" and cmd.get("jump_id") is None
                         and type(cmd.get("forward")) in (float, int) and 0 <= cmd["forward"] <= 1,
                         "Invalid forward-axis decision")
+            if "walk_release" in r:
+                require(r["walk_release"] is True and gait_control == AXIS_GAIT and r["status"] == "accepted"
+                        and r["command"]["forward"] == WALK_RELEASE, "Invalid walk release")
             decisions[r["decision"]] = r
         elif r["kind"] == "input":
             op, value = r["operation"], r["value"]
@@ -148,6 +155,8 @@ def read_episode(path):
                 if op == "move":
                     require(isinstance(value, list) and len(value) == 2 and value[0] == 0
                             and value[1] in (0, d["command"]["forward"]), "Mismatched forward axis")
+                    if d.get("walk_release") and value[1] == WALK_RELEASE:
+                        r["walk_release"] = True
             if op in ("up", "down"):
                 require(r["result"] == "posted" and value in ALLOWED_KEYS and (value in held) == (op=="up"),
                         "Unmatched or duplicate key")
@@ -267,8 +276,10 @@ def responses(episode, horizons=()):
                 "grounded": s["support"]["grounded"],
                 "keys_ms": {k:round(f["ms"]-v,3) for k,v in held.get("keys_since_ms",{}).items()},
                 "axes": [held.get(k,0.) for k in ("right","forward","look_pitch","look_yaw")],
+                **({"walk_release": True} if a.get("walk_release") else {}),
             },
-            "actions": [{"at_ms":round(e["sent_ms"]-f["ms"],3), "operation":e["operation"], "value":e["value"]}
+            "actions": [{"at_ms":round(e["sent_ms"]-f["ms"],3), "operation":e["operation"], "value":e["value"],
+                         **({"walk_release": True} if e.get("walk_release") else {})}
                         for e in sorted(events, key=lambda e:e["sent_ms"])],
             "target": {
                 "delta_cm": _local([y-x for x,y in zip(p["feet_xyz_cm"],q["feet_xyz_cm"])],yaw),

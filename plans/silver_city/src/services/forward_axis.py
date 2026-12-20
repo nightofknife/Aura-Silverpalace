@@ -10,6 +10,10 @@ PROFILE = "pc_forward_axis.v1"
 WALK = 0.35
 RUN = 0.90
 SPRINT = 1.0
+# PC .36: a nonzero value in the movement dead zone lets the walk stop
+# begin before the input action is removed. A literal zero restores Run.
+WALK_RELEASE = 0.01
+WALK_RELEASE_MS = 100
 
 
 def axis_command(command):
@@ -30,20 +34,43 @@ def axis_command(command):
 class ForwardResponse:
     """Wait out a sprint that stays latched after the boost action was released.
 
-    On the PC an ordinary downshift can take two 20 Hz observations. If a
-    later sample still reports the sprint limit, holding even a small axis
-    sustains the sprint. Leave the axis neutral until a fresh base gait
-    appears. Never replay an old intent or send a second boost to cancel it.
+    A run downshift can take two observations. A walk request that is
+    repeated with sprint still active can carry the character through the
+    entire braking window at 701 cm/s. In that case release the axis on
+    the repeated request. Only resume from the latest command and feedback.
     """
 
     def __init__(self):
         self.boost = self.waiting = False
         self.lowered = None
+        self.walk_pending = False
         self.releases = 0
         self.frames = 0
+        self.release_until = None
+        self.walk_releases = 0
 
-    def apply(self, cmd, observed, ms):
+    @property
+    def braking(self):
+        return self.release_until is not None
+
+    def can_finish_walk(self, observed, held):
+        return observed == "walk" and (self.braking or WALK_RELEASE < held <= WALK)
+
+    def apply(self, cmd, observed, ms, *, held=0.):
         cmd = axis_command(cmd)
+        # A new command takes priority. Never start an axis from rest or
+        # soften a sprint neutralization, emergency stop or device handoff.
+        if cmd.forward or observed != "walk":
+            self.release_until = None
+        elif self.can_finish_walk(observed, held):
+            if not self.braking:
+                self.release_until = ms + WALK_RELEASE_MS
+                self.walk_releases += 1
+            if ms < self.release_until:
+                return replace(cmd, forward=WALK_RELEASE)
+            self.release_until = None
+        previous_walk = self.walk_pending
+        self.walk_pending = cmd.forward == WALK and observed == "sprint"
         if cmd.forward == SPRINT:
             self.boost, self.waiting, self.lowered = True, False, None
         elif self.boost:
@@ -51,7 +78,8 @@ class ForwardResponse:
                 self.lowered = ms
             elif observed in ("run", "walk"):
                 self.boost = self.waiting = False
-            elif observed == "sprint" and ms - self.lowered >= 110 and not self.waiting:
+            elif (observed == "sprint" and not self.waiting and
+                  (ms - self.lowered >= 110 or (previous_walk and self.walk_pending))):
                 self.waiting = True
                 self.releases += 1
             if self.waiting and cmd.forward:

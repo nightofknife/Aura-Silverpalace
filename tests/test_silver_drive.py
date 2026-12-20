@@ -232,6 +232,101 @@ class LeaseTests(unittest.TestCase):
         self.assertFalse(self.game.keys)
 
 class ForwardAxisTests(unittest.TestCase):
+    def test_short_walk_release_is_bounded_and_preserves_camera_and_revision(self):
+        from dataclasses import replace
+        from plans.silver_city.src.services.forward_axis import ForwardResponse
+
+        response = ForwardResponse()
+        stop = Drive(look_yaw=.27, look_pitch=-.04, revision=7, seq=20, expires_ms=600)
+        neutral = replace(stop, forward=.01)
+        self.assertEqual(response.apply(stop, "walk", 100, held=.35), neutral)
+        self.assertTrue(response.braking)
+        self.assertEqual(response.apply(stop, "walk", 153, held=.01), neutral)
+        self.assertEqual(response.apply(stop, "walk", 200, held=.01), stop)
+        self.assertFalse(response.braking)
+        self.assertEqual(response.apply(stop, "walk", 250, held=0.), stop)
+        self.assertEqual(response.walk_releases, 1)
+
+    def test_walk_release_never_starts_from_idle_or_overrides_boost_neutralization(self):
+        from plans.silver_city.src.services.forward_axis import ForwardResponse
+
+        for gait, held in [("walk", 0.), ("walk", .01), ("run", .35), ("sprint", .35),
+                           ("walk", .9), ("walk", 1.), (None, .35)]:
+            r = ForwardResponse()
+            self.assertEqual(r.apply(Drive(), gait, 30, held=held), Drive())
+            self.assertEqual(r.walk_releases, 0)
+        for new in (.35, .9, 1.):
+            r = ForwardResponse()
+            self.assertEqual(r.apply(Drive(), "walk", 10, held=.35).forward, .01)
+            self.assertEqual(r.apply(Drive(forward=new), "walk", 58, held=.01).forward, new)
+            self.assertFalse(r.braking)
+        r = ForwardResponse()
+        r.apply(Drive(), "walk", 5, held=.35)
+        self.assertEqual(r.apply(Drive(), "run", 45, held=.01).forward, 0.)
+        self.assertFalse(r.braking)
+
+    def test_forward_axis_walk_finishes_on_neutral_or_normal_callback_completion(self):
+        for end in (None, Drive()):
+            game = Game()
+            game.forward_axis = True
+            game.caps = 150
+            finished = False
+            def policy(state, ms):
+                nonlocal finished
+                if ms < 280:
+                    return Drive(forward=.35, revision=4)
+                if end is None:
+                    self.assertFalse(finished)
+                    finished = True
+                    return None
+                return Drive(revision=4) if ms < 520 else None
+            with self.subTest(end=end), TemporaryDirectory() as tmp:
+                report = DriveController(game, directory=tmp).run(policy, duration_ms=1800)
+                self.assertTrue(report["released"] and report["stationary"])
+                self.assertEqual(report["walk_releases"], 1)
+                self.assertEqual(game.calls, [("move", (0., x)) for x in (.35, .01, 0.)])
+                path = Path(report["recording"])
+                header, frames, inputs = read_episode(path)
+                self.assertEqual([e["value"][1] for e in inputs], [.35, .01, 0.])
+                self.assertTrue(inputs[1]["walk_release"])
+                exported = list(responses((header, frames, inputs)))
+                self.assertTrue(any(row["state"].get("walk_release") for row in exported))
+                self.assertTrue(any(action.get("walk_release") for row in exported for action in row["actions"]))
+                self.assertTrue(any(r["held"] and r["held"]["forward"] == .01 and
+                                    not r["state"]["command"]["direction_active"] for r in frames))
+                marks = [e for e in map(json.loads, path.read_text("utf8").splitlines()) if e.get("walk_release")]
+                self.assertTrue(marks and all(e["command"]["forward"] == .01 for e in marks))
+
+    def test_hard_stop_from_walk_does_not_insert_a_release_window(self):
+        game = Game()
+        game.forward_axis = True
+        game.caps = 150
+        def cancel(state, ms):
+            if ms >= 200:
+                raise TargetRuntimeError("movement_interrupted", "Esc")
+            return Drive(forward=.35)
+        with self.assertRaisesRegex(TargetRuntimeError, "Esc"):
+            DriveController(game).run(cancel, duration_ms=1600, record=False)
+        self.assertEqual(game.calls, [("move", (0., .35)), ("move", (0., 0.))])
+
+    def test_repeated_walk_after_boost_does_not_extend_confirmed_sprint(self):
+        from plans.silver_city.src.services.forward_axis import ForwardResponse
+
+        response = ForwardResponse()
+        boost = Drive(forward=1, sprint=True)
+        slow = Drive(forward=1, gait="walk", look_yaw=.2, look_pitch=-.03)
+        response.apply(boost, "run", 0)
+        # PC pin 11112401, times relative to the same sampler. The first
+        # downshift reached the game but the next fresh frame still read 701.
+        response.apply(boost, "sprint", 2649)
+        self.assertEqual(response.apply(slow, "sprint", 2704).forward, .35)
+        waiting = response.apply(slow, "sprint", 2750)
+        self.assertEqual((waiting.forward, waiting.look_yaw, waiting.look_pitch), (0., .2, -.03))
+        self.assertEqual(response.apply(slow, "sprint", 2804).forward, 0.)
+        self.assertEqual(response.apply(Drive(), "run", 2900).forward, 0.)
+        self.assertEqual(response.apply(slow, "run", 2950).forward, .35)
+        self.assertEqual((response.releases, response.frames), (1, 2))
+
     def test_long_sprint_latch_releases_axis_until_the_next_base_gait(self):
         from plans.silver_city.src.services.forward_axis import ForwardResponse
         response = ForwardResponse()

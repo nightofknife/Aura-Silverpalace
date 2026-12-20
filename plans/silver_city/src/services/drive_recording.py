@@ -112,12 +112,13 @@ class DriveLog:
                 self._rows.append(dict(kind="frame", phase=phase, state=state, held=held, after_event=prior_events,
                                        overlaps_input=changed, usable=usable))
 
-    def decide(self, state, command, status="accepted"):
+    def decide(self, state, command, status="accepted", *, walk_release=False):
         self.decisions += 1
         self.dropped += status != "accepted"
         if self.path:
             self._add(dict(kind="decision", decision=self.decisions, based_on=state["sample"]["seq"],
-                           ms=round(self.now(), 3), status=status, command=asdict(command)))
+                           ms=round(self.now(), 3), status=status, command=asdict(command),
+                           **({"walk_release": True} if walk_release else {})))
         return self.decisions
 
     def finish(self, error, **result):
