@@ -5,13 +5,14 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 SOURCE = Path(__file__).resolve().parent
 ROOT = SOURCE.parents[1]
 
 
-def compile_source(src: Path, out: Path, shared=False):
+def compile_source(src: Path, out: Path, shared=False, *, portable=False):
     src, out = Path(src).resolve(), Path(out).resolve()
     out.parent.mkdir(exist_ok=True, parents=True)
     env = os.environ.copy()
@@ -33,7 +34,7 @@ def compile_source(src: Path, out: Path, shared=False):
             cl = None
         if cl:
             cmd = [str(cl), "/nologo", "/O2", "/EHsc", "/std:c++17", "/utf-8", "/MT",
-                   "/arch:AVX2", "/fp:precise", "/DNOMINMAX", "/I"+str(SOURCE),
+                   *([] if portable else ["/arch:AVX2"]), "/fp:precise", "/DNOMINMAX", "/I"+str(SOURCE),
                    str(src), "/Fe"+str(out)] + (["/LD"] if shared else [])
         else:
             # The ziglang wheel includes the Windows GNU target and C++ runtime.
@@ -42,7 +43,7 @@ def compile_source(src: Path, out: Path, shared=False):
                 raise FileNotFoundError("Install Visual C++ x64 with Windows SDK or pip install ziglang==0.14.1")
             zig = Path(spec.origin).with_name("zig.exe")
             cmd = [str(zig), "c++", "-target", "x86_64-windows-gnu", "-std=c++17",
-                   "-O2", "-mavx2", "-mfma", "-ffp-contract=off", "-DNOMINMAX",
+                   "-O2", *([] if portable else ["-mavx2", "-mfma"]), "-ffp-contract=off", "-DNOMINMAX",
                    "-I", str(SOURCE), str(src), "-o", str(out)] + (["-shared"] if shared else [])
     else:
         cmd = [env.get("CXX", "c++"), "-std=c++17", "-O3", "-march=native", "-pthread",
@@ -55,6 +56,11 @@ def compile_source(src: Path, out: Path, shared=False):
 
 
 def library():
+    if getattr(sys, "frozen", False):
+        dll = SOURCE / "sim.dll"
+        if not dll.is_file():
+            raise FileNotFoundError("红藤推理库缺失，请重新完整解压助手。")
+        return dll
     h = hashlib.sha256()
     for part in [Path(__file__), SOURCE/'learn.cpp', *sorted(SOURCE.glob('*.hpp'))]:
         h.update(part.read_bytes())

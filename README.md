@@ -6,10 +6,15 @@
 
 | 路径 | 职责 |
 | --- | --- |
+| [桌面助手](desktop/README.md) | 首页或“大世界 → 自动战斗”可启动关卡历练或接手当前战斗。历练按目标份数优先双倍领奖。 |
 | `packages/aura_core` | 加载 YAML 任务和服务，调度、取消、记录任务执行 |
 | `packages/aura_game` | 在进程内或子进程中运行任务，读取目标状态和画面 |
 | `plans/aura_base` | 输入映射、截图接口、OpenCV 模板匹配、ONNX OCR、识别结果与输入的同步 |
 | `plans/silver_city` | 白银之城配置、桥接状态入口，以及后续该游戏的适配和任务 |
+| [历练关卡导航](docs/pc-dungeon-navigation.md) | `tasks:dungeon_navigation.yaml` 从大世界打开历练，按完整名称或编号前往入口。目标留空可查看当前角色的关卡目录。 |
+| [大世界历练](docs/pc-daily-preparation.md) | 日常筹备、潜质探索、行装整顿、手法积累共 24 关。桌面助手可选难度、按份数连续挑战。单次 YAML 任务保留一阶和 1 倍或 2 倍领奖。 |
+| [单角色自动战斗](docs/pc-auto-combat.md) | 任务 `tasks:auto_combat.yaml` 用当前角色追击、释放技能和普攻，优先格挡或闪避。支持只读观察。 |
+| [自动格挡、闪避与打断](docs/research/pc-combat-defense.md) | 任务 `tasks:auto_defense.yaml` 按敌人预警和接近距离选择动作，三项可独立开关，支持只读观察和离线回放。 |
 | [大世界宝箱地图与开箱进度](docs/chest-atlas.md) | 导出宝箱 XYZ 和获取条件，读取当前角色进度，过滤已开箱并保留状态未知的点位。 |
 | [PC 连续跟线](docs/research/pc-forward-policy.md) | 从前方 12 米的三维路线选择步态和镜头转向，沿线纠偏，分别检查到达、停稳和终点视角。 |
 | [PC 移动模拟器](plans/silver_city/pc_motion/README.md) | 复现键鼠输入、角色步态和镜头响应，对照实测轨迹，支持离线训练与回放。 |

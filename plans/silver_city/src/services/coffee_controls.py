@@ -6,6 +6,7 @@ The only order actions are clicks on the visible cards and the Next button.
 import re
 from dataclasses import dataclass
 
+from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from .bridge_io import exchange
 from . import umg_query
@@ -38,6 +39,9 @@ class PeakGoal:
 
 
 def request(target, script, *, write=False):
+    scope = current_operation_scope()
+    if scope is not None:
+        scope.checkpoint()
     target.ensure_valid()
     if target.is_foreground() or target.is_minimized():
         raise TargetRuntimeError("coffee_background", "游戏需要失焦且未最小化。")

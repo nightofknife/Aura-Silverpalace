@@ -1,0 +1,30 @@
+meta:
+  role: user_task
+  domain: 自动战斗
+  title: 单角色自动战斗
+  description: 从战斗中启动，靠近目标后优先使用绝技和技能，空档普攻，黄光优先格挡、红光闪避。换人、打开菜单或脱战即停止。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - {name: duration_s, title: 最长秒数, type: number, strict_integer: true, min: 1, max: 3600, default: 300}
+    - {name: auto_parry, title: 自动格挡, type: boolean, default: true}
+    - {name: auto_dodge, title: 自动闪避, type: boolean, default: true}
+    - {name: auto_skill, title: 自动释放技能, type: boolean, default: true}
+    - {name: auto_ultimate, title: 自动释放绝技, type: boolean, default: true}
+    - {name: reach_cm, title: 进攻距离（厘米）, type: number, strict_integer: true, min: 100, max: 1500, default: 200, description: 超出该距离会向敌人靠近，按角色实际攻击距离设置。}
+    - {name: observe_only, title: 只读观察, type: boolean, default: false, description: 只计算动作，不按键或移动。}
+    - {name: record, title: 保存战斗记录, type: boolean, default: false}
+steps:
+  fight:
+    action: auto_combat
+    params:
+      duration_s: "{{ inputs.duration_s }}"
+      auto_parry: "{{ inputs.auto_parry }}"
+      auto_dodge: "{{ inputs.auto_dodge }}"
+      auto_skill: "{{ inputs.auto_skill }}"
+      auto_ultimate: "{{ inputs.auto_ultimate }}"
+      reach_cm: "{{ inputs.reach_cm }}"
+      observe_only: "{{ inputs.observe_only }}"
+      record: "{{ inputs.record }}"
+returns:
+  combat: "{{ nodes.fight.output }}"

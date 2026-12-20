@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLAN = ROOT / 'plans/silver_city'
 OUT = ROOT / 'dist/silver_city/collection-atlas'
 sys.path.insert(0, str(ROOT))
+from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from plans.silver_city.src.services.bridge_io import exchange
 from plans.silver_city.src.services.tab_hook_backend import find_game_pids
 
@@ -121,6 +122,9 @@ return table.concat(result)..'|'..table.concat(progress,';')
 
 
 def read(pid, query):
+    scope = current_operation_scope()
+    if scope is not None:
+        scope.checkpoint()
     line = ('E 1500 ' + ' '.join(query.splitlines()) + '\n').encode()
     reply = exchange(pid, line, operation='collection_progress', kind='collection',
                      timeout_ms=2500, mutating=False)

@@ -1,0 +1,171 @@
+"""Desktop boundaries: no window creation, live calls, input or account access."""
+import json
+from pathlib import Path
+from threading import Event
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from desktop import atlas, training, worker
+from plans.silver_city.src.services.combat.solo import SoloOptions
+from packages.aura_core.scheduler.operation_scope import OperationScope
+from plans.silver_city.src.services import coffee_controls
+
+
+@pytest.mark.parametrize("name,mode,expected", [
+    ("coffee","自动打关",False), ("coffee","自动刷任务",True), ("coffee","峰值营业刷分",False),
+    ("vine","通关模式",False), ("vine","单局模式",False), ("vine","领奖模式",True),
+])
+def test_modes_require_explicit_cost_confirmation(name, mode, expected):
+    args = {"mode":mode}
+    if expected:
+        with pytest.raises(ValueError):
+            worker.check_input(name, args)
+    assert worker.check_input(name, args, expected)["mode"] == mode
+
+
+@pytest.mark.parametrize("name,args", [
+    ("coffee",{"stage":True}), ("coffee",{"times":-1}), ("coffee",{"target":0}),
+    ("vine",{"stage":200}), ("vine",{"auto_retry":1}), ("vine",{"copies":101}),
+    ("resume",{"copies":1}), ("check",{"code":"x"}), ("unknown",{}),
+])
+def test_reject_bad_request_before_connection(name, args):
+    with patch.object(worker,"probe",side_effect=AssertionError), pytest.raises(ValueError):
+        worker.execute(dict(command=name,args=args,confirmed=True))
+
+
+def test_peak_claim_needs_boolean_approval():
+    args={"mode":"峰值营业刷分","settlement":"领取","metric":"分数","target":3000}
+    with pytest.raises(ValueError):
+        worker.check_input("coffee",args,1)
+    assert worker.check_input("coffee",args,True)["target"]==3000
+
+
+TRAINING = dict(category="手法积累",stage="英雄的道路",difficulty=3,target=3)
+
+
+def test_combat_catalog_and_consumption_confirmation():
+    catalog = training.catalog()
+    assert [len(stages) for stages in catalog["categories"].values()] == [3,7,8,6]
+    assert "重案回顾" not in catalog["categories"] and catalog["price"] == 30
+    assert catalog["tiers"][2] == "三阶"
+    for confirmed in (None, False, 1, "true"):
+        with pytest.raises(ValueError):
+            worker.check_input("training",TRAINING,confirmed)
+    assert worker.check_input("training",TRAINING,True) == dict(TRAINING, options=SoloOptions())
+
+
+@pytest.mark.parametrize("changes", [
+    {"category":"日常筹备"}, {"category":"重案回顾"}, {"stage":"永恒与瞬息"}, {"stage":1},
+    {"target":0}, {"target":True}, {"target":"3"}, {"target":3.0}, {"target":2**31},
+    {"difficulty":True}, {"difficulty":0}, {"difficulty":7}, {"auto_parry":1}, {"auto_dodge":"false"},
+    {"multiplier":2}, {"times":3}, {"auto_interrupt":True}, {"node":"other"},
+])
+def test_training_rejects_invalid_values_before_connection(changes):
+    with patch.object(worker,"probe",side_effect=AssertionError), pytest.raises(ValueError):
+        worker.execute(dict(command="training",args={**TRAINING,**changes},confirmed=True))
+
+
+def test_current_fight_cannot_enter_or_claim_a_training_stage():
+    with pytest.raises(ValueError):
+        worker.check_input("combat",TRAINING,True)
+    session=MagicMock()
+    session.target.binding.pid=17
+    session.target.is_minimized.return_value=session.target.is_foreground.return_value=False
+    with patch.object(worker,"probe",return_value=dict(connected=True,pid=17)), \
+            patch.object(training.SilverCityBridgeAdapter,"open_session",return_value=session), \
+            patch.object(training,"run_training",side_effect=AssertionError), \
+            patch.object(training,"run_solo",return_value=dict(reason="outside_fight",frames=13,sent={})) as solo:
+        result=worker.execute(dict(command="combat",args=dict(auto_dodge=False)))
+    assert "未操作领奖" in result["message"]
+    assert solo.call_args.args[1] == SoloOptions(auto_dodge=False)
+    session.close.assert_called_once()
+
+
+def test_worker_reports_partial_rewards_and_does_not_require_vine_runtime():
+    session=MagicMock()
+    session.target.binding.pid=73
+    session.target.is_minimized.return_value=session.target.is_foreground.return_value=False
+    def run(s, **kw):
+        assert s is session and kw["options"]==SoloOptions(auto_ultimate=False)
+        assert kw["target"]==3 and kw["stage"]=="英雄的道路" and kw["difficulty"]==3
+        kw["progress"](dict(phase="settled",copies=2,target=3,energy_spent=60,rounds=1,multiplier=2))
+        return dict(reason="insufficient_energy",rounds=1,energy_spent=60,copies=2,target=3)
+    with patch.object(worker,"probe",return_value=dict(connected=True,pid=73)), \
+            patch.object(training.SilverCityBridgeAdapter,"open_session",return_value=session), \
+            patch.object(worker,"runtime",side_effect=AssertionError), \
+            patch.object(training,"run_training",side_effect=run),patch.object(worker,"send") as emit:
+        result=worker.execute(dict(command="training",args=dict(TRAINING,auto_ultimate=False),confirmed=True))
+    assert "2/3" in emit.call_args.kwargs["message"]
+    assert "精力不足" in result["message"] and "60 精力" in result["message"]
+    session.close.assert_called_once()
+
+
+def test_status_includes_bridge_denial():
+    probe=MagicMock()
+    probe.return_value.status.return_value={"target_pid":123,"reason":"bridge_access_denied",
+                                           "version":"1.0.0.36","available":False}
+    with patch.object(worker,"SilverInfoService",probe):
+        s=worker.execute(dict(command="status"))
+        assert s["pid"]==123 and not s["connected"] and s["reason"]=="bridge_access_denied"
+
+
+def test_stop_before_start_and_in_coffee():
+    stop=Event()
+    stop.set()
+    with patch.object(worker,"probe",side_effect=AssertionError):
+        assert worker.run_one(dict(command="coffee"),stop)[0]=="stopped"
+    stop.clear()
+    with patch.object(coffee_controls,"exchange",side_effect=AssertionError):
+        with OperationScope(cancel_check=stop.is_set).activate():
+            stop.set()
+            with pytest.raises(worker.asyncio.CancelledError):
+                coffee_controls.request(None, "no request", write=True)
+
+
+def test_resume_only_skips():
+    game=MagicMock()
+    target=MagicMock()
+    target.binding.pid=32
+    target.is_minimized.return_value=target.is_foreground.return_value=False
+    row={"round_id":10110}
+    game.resume_saved.return_value=[row]
+    with patch.object(worker,"probe",return_value={"connected":True,"pid":32}), \
+            patch.object(worker,"runtime"),patch.object(worker.SilverCityWindow,"create",return_value=target), \
+            patch.object(worker,"RedVineTask",return_value=game):
+        assert worker.execute({"command":"resume"})["claims"]==0
+        game.finish.assert_called_once_with(row,0)
+        game.run.assert_not_called()
+
+
+def test_chests_ambiguous_sizes_and_conflicts_stay_visible():
+    rows = [dict(id=i,block_id=10,kind=k,source="箱体") for i,k in enumerate(["a","a","b","c"])]
+    progress={(10,11):(1,2),(10,13):(1,1),(10,14):(1,1)}
+    report=atlas.annotate_boxes(rows,"3133",progress)
+    assert report["opened_ids"]==[0] and report["unknown_ids"]==[2,3]
+    assert atlas.annotate_boxes(rows,"3?33",progress)["excluded"]==0
+    assert atlas.annotate_boxes(rows,"3333",progress)["excluded"]==0
+    assert atlas.annotate_boxes(rows,"3133",{})["excluded"]==0
+
+
+def test_maps_roundtrip_from_bundled_coordinates(tmp_path):
+    source=json.loads((worker.PLAN/"data/collection-atlas/coordinates.json").read_text("utf8"))
+    folder=tmp_path/"地图"
+    folder.mkdir()
+    for key,title in atlas.NAMES.items():
+        payload=atlas.static_data(source,key)
+        (folder/(title+".html")).write_text(atlas.PREFIX+atlas.encode(payload)+"</script>",encoding="utf8")
+    def read_collections(_,items,rumors):
+        return ["A"]*len(items)+["N"]*len(rumors),{}
+    with patch.object(atlas.silver_collections,"capture",read_collections):
+        info=atlas.refresh(tmp_path,"collections",0)
+        assert info["total"]==info["remaining"]==3052
+    with patch.object(atlas.silver_chests,"read_snapshot",return_value=("1"*416,{})):
+        info=atlas.refresh(tmp_path,"chests",0)
+        assert info["remaining"]==416 and info["unknown"]==0
+    current=tmp_path/"本地数据/宝箱地图·当前进度.html"
+    snapshot=current.read_bytes()
+    with patch.object(atlas.silver_chests,"read_snapshot",return_value=("?"*416,{})),pytest.raises(ValueError):
+        atlas.refresh(tmp_path,"chests",0)
+    assert current.read_bytes()==snapshot
+    assert all("snapshot" not in atlas.load(f)[1] for f in folder.glob("*.html"))

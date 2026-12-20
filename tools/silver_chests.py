@@ -12,8 +12,8 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / 'plans/silver_city/reproduction/python'))
-from export_chest_atlas import OUT, PLAN, records
+PLAN = ROOT / 'plans/silver_city'
+OUT = ROOT / 'dist/silver_city/chest-atlas'
 from plans.silver_city.src.services.bridge_io import exchange
 from plans.silver_city.src.services.tab_hook_backend import find_game_pids
 
@@ -83,6 +83,9 @@ def read_snapshot(pid, chests):
 
 
 def sequence_ids():
+    # The packaged reader uses only read_snapshot and does not ship the extractor.
+    sys.path.insert(0, str(PLAN / 'reproduction/python'))
+    from export_chest_atlas import records
     groups = {}
     for suffix in ('four', 'morgue', 'dayfair'):
         sequences = {dict(row)[1]: row for row in records('p_regionsequencetable_' + suffix)}

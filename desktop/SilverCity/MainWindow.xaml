@@ -1,0 +1,61 @@
+<Window x:Class="Aura.SilverCity.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="白银之城助手" Width="1070" Height="766" MinWidth="854" MinHeight="550"
+ WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI" FontSize="14"
+ Foreground="{StaticResource Ink}" Background="#F5F8F7" UseLayoutRounding="True"
+ TextOptions.TextFormattingMode="Display">
+  <Grid Background="#F5F8F7">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="198"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Background="#132F32">
+      <DockPanel Margin="14,0">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="11,28,0,27">
+          <Viewbox Height="39" Width="39" Margin="0,0,11,0">
+            <Canvas Width="44" Height="44">
+              <Path Fill="#B3E1CE" Data="M22,0 L26,12 22,17 18,12Z M22,18 L37,24 22,30 7,24Z M22,31 L28,29 22,44 16,29Z"/>
+              <Path Stroke="#B3E1CE" StrokeThickness="2.6" Data="M4,14L4,30 15,37 M40,14L40,30 29,37 M8,4L12,19 M36,4L32,19"/>
+            </Canvas>
+          </Viewbox>
+          <StackPanel><TextBlock Foreground="White" FontSize="19" FontWeight="Bold" Text="白银之城"/>
+            <TextBlock Foreground="#AED2C8" FontSize="12" Text="游戏助手" Margin="1,1,0,0"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" x:Name="BottomNav" Margin="0,8,0,16"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Nav"/></ScrollViewer>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <DockPanel Margin="32,26,32,19">
+        <Button x:Name="Refresh" DockPanel.Dock="Right" VerticalAlignment="Top" Padding="12,8" Click="Refresh_Click" ToolTip="重新检查游戏连接">
+          <StackPanel Orientation="Horizontal">
+            <Ellipse x:Name="Light" Width="7" Height="7" Fill="#8FA2A1" VerticalAlignment="Center"/>
+            <TextBlock x:Name="LinkText" Text="正在检测" Margin="8,0,11,0" FontSize="13"/>
+            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE72C;"/>
+          </StackPanel>
+        </Button>
+        <StackPanel Margin="0,0,14,0">
+          <TextBlock x:Name="Heading" FontWeight="Bold" FontSize="26"/>
+          <TextBlock x:Name="Description" Margin="0,7,0,0" FontSize="13" Foreground="{StaticResource Muted}"/>
+        </StackPanel>
+      </DockPanel>
+      <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="Body" Margin="32,4,32,24"/>
+      </ScrollViewer>
+      <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0">
+        <StackPanel>
+          <ProgressBar x:Name="BusyBar" Foreground="#278279" Background="Transparent" BorderThickness="0" Height="3" Visibility="Hidden"/>
+          <DockPanel Margin="30,11,30,14">
+            <Button DockPanel.Dock="Right" x:Name="Stop" IsEnabled="False" Padding="18,9" Click="Stop_Click"
+                ToolTip="请求停止并等待释放输入" Content="停止任务" Foreground="#AB443A" BorderBrush="#E1B6B0"/>
+            <TextBlock DockPanel.Dock="Right" x:Name="Elapsed" FontFamily="Consolas" FontSize="16" Margin="16,0,20,0" Foreground="#516E6C" Text="00:00"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="Job" Text="当前没有运行中的任务" FontSize="14" FontWeight="DemiBold"/>
+              <TextBlock x:Name="Hint" Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </DockPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

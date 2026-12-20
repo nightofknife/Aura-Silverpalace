@@ -268,6 +268,39 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(exc.exception.code, "movement_watchdog")
         self.assertFalse(self.keyboard._held_keys)
 
+    def test_continuous_hold_preserves_shared_keys_and_expires_without_renewal(self):
+        with patch.object(transport, "monotonic", return_value=1.) as clock:
+            self.axes.start(0, 1, 160)
+            for i in range(1, 15):
+                clock.return_value = 1 + i * .1
+                self.assertTrue(self.axes.renew_direction(0, 1))
+            self.assertTrue(self.axes.renew_direction(*Move(forward=1, right=1).axes))
+            self.assertTrue(self.axes.renew_direction(1, 0))
+            self.assertEqual(self.keyboard._post.call_args_list, [call(87, True), call(68, True), call(87, False)])
+            clock.return_value += .17
+            self.assertFalse(self.axes.renew_direction(1, 0))
+            self.assertFalse(self.axes.renew_direction(0, 1))
+            self.assertEqual(self.keyboard._post.call_args_list[-1], call(68, False))
+            self.assertFalse(self.keyboard._held_keys)
+
+    def test_failed_turn_releases_only_keys_owned_by_pursuit(self):
+        self.keyboard.key_down("d")
+        self.axes.start(0, 1, 500)
+        with self.assertRaises(TargetRuntimeError):
+            self.axes.renew_direction(*Move(forward=1, right=1).axes)
+        self.assertEqual(self.keyboard._held_keys, {68})
+        self.assertEqual(self.keyboard._post.call_args_list, [call(68, True), call(87, True), call(87, False)])
+
+    def test_silent_stream_releases_a_renewed_direction_without_another_poll(self):
+        up = Event()
+        self.keyboard._post.side_effect = lambda vk, down: up.set() if not down else None
+        self.axes.start(0, 1, 160)
+        self.assertTrue(self.axes.renew_direction(0, 1))
+        self.assertTrue(up.wait(1.5))
+        self.assertFalse(self.axes.renew_direction(0, 1))
+        self.assertEqual(self.keyboard._post.call_args_list, [call(87, True), call(87, False)])
+        self.assertFalse(self.keyboard._held_keys)
+
     def test_failed_start_releases_only_our_keys(self):
         self.keyboard.key_down("d")
         with self.assertRaises(TargetRuntimeError):

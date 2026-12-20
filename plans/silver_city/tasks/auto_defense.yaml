@@ -1,0 +1,28 @@
+meta:
+  role: user_task
+  domain: 自动战斗
+  title: 自动格挡、闪避与打断
+  description: 从战斗中启动。黄光优先格挡，红光闪避，蓝光尝试打断。打开菜单或脱战即停止。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - {name: duration_s, title: 持续秒数, type: number, strict_integer: true, min: 1, max: 3600, default: 90}
+    - {name: auto_parry, title: 自动格挡, type: boolean, default: true, description: 黄光接近时优先格挡。}
+    - {name: auto_dodge, title: 自动闪避, type: boolean, default: true, description: 红光或格挡不可用时闪避。}
+    - {name: auto_interrupt, title: 蓝光打断, type: boolean, default: true, description: 只在蓝光时尝试打断。}
+    - {name: observe_only, title: 只读观察, type: boolean, default: false, description: 记录决策，不发送按键。}
+    - {name: record, title: 保存战斗回放数据, type: boolean, default: false, description: 保存逐帧预警、距离、决策和按键回执。}
+
+steps:
+  react:
+    action: auto_defense
+    params:
+      duration_s: "{{ inputs.duration_s }}"
+      auto_parry: "{{ inputs.auto_parry }}"
+      auto_dodge: "{{ inputs.auto_dodge }}"
+      auto_interrupt: "{{ inputs.auto_interrupt }}"
+      observe_only: "{{ inputs.observe_only }}"
+      record: "{{ inputs.record }}"
+
+returns:
+  defense: "{{ nodes.react.output }}"

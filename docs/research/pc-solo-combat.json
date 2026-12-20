@@ -1,0 +1,136 @@
+{
+  "client": "1.0.0.36",
+  "hero": 1001,
+  "field_skill_check": {
+    "key": "E",
+    "cast_id": 10011051,
+    "first_seen_ms": 70,
+    "range_cm": 407.6,
+    "enemy_hp_pct": [
+      47.067,
+      33.534
+    ]
+  },
+  "field": {
+    "reach_cm": 200,
+    "stop": "outside_fight",
+    "seconds": 7.601,
+    "frames": 345,
+    "approach_pulses": 6,
+    "keys": {
+      "ultimate": 1,
+      "attack": 1
+    },
+    "enemy_hp_pct": [
+      33.534,
+      0.0
+    ],
+    "hero_hp": [
+      5251,
+      5251
+    ],
+    "hit_counter": [
+      36,
+      36
+    ],
+    "mode_checks_off": true,
+    "changes_in_replay_after_fix": []
+  },
+  "dungeon": {
+    "title": "护卫的刚韧·二阶",
+    "enemy_level": 32,
+    "displayed_cost": 30,
+    "actual_cost": null,
+    "claim_action_sent": false,
+    "segments": [
+      {
+        "reach_cm": 200,
+        "stop": "approach_stalled",
+        "seconds": 14.369,
+        "frames": 636,
+        "approach_pulses": 47,
+        "keys": {
+          "ultimate": 1,
+          "attack": 13,
+          "skill": 6
+        },
+        "enemy_hp_pct": [
+          100.0,
+          41.612
+        ],
+        "hero_hp": [
+          4321,
+          4321
+        ],
+        "hit_counter": [
+          10,
+          10
+        ],
+        "mode_checks_off": true,
+        "changes_in_replay_after_fix": [
+          {
+            "at_ms": 14351,
+            "before": null,
+            "now": "approach"
+          }
+        ]
+      },
+      {
+        "reach_cm": 415,
+        "stop": "approach_stalled",
+        "seconds": 4.91,
+        "frames": 229,
+        "approach_pulses": 27,
+        "keys": {
+          "dodge": 1
+        },
+        "enemy_hp_pct": [
+          41.612,
+          41.612
+        ],
+        "hero_hp": [
+          2441,
+          2201
+        ],
+        "hit_counter": [
+          19,
+          20
+        ],
+        "mode_checks_off": true,
+        "changes_in_replay_after_fix": [
+          {
+            "at_ms": 4890,
+            "before": null,
+            "now": "approach"
+          }
+        ]
+      },
+      {
+        "reach_cm": 1050,
+        "stop": "outside_fight",
+        "seconds": 10.206,
+        "frames": 417,
+        "approach_pulses": 0,
+        "keys": {
+          "skill": 5,
+          "attack": 27,
+          "parry": 2
+        },
+        "enemy_hp_pct": [
+          41.612,
+          0.0
+        ],
+        "hero_hp": [
+          569,
+          569
+        ],
+        "hit_counter": [
+          29,
+          29
+        ],
+        "mode_checks_off": true,
+        "changes_in_replay_after_fix": []
+      }
+    ]
+  }
+}

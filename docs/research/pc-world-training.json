@@ -1,0 +1,209 @@
+{
+  "client": "1.0.0.36",
+  "date": "2026-12-20",
+  "difficulty": 1,
+  "multiplier": 1,
+  "energy_budget": 272,
+  "energy_spent": 270,
+  "energy_remaining_at_end": 3,
+  "staged_notes": {
+    "20401": "寻路报告不在终点通道，确认领奖提示后接续原局。弹窗打开时文字未就绪，复核后领取。",
+    "20601": "蓝光攻击提示中断后接续原局。领奖按钮受回血提示遮挡，确认未提交后在原弹窗领取。"
+  },
+  "cursor_observation": {
+    "before": "领取弹窗打开期间，两个采样器观察到同一次 719 像素的跳转，落点为后台游戏窗口中心。",
+    "after": "连续 7 关期间，每约 6 毫秒采样，中心容差 3 像素。有两段 UAC 切换期无法采样。",
+    "sampling_iterations": 62318,
+    "center_observed": false,
+    "game_foreground_observed": false,
+    "confined_to_client_observed": false
+  },
+  "runs": [
+    {
+      "category": "潜质探索",
+      "name": "燃烧实验",
+      "group_id": 20601,
+      "level_id": 206011,
+      "point_id": 11132481,
+      "run": "staged",
+      "combat_s": [
+        39.75,
+        10.579
+      ],
+      "approach": "navigation_no_route",
+      "return": "settled",
+      "energy_before_claim": 272,
+      "energy_after": 242,
+      "items": {
+        "1": 1600,
+        "770004": 150,
+        "11740001": 2
+      }
+    },
+    {
+      "category": "行装整顿",
+      "name": "狼王的狩猎",
+      "group_id": 20401,
+      "level_id": 204011,
+      "point_id": 1112462,
+      "run": "staged",
+      "combat_s": [
+        71.985
+      ],
+      "approach": "settled",
+      "return": "navigation_goal_layer",
+      "energy_before_claim": 242,
+      "energy_after": 212,
+      "items": {
+        "1": 500,
+        "770004": 150,
+        "71201061": 1,
+        "71201064": 1,
+        "71201132": 1,
+        "71201134": 1,
+        "71202061": 1,
+        "71202132": 1
+      }
+    },
+    {
+      "category": "手法积累",
+      "name": "护卫的刚韧",
+      "group_id": 20302,
+      "level_id": 203021,
+      "point_id": 11132402,
+      "run": "continuous",
+      "combat_s": [
+        9.214
+      ],
+      "approach": "prompt",
+      "return": "navigation_no_route",
+      "energy_before_claim": 212,
+      "energy_after": 182,
+      "items": {
+        "1": 1600,
+        "770004": 150,
+        "11402001": 16
+      }
+    },
+    {
+      "category": "潜质探索",
+      "name": "重力实验",
+      "group_id": 20604,
+      "level_id": 206041,
+      "point_id": 11252402,
+      "run": "continuous",
+      "combat_s": [
+        9.698
+      ],
+      "approach": "settled",
+      "return": "navigation_no_route",
+      "energy_before_claim": 183,
+      "energy_after": 153,
+      "items": {
+        "1": 1600,
+        "770004": 150,
+        "11740004": 1
+      }
+    },
+    {
+      "category": "手法积累",
+      "name": "亡者的谕示",
+      "group_id": 20304,
+      "level_id": 203041,
+      "point_id": 1242461,
+      "run": "continuous",
+      "combat_s": [
+        8.201
+      ],
+      "approach": "settled",
+      "return": "settled",
+      "energy_before_claim": 153,
+      "energy_after": 123,
+      "items": {
+        "1": 1600,
+        "770004": 150,
+        "11404001": 16
+      }
+    },
+    {
+      "category": "潜质探索",
+      "name": "纯化实验",
+      "group_id": 20606,
+      "level_id": 206061,
+      "point_id": 11412402,
+      "run": "continuous",
+      "combat_s": [
+        11.827
+      ],
+      "approach": "settled",
+      "return": "navigation_no_route",
+      "energy_before_claim": 123,
+      "energy_after": 93,
+      "items": {
+        "1": 1600,
+        "770004": 150,
+        "11740006": 2
+      }
+    },
+    {
+      "category": "手法积累",
+      "name": "英雄的道路",
+      "group_id": 20301,
+      "level_id": 203011,
+      "point_id": 1112461,
+      "run": "continuous",
+      "combat_s": [
+        8.658
+      ],
+      "approach": "settled",
+      "return": "settled",
+      "energy_before_claim": 93,
+      "energy_after": 63,
+      "items": {
+        "1": 1600,
+        "770004": 150,
+        "11401001": 17
+      }
+    },
+    {
+      "category": "潜质探索",
+      "name": "辐射实验",
+      "group_id": 20605,
+      "level_id": 206051,
+      "point_id": 11232402,
+      "run": "continuous",
+      "combat_s": [
+        9.856
+      ],
+      "approach": "navigation_goal_layer",
+      "return": "settled",
+      "energy_before_claim": 63,
+      "energy_after": 33,
+      "items": {
+        "1": 1600,
+        "770004": 150,
+        "11740005": 1
+      }
+    },
+    {
+      "category": "手法积累",
+      "name": "证人的裁决",
+      "group_id": 20306,
+      "level_id": 203061,
+      "point_id": 1122461,
+      "run": "continuous",
+      "combat_s": [
+        8.717
+      ],
+      "approach": "navigation_no_route",
+      "return": "settled",
+      "energy_before_claim": 33,
+      "energy_after": 3,
+      "items": {
+        "1": 1600,
+        "770004": 150,
+        "11406001": 16
+      }
+    }
+  ]
+}

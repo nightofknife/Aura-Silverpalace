@@ -1,0 +1,325 @@
+{
+  "date": "2026-12-20",
+  "client": "1.0.0.36",
+  "pawn": 1001,
+  "difficulty": 3,
+  "live_battles": 11,
+  "segments": 12,
+  "frames": 23301,
+  "rewards_claimed": 0,
+  "energy_spent": 0,
+  "built_in_assists": false,
+  "traces": "logs/silver_city/combat/20261220-tier3/<trace>.jsonl",
+  "notes": [
+    "按实测顺序保存。guard0 使用旧版短移。其余开局使用持续追击，防御策略在各轮间继续修改。数值是该次实测，不能按当前版本的回放决策改写。",
+    "gravity1 和 gravity1a 是同一场。第一段追击判停，恢复前额外受击 8 次。两个自动控制段的受击合计 4 次，整场 12 次。",
+    "energy 为进场准备前和收尾时的余额，期间可自然恢复。只确认精力不足且结束后无法获得奖励的三阶练习提示。待领奖状态未操作。",
+    "opening 按第一帧到最近敌人首次进入 200 厘米的时间计算。旧版 starts 含每次短移，新版 turns 统计转向，同方向持续按住不新增次数。",
+    "cast_gap_min_ms 从一次 E 或 Q 确认松键到下一次 E 或 Q 的决策帧计算。生命、受击和出手次数独立统计，不能从按键次数推算完美防御率。",
+    "guard3、gravity3 使用当前策略回放无动作差异。fire4 之后新增贴身原地黄光判断，回放提前 85 毫秒，实机效果未单独确认。"
+  ],
+  "runs": [
+    {
+      "trace": "guard0",
+      "level_id": 203023,
+      "frames": 2079,
+      "seconds": 48.36,
+      "end": "transition",
+      "hits": 3,
+      "hp": [
+        6745,
+        6045
+      ],
+      "approach_events": 103,
+      "parry": 4,
+      "dodge": 4,
+      "cast_gap_min_ms": 5500,
+      "energy": [
+        5,
+        5
+      ],
+      "opening": {
+        "distance_cm": 1040,
+        "to_2m_ms": 2415,
+        "starts": 17,
+        "turns": 0
+      }
+    },
+    {
+      "trace": "guard1a",
+      "level_id": 203023,
+      "frames": 1532,
+      "seconds": 36.86,
+      "end": "outside_fight",
+      "hits": 1,
+      "hp": [
+        6745,
+        6570
+      ],
+      "approach_events": 17,
+      "parry": 5,
+      "dodge": 2,
+      "cast_gap_min_ms": 5168,
+      "energy": [
+        6,
+        6
+      ],
+      "opening": {
+        "distance_cm": 958,
+        "to_2m_ms": 1355,
+        "starts": 1,
+        "turns": 1
+      }
+    },
+    {
+      "trace": "fire1",
+      "level_id": 206013,
+      "frames": 3169,
+      "seconds": 72.225,
+      "end": "outside_fight",
+      "hits": 8,
+      "hp": [
+        6570,
+        5170
+      ],
+      "approach_events": 59,
+      "parry": 14,
+      "dodge": 0,
+      "cast_gap_min_ms": 5001,
+      "energy": [
+        6,
+        6
+      ],
+      "opening": {
+        "distance_cm": 522,
+        "to_2m_ms": 761,
+        "starts": 1,
+        "turns": 1
+      }
+    },
+    {
+      "trace": "guard2",
+      "level_id": 203023,
+      "frames": 1677,
+      "seconds": 39.882,
+      "end": "transition",
+      "hits": 2,
+      "hp": [
+        5170,
+        4820
+      ],
+      "approach_events": 21,
+      "parry": 8,
+      "dodge": 0,
+      "cast_gap_min_ms": 5346,
+      "energy": [
+        7,
+        7
+      ],
+      "opening": {
+        "distance_cm": 957,
+        "to_2m_ms": 1421,
+        "starts": 1,
+        "turns": 1
+      }
+    },
+    {
+      "trace": "fire2",
+      "level_id": 206013,
+      "frames": 3061,
+      "seconds": 70.224,
+      "end": "transition",
+      "hits": 8,
+      "hp": [
+        6745,
+        5403
+      ],
+      "approach_events": 56,
+      "parry": 10,
+      "dodge": 3,
+      "cast_gap_min_ms": 5116,
+      "energy": [
+        7,
+        7
+      ],
+      "opening": {
+        "distance_cm": 522,
+        "to_2m_ms": 786,
+        "starts": 1,
+        "turns": 1
+      }
+    },
+    {
+      "trace": "gravity1",
+      "level_id": 206043,
+      "frames": 623,
+      "seconds": 14.103,
+      "end": "approach_stalled",
+      "hits": 4,
+      "hp": [
+        5403,
+        5215
+      ],
+      "approach_events": 10,
+      "parry": 0,
+      "dodge": 1,
+      "cast_gap_min_ms": 5414,
+      "energy": [
+        7,
+        8
+      ],
+      "opening": {
+        "distance_cm": 700,
+        "to_2m_ms": 956,
+        "starts": 1,
+        "turns": 0
+      }
+    },
+    {
+      "trace": "gravity1a",
+      "level_id": 206043,
+      "frames": 1027,
+      "seconds": 23.357,
+      "end": "transition",
+      "hits": 0,
+      "hp": [
+        4234,
+        4234
+      ],
+      "approach_events": 13,
+      "parry": 3,
+      "dodge": 2,
+      "cast_gap_min_ms": 5370
+    },
+    {
+      "trace": "fire3",
+      "level_id": 206013,
+      "frames": 2995,
+      "seconds": 69.147,
+      "end": "outside_fight",
+      "hits": 3,
+      "hp": [
+        4234,
+        3756
+      ],
+      "approach_events": 61,
+      "parry": 16,
+      "dodge": 3,
+      "cast_gap_min_ms": 5467,
+      "energy": [
+        8,
+        8
+      ],
+      "opening": {
+        "distance_cm": 522,
+        "to_2m_ms": 770,
+        "starts": 1,
+        "turns": 1
+      }
+    },
+    {
+      "trace": "guard3",
+      "level_id": 203023,
+      "frames": 1368,
+      "seconds": 32.947,
+      "end": "transition",
+      "hits": 0,
+      "hp": [
+        3756,
+        3756
+      ],
+      "approach_events": 15,
+      "parry": 5,
+      "dodge": 1,
+      "cast_gap_min_ms": 5332,
+      "energy": [
+        9,
+        9
+      ],
+      "opening": {
+        "distance_cm": 1096,
+        "to_2m_ms": 1609,
+        "starts": 1,
+        "turns": 2
+      }
+    },
+    {
+      "trace": "gravity2",
+      "level_id": 206043,
+      "frames": 1619,
+      "seconds": 37.155,
+      "end": "outside_fight",
+      "hits": 2,
+      "hp": [
+        3756,
+        3290
+      ],
+      "approach_events": 24,
+      "parry": 4,
+      "dodge": 2,
+      "cast_gap_min_ms": 5079,
+      "energy": [
+        9,
+        9
+      ],
+      "opening": {
+        "distance_cm": 700,
+        "to_2m_ms": 975,
+        "starts": 1,
+        "turns": 0
+      }
+    },
+    {
+      "trace": "fire4",
+      "level_id": 206013,
+      "frames": 2830,
+      "seconds": 65.165,
+      "end": "transition",
+      "hits": 2,
+      "hp": [
+        3290,
+        2824
+      ],
+      "approach_events": 49,
+      "parry": 13,
+      "dodge": 2,
+      "cast_gap_min_ms": 5042,
+      "energy": [
+        9,
+        10
+      ],
+      "opening": {
+        "distance_cm": 522,
+        "to_2m_ms": 762,
+        "starts": 1,
+        "turns": 1
+      }
+    },
+    {
+      "trace": "gravity3",
+      "level_id": 206043,
+      "frames": 1321,
+      "seconds": 30.785,
+      "end": "outside_fight",
+      "hits": 0,
+      "hp": [
+        2824,
+        2824
+      ],
+      "approach_events": 23,
+      "parry": 0,
+      "dodge": 3,
+      "cast_gap_min_ms": 5203,
+      "energy": [
+        10,
+        10
+      ],
+      "opening": {
+        "distance_cm": 700,
+        "to_2m_ms": 972,
+        "starts": 1,
+        "turns": 0
+      }
+    }
+  ]
+}

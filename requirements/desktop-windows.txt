@@ -1,0 +1,17 @@
+# Python 3.13 x64, isolated build environment. The GUI uses .NET WPF.
+pyinstaller==6.22.3
+pywin32==311
+psutil==7.2.2
+pyyaml==6.0.2
+numpy==2.2.6
+Pillow==12.0.0
+opencv-python==4.13.0.90
+windows-capture==2.0.0
+pydantic==2.12.5
+watchdog==6.0.0
+croniter==6.2.2
+python-dotenv
+jinja2
+cachetools
+fastjsonschema
+screeninfo

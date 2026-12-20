@@ -1,0 +1,29 @@
+meta:
+  role: user_task
+  domain: 关卡导航
+  title: 行装整顿
+  description: 从大世界或历练目录开始，自动传送、寻路、挑战行装整顿一阶并领取一次奖励。需关闭游戏内辅助战斗，精力不足时停止。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: stage
+      title: 关卡
+      type: string
+      enum: [狼王的狩猎, 督察的管制, 乱党的骚动, 滚石的炮火, 异国的挑战, 骑士的决斗, 飞驰的灯影, 逃犯的计谋]
+      default: 狼王的狩猎
+    - name: multiplier
+      title: 奖励倍率
+      type: number
+      strict_integer: true
+      enum: [1, 2]
+      default: 1
+      description: 1 倍消耗 30 精力，2 倍消耗 60 精力。两种倍率都只挑战一次。
+steps:
+  play:
+    action: daily_preparation
+    params:
+      category: 行装整顿
+      stage: "{{ inputs.stage }}"
+      multiplier: "{{ inputs.multiplier }}"
+returns:
+  preparation: "{{ nodes.play.output }}"
