@@ -1,7 +1,7 @@
 import { PortalSearch } from './navigation-search.mjs';
 import { assignLine, stablePath, unstableStep } from './navigation-stable.mjs';
 import { timePlan, traceFailure } from './navigation-time.mjs';
-import { exitYaw, validTimeOptions } from './navigation-time-search.mjs';
+import { arrivalBounds, exitYaw, validTimeOptions } from './navigation-time-search.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 const validTolerance = v => Number.isFinite(v) && v >= 0;
@@ -128,6 +128,27 @@ export class NavigationPlanner {
       ...(path.motion ? {cost_model:'pc_actor',motion:path.motion} : {cost_model:'estimated',walk_speed_cm_s:this.mesh.speed}),
       ...(path.moves.some(m => m.planning_only) ? { planning_only: true } : {}),
       route_style: path.motion ? 'fastest' : path.guides ? 'stable' : 'short' });
+  }
+
+  arrivalBounds(request) {
+    const error = this.check(request);
+    if (error) return this.result(error);
+    const summary = arrivalBounds(this.mesh, request);
+    return this.result(summary.status, summary);
+  }
+
+  // The travel selector must not replace a real walk, its suspended landing
+  // token, or its route revision while comparing alternative arrival points.
+  preview(request) {
+    const candidate = new NavigationPlanner(this.mesh);
+    const summarize = result => {
+      if (result.finish) return { walks: result.walks, probe: result.probe,
+        finish: reply => summarize(result.finish(reply)) };
+      return this.result(result.status, { preview: true, reason: result.reason, endpoint: result.endpoint,
+        estimated_seconds: result.estimated_seconds, cost_model: result.cost_model,
+        links: result.segments?.filter(s => s.kind !== 'walk').map(s => s.link_id) });
+    };
+    return summarize(candidate.plan(request));
   }
 
   plan(request) {

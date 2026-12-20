@@ -68,6 +68,28 @@ function run(name, fn) {
   }
 }
 
+test('pin comparisons use controller scores without replacing a suspended walk', () => {
+  run('fork', (mesh, nav, req) => {
+    const real = reply(nav.plan(req));
+    assert.equal(real.status, 'ok');
+    const active = nav.active;
+    const revision = nav.revision;
+    const estimate = reply(nav.preview(req), () => ({ seconds: 5 }));
+    assert.equal(estimate.preview, true);
+    assert.equal(estimate.cost_model, 'pc_actor');
+    assert.equal(estimate.estimated_seconds, 5);
+    assert.deepEqual(estimate.links, []);
+    assert.equal(estimate.segments, undefined);
+    assert.equal(nav.preview({ ...req, feet_cm: [1, 2] }).status, 'invalid_coordinate');
+    const failed = nav.preview(req).finish({ error: 'not available' });
+    assert.equal(failed.status, 'model_unavailable');
+    assert.equal(nav.active, active);
+    assert.equal(nav.revision, revision);
+    assert.equal(nav.walkHeights({route_revision: revision, points: real.segments[0].corners_cm,
+      corridor: real.segments[0].corridor}).status, 'ok');
+  });
+});
+
 test('the actor can select a longer line; no candidates become active before selection', () => {
   run('fork', (world, nav, req) => {
     const job = nav.plan({ ...req, camera_yaw: 170, camera_pitch: -10, character_yaw: -11, motion_candidates: 8 });
@@ -195,6 +217,12 @@ test('scope and cooldown are evaluated on the chosen walking time', () => {
         },
       },
     };
+    const bounds = { ...request, origins_cm: [a.feet_cm, b.feet_cm], goal_cm: b.feet_cm };
+    assert.deepEqual(nav.arrivalBounds(bounds).seconds, [0, 0]);
+    for (const extra of [{ allowed_links: [] }, { max_transfers: 0 }, { capabilities: [] }])
+      assert.ok(nav.arrivalBounds({ ...bounds, ...extra }).seconds[0] > 5);
+    assert.equal(nav.arrivalBounds({ ...bounds, origins_cm: [[100, 100]] }).status, 'invalid_request');
+    assert.equal(nav.arrivalBounds({ ...bounds, origins_cm: Array(50).fill(a.feet_cm) }).status, 'invalid_request');
     function evaluate(o) {
       return reply(nav.plan({ ...request, ...o }), (w) => ({
         seconds: Math.abs(w.points.at(-1)[0] - w.points[0][0]) > 2000 ? 15 : 2,

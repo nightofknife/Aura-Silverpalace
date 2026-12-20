@@ -3,7 +3,7 @@
 from copy import deepcopy
 from pathlib import Path
 import shutil
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -173,9 +173,24 @@ def test_same_feet_needs_no_motion_and_invalid_options_are_not_ignored(worker):
     assert worker.plan(p, p, route_style="short")["route_style"] == "short"
 
 
-def test_actor_failure_does_not_desynchronize_navigation_pipe(worker):
-    from unittest.mock import patch
+def test_pin_previews_preserve_an_actual_walk_and_motion_cache(worker):
+    start = [141354.333714, 18957.82866, 31870.257466]
+    dest = [142625, 18755, 31870]
+    route = worker.plan(start, dest, camera_yaw=1, capabilities=[])
+    assert route["status"] == "ok"
+    bounds = worker.arrival_bounds([start, dest], dest, capabilities=[])
+    assert bounds["seconds"][0] > 1 and bounds["seconds"][1] == 0
+    preview = worker.preview(start, dest, camera_yaw=1, capabilities=[])
+    assert preview["preview"] is True and preview["route_revision"] == route["route_revision"]
+    assert preview["estimated_seconds"] == pytest.approx(route["estimated_seconds"])
+    assert preview["links"] == [] and "segments" not in preview
+    assert worker.preview(start, [0, 0, -1000], capabilities=[])["status"] != "ok"
+    with patch.object(MotionScorer, "evaluate", side_effect=ValueError("no prediction")):
+        assert worker.preview(dest, dest, capabilities=[])["status"] == "model_unavailable"
+    assert first_leg(route, worker)[0].includes_start
 
+
+def test_actor_failure_does_not_desynchronize_navigation_pipe(worker):
     p = [141354.333714, 18957.82866, 31870.257466]
     with patch.object(MotionScorer, "evaluate", side_effect=ValueError("missing PC data")):
         failed = worker.plan(p, p, capabilities=[])

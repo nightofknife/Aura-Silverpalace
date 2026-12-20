@@ -55,6 +55,21 @@ function potential(goal, links, factor) {
   };
 }
 
+// Candidate origins share a destination. Ignore walls, acceleration and device
+// delays for ordering only. The normal plan still has to prove every route.
+export function arrivalBounds(mesh, request) {
+  const { origins_cm: origins, goal_cm: goal } = request;
+  const valid = p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
+  if (!valid(goal) || !Array.isArray(origins) || origins.length > 49 || !origins.every(valid)
+      || !validTimeOptions(request)) return { status: 'invalid_request' };
+  const opts = options(mesh, request);
+  if (opts.status) return opts;
+  const links = request.max_transfers === 0 ? [] : [...opts.outgoing.values()].flat().filter(
+    l => !l.reason && (!request.allowed_links || request.allowed_links.includes(l.link_id)));
+  const bound = potential(goal, links, 0);
+  return { status: 'ok', seconds: origins.map(bound) };
+}
+
 function estimate(a, b, yaw) {
   const d = norm(a, b);
   const translation = Math.hypot(d, b[2] - a[2]) / sprint;

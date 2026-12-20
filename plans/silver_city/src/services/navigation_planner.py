@@ -233,6 +233,16 @@ class NavigationPlanner:
             options.setdefault("route_style", self.route_style)
         return self._request("plan", feet_cm=feet_cm, goal_cm=goal_cm, **options)
 
+    def preview(self, feet_cm: Sequence[float], goal_cm: Sequence[float], **options: Any) -> dict:
+        """Score an alternative start with explicit capabilities, without publishing a route."""
+        if self.route_style is not None:
+            options.setdefault("route_style", self.route_style)
+        return self._request("preview", feet_cm=feet_cm, goal_cm=goal_cm, **options)
+
+    def arrival_bounds(self, origins_cm, goal_cm, **options):
+        """Optimistic sprint times, including enabled shortcuts. No collision or reachability claim."""
+        return self._request("arrival_bounds", origins_cm=origins_cm, goal_cm=goal_cm, **options)
+
     def update(self, route_revision: int, feet_cm: Sequence[float], *, grounded: bool, **changes: Any) -> dict:
         return self._request("update", route_revision=route_revision, feet_cm=feet_cm, grounded=grounded, **changes)
 

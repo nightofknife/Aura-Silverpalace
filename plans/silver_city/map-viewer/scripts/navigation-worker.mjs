@@ -94,6 +94,8 @@ function dispatch({ op, ...args }) {
       const result = mesh.region(args.surface);
       return planner.result(result.status, result);
     }
+    case 'arrival_bounds': return planner.arrivalBounds(args);
+    case 'preview': return planner.preview(args);
     case 'plan': return planner.plan(args);
     case 'walk_heights': return planner.walkHeights(args);
     case 'validate_trace': return planner.validateTrace(args);
@@ -111,11 +113,12 @@ function dispatch({ op, ...args }) {
 
 // A PC model evaluation and its response are one locked Python RPC. Nothing
 // else can replace the active plan between these two local pipe messages.
-let pending;
+let pending, speculative = false;
 try {
   for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
     try {
       const data=JSON.parse(line);
+      if (!pending) speculative = data.op === 'preview' || data.op === 'arrival_bounds';
       if (pending && data.op==='motion_probe') {
         send({clear:pending.probe(data.index,data.trace)});
         continue;
@@ -130,7 +133,7 @@ try {
       } else send(result);
     } catch (error) {
       pending=null;
-      planner.cancel();
+      if (!speculative) planner.cancel();
       send(planner.result('planner_error', { reason: error.message }));
     }
   }
