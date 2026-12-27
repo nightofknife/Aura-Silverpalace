@@ -10,7 +10,7 @@ meta:
     - {name: y_cm, type: number, required: true, description: 目标脚底世界 Y}
     - {name: z_cm, type: number, required: true, description: 目标脚底世界 Z}
     - {name: radius_cm, type: number, min: 1, max: 250, default: 35}
-    - {name: tolerance_z_cm, type: number, min: 1, max: 150, default: 30}
+    - {name: tolerance_z_cm, type: number, min: 1, max: 150, default: 40}
     - {name: timeout_ms, type: number, strict_integer: true, min: 500, max: 30000, default: 10000}
     - {name: allow_sprint, type: boolean, default: false, description: 允许长直段使用按住左 Shift 冲刺}
     - {name: record, type: boolean, default: true, description: 保存同步输入与动作观测}

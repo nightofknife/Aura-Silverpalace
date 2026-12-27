@@ -8,7 +8,7 @@ def _xyz(p):
 
 
 def predict_fixed_landing(state, index, *, planner=None):
-    """Predict from a fresh prompt. A planner also resolves the shifted type 3 floor."""
+    """Resolve a fresh fixed-hook prompt. Only type 3 has a measured landing offset."""
     obs = state.get("interaction") or {}
     sample = state.get("sample") or {}
     # A single fresh prompt can precede the stationary window. Only check_landing
@@ -25,10 +25,28 @@ def predict_fixed_landing(state, index, *, planner=None):
         return None
     result = dict(**{k: match[k] for k in ("device", "setup_id", "map_id", "map_version", "mesh_revision")},
                   point_id=obs["point_id"], **fixed)
-    if fixed["hook_type"] != 3:
-        return result
     origin = (state.get("pose") or {}).get("feet_xyz_cm")
     target, base = fixed["configured_target_cm"], fixed["expected_feet_cm"]
+    if fixed["hook_type"] == 2 and planner is not None:
+        if not _xyz(origin):
+            return None
+        scope = {k: match[k] for k in ("map_id", "map_version", "mesh_revision")}
+        stop = planner.fixed_landing(match["device"], origin, hook_type=2, **scope)
+        link = f'SMHook|{match["device"]}|type2'
+        if (stop.get("status") != "ok" or any(stop.get(k) != v for k, v in scope.items())
+                or stop.get("device") != match["device"] or stop.get("link_id") != link
+                or stop.get("hook_type") != 2 or stop.get("offset_cm") != 0
+                or not stop.get("fixed_hook_revision") or stop["fixed_hook_revision"] != planner.info.get("fixed_hook_revision")
+                or stop.get("expected_surface") != fixed["expected_surface"]
+                or any(not _xyz(stop.get(k)) or dist(stop[k], xyz) > .01 for k, xyz in (
+                    ("configured_target_cm", target), ("expected_feet_cm", base), ("landing_cm", base),
+                    ("origin_cm", origin), ("aim_xyz_cm", fixed["aim_xyz_cm"])))):
+            return None
+        result.update(origin_cm=list(origin), offset_cm=0., surface_basis="base_projection",
+                      landing_cm=stop["landing_cm"], link_id=link, fixed_hook_revision=stop["fixed_hook_revision"])
+        return result
+    if fixed["hook_type"] != 3:
+        return result
     if not _xyz(origin) or (length := dist(origin[:2], target[:2])) < .01:
         return None
     # The measured overshoot starts at the configured XY, along the vector

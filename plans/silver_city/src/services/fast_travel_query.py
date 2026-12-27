@@ -63,6 +63,9 @@ local main=false
 for _,p in ipairs(panels)do
  if p.kind=='UMG_BottomPopupPanel_C' and not emptyPopup(p) then return 'wait' end
  if p.kind=='UMG_MainUIController_C' then main=true
+ elseif readOnly and p.kind=='UMG_ExecutionMark_C' then
+  local v=p.widget:GetVisibility()
+  if v~=3 and v~=4 then return 'wait' end
  elseif p.kind~='UMG_Common_BottomPlayerInfo_C' and p.kind~='UMG_Common_ToastArea_C'
   and p.kind~='UMG_BottomPopupPanel_C' and p.kind~='UMG_CommonUIController_C'
   and p.kind~='UMG_BattleDynamicUI_NumberPop_C' and p.kind~='WBP_MainUI_WidgetBlur_C'
@@ -130,8 +133,11 @@ def catalog(ids):
     return _line("local ids={" + pairs + "} " + _POINTS + _LIST)
 
 
-def world():
-    return _line(_POINTS + umg_query._ROOT + umg_query._EMPTY_POPUP + _WORLD)
+def world(*, read_only=False):
+    # An inert post-combat marker may remain attached. It can never authorize
+    # opening the map, choosing a destination or submitting a transfer.
+    flag = "local readOnly=true " if read_only is True else "local readOnly=false "
+    return _line(flag + _POINTS + umg_query._ROOT + umg_query._EMPTY_POPUP + _WORLD)
 
 
 # A remote marker may have no clickable widget yet. The game's map jump

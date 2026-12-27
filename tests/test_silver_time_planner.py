@@ -96,7 +96,8 @@ def test_parallel_scores_preserve_probe_rejections_order_and_cold_start_cache():
 def worker():
     if not (HAS_MAP and HAS_MODEL):
         pytest.skip("Needs the PC v7 mesh, Recast and PC motion data")
-    with FastestPlanner() as nav:
+    # The measured 30142 landing and the actor time comparisons belong to v7.
+    with FastestPlanner(V7) as nav:
         yield nav
 
 

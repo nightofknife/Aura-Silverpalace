@@ -1,5 +1,5 @@
 """Silver Palace WGC snapshots and targeted input hosted outside the game."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from math import isfinite
 from threading import RLock
@@ -302,7 +302,8 @@ class SilverCitySession:
         return self.motion_sampler(timeout_ms=timeout_ms, interaction=True).sample()["interaction"]
 
     def drive_character(self, policy, *, duration_ms, hz=20, restore_gait=True, record=True, interaction=False,
-                        capture_handoff=False, on_handoff=None, resume_sampler=None, forward_axis=False):
+                        capture_handoff=False, on_handoff=None, resume_sampler=None, forward_axis=False,
+                        observation_slots=None, public_host_pid=None):
         """Run a drive. Device handoffs retain the active sampler after input cleanup."""
         if not self._movement_enabled:
             self._unsupported()
@@ -317,14 +318,23 @@ class SilverCitySession:
             raise TargetRuntimeError("drive_invalid", "Expected a feedback policy.")
         with self._lock, self.target.operation(), background_movement.stop_channel(self.target) as stop:
             self.ensure_ready()
-            io = WindowDrive(self, stop, hz=hz, interaction=interaction or resume_sampler is not None,
-                             forward_axis=forward_axis)
-            result = DriveController(io).run(policy, duration_ms=duration_ms, hz=hz,
-                                             restore_gait=restore_gait, record=record, capture_handoff=capture_handoff,
-                                             resume_sampler=resume_sampler)
-            if on_handoff and result.get("handoff") is not None:
-                on_handoff(io.sampler)
-            return {**result, "pid": io.pid}
+            if public_host_pid is None:
+                transport = nullcontext(WindowDrive(self, stop, hz=hz, interaction=interaction or resume_sampler is not None,
+                                                    forward_axis=forward_axis))
+            else:
+                if not forward_axis or interaction or resume_sampler is not None or not self._camera_enabled:
+                    self._unsupported()
+                from .public_walk import public_drive
+                transport = public_drive(self, stop, public_host_pid, hz)
+            with transport as io:
+                controller = DriveController(io, observation_slots=observation_slots)
+                result = controller.run(policy, duration_ms=duration_ms, hz=hz, restore_gait=restore_gait, record=record,
+                                        capture_handoff=capture_handoff, resume_sampler=resume_sampler)
+                if on_handoff and result.get("handoff") is not None:
+                    on_handoff(io.sampler)
+                if public_host_pid is not None:
+                    result["public_input"] = dict(io.public_input)
+                return {**result, "pid": io.pid}
 
     def steer_ground(self, goal, *, timeout_ms=10000, allow_sprint=False, record=True):
         """One short unobstructed leg. Read position_ok separately from transport success."""
@@ -334,8 +344,8 @@ class SilverCitySession:
         return {**result, **controller.report(result["after"], result["stationary"])}
 
     def follow_ground_path(self, path, *, policy=None, on_arrival=None, timeout_ms=60000,
-                           allow_sprint=True, steer_camera=True, record=True):
-        """Use forward steering by default. Explicit custom policies still own their actions."""
+                           allow_sprint=True, steer_camera=True, record=True, public_host_pid=None):
+        """Use the fixed walker by default. public_host_pid binds both motion reads and controls."""
         from .path_follower import GroundPathFollower
         from .route_follower import RouteFollower
         validate_run(timeout_ms, 20, True, record)
@@ -348,8 +358,9 @@ class SilverCitySession:
                 raise TargetRuntimeError("follow_invalid", "Terminal aiming requires forward camera steering.")
             follower = GroundPathFollower(path, policy=policy, on_arrival=on_arrival,
                                           allow_sprint=allow_sprint, steer_camera=steer_camera)
+        transport = {} if public_host_pid is None else {"public_host_pid": public_host_pid}
         result = self.drive_character(follower, duration_ms=timeout_ms, hz=20, record=record,
-                                      forward_axis=policy is None and steer_camera is True)
+                                      forward_axis=policy is None and steer_camera is True, **transport)
         return {**result, **follower.report(result["after"], result["stationary"])}
 
     def fast_travel_points(self, planner=None):

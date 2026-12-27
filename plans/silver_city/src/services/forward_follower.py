@@ -56,6 +56,12 @@ class ForwardFollower(GroundPathFollower):
     def _terminal_approach(self, obs):
         return obs.next_cm is None
 
+    def _braking(self):
+        return self.action.gait == "stop"
+
+    def _release_radius(self, obs):
+        return max(185.0, obs.radius_cm)
+
     def _act(self, obs):
         st = obs.motion
         goal = self.path.points_cm[-1]
@@ -70,7 +76,7 @@ class ForwardFollower(GroundPathFollower):
             and self.release is None
             and (
                 obs.arrived
-                or (self.action.gait == "stop" and st.forward > 0 and remaining <= max(185.0, obs.radius_cm))
+                or (self._braking() and st.forward > 0 and remaining <= self._release_radius(obs))
             )
         ):
             self.release = dict(

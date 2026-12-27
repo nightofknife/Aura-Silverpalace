@@ -14,6 +14,7 @@ import zipfile
 
 from desktop import atlas
 from packages.aura_core.runtime.privilege import is_running_as_admin
+from plans.silver_city.src.services.navigation_planner import DEFAULT_PC_NAVIGATION
 from tools.red_vine_native.build import compile_source, SOURCE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,7 +67,7 @@ def navigation(runtime):
     shutil.copyfile(license_file, notices / f"node-{version}.txt")
     viewer = PLAN / "map-viewer"
     modules = viewer / "node_modules"
-    for package in ("recast-navigation", "@recast-navigation/core", "@recast-navigation/wasm",
+    for package in ("fflate", "recast-navigation", "@recast-navigation/core", "@recast-navigation/wasm",
                     "@recast-navigation/generators"):
         shutil.copyfile(modules / package / "LICENSE", notices / (package.replace("/", "-") + ".txt"))
     worker = "scripts/navigation-worker.mjs"
@@ -75,14 +76,22 @@ def navigation(runtime):
     subprocess.run([str(modules / "@esbuild/win32-x64/esbuild.exe"), worker, "--bundle", "--format=esm",
                     "--platform=node", "--target=node22", f"--outfile={output}"], cwd=viewer, check=True)
     data = PLAN / "data/extracted/pc-1.0.0.28"
+    # The drop layer is matched to the full navigation revision. Package
+    # only the active mesh's layer; never substitute a previous version.
+    index = json.loads((DEFAULT_PC_NAVIGATION / "navigation-index.json").read_bytes())
+    revision = index["mesh_revision"]
+    if len(revision) != 64 or any(c not in "0123456789abcdef" for c in revision):
+        raise ValueError("导航地图修订标识无效。")
     sources = {
         PLAN / "data/motion": ("route_xyz_v2.npz", "forward_v1.npz", "ground_v2.npz", "actor_v1.npz"),
         data / "motion/parsed": ("characters.json", "camera-assist.json", "curves.json"),
         data / "pc-evidence": ("pc-motion-evidence.json", "pc-velocity-curves.json.gz"),
-        data / "navigation-obstacles-v7": (
+        PLAN / "data/terrain": (revision + ".json.gz",),
+        DEFAULT_PC_NAVIGATION: (
             "navigation-index.json", "walk-main.detour", "navigation-anchors.json", "navigation-vaults.json",
             "navigation-rapid-ascents.json", "navigation-rapid-descents.json", "movement-links.json",
-            "navigation-spline-hooks.json", "navigation-fixed-hooks.json"),
+            "navigation-spline-hooks.json", "navigation-fixed-hooks.json", "navigation-fixed-hooks-type2.json",
+            "navigation-gaps.json", "hook-map.json"),
     }
     for directory, files in sources.items():
         target = bundle / directory.relative_to(ROOT)

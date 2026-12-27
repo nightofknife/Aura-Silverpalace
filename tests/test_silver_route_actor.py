@@ -65,7 +65,7 @@ class RouteTests(unittest.TestCase):
             archive_profile({"yaw_dps": 120}, examples=True)
 
     def test_stationary_aim_limits_large_turns_but_keeps_fine_corrections(self):
-        f = RouteFollower(GroundPath([(0, 0, 0)], end_yaw=90, end_pitch=20))
+        f = RouteFollower(GroundPath([(0, 0, 0)], end_yaw=90, end_pitch=20), actor=RouteActor())
         for i in range(5):
             cmd = f(state(i, v=0.0), i * 50.0)
         self.assertEqual((cmd.forward, cmd.look_yaw, cmd.look_pitch), (0, 1.0, 1.0))
@@ -100,7 +100,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual([(e["index"], e["final"]) for e in report["passed"]], [(3, True)])
 
     def test_new_revision_resets_memory_but_a_rejected_revision_does_not(self):
-        f = RouteFollower(GroundPath([(1700, 0, 0)], revision=4))
+        f = RouteFollower(GroundPath([(1700, 0, 0)], revision=4), actor=RouteActor())
         for i in range(4):
             f(state(i, x=i * 25), i * 50.0)
         memory = f.actor.memory.copy()
@@ -172,7 +172,7 @@ class RouteTests(unittest.TestCase):
 
     def test_current_speed_and_buttons_are_not_actor_inputs(self):
         p = GroundPath([(2200, 0, 0)])
-        a, b = RouteFollower(p), RouteFollower(p)
+        a, b = RouteFollower(p, actor=RouteActor()), RouteFollower(p, actor=RouteActor())
         s = state(0, v=701.0, gait="sprint")
         s["command"]["sprint_requested"] = True
         a(s, 0)

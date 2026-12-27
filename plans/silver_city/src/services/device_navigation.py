@@ -76,19 +76,41 @@ def first_leg(route, planner, *, profiles=None):
 
 
 def _stand_back(path, action):
-    """Leave room for the camera on the approved last chord, inside the interaction radius."""
-    a, b = path.points_cm[-2:]
-    leg = Leg.between(a, b, path.heights_cm[-1])
-    inset = min(100., .5 * action["trigger_radius_cm"], leg.length - 35)
-    if inset < 25:
+    """Clip the existing approach at the device's perimeter, even on a short last chord."""
+    center = action["aim_xyz_cm"][:2]
+    # The 120 cm stand leaves room for the two PC capsules (42 + 50 cm)
+    # and a short final glide. The live shape and selection remain required
+    # for their own checks. Smaller search disks still bound the stance.
+    radius = min(120., action["trigger_radius_cm"]-2.)
+    if radius <= 0. or dist(path.points_cm[-1][:2], center) >= radius:
         return path
-    end = (b[0]-inset*leg.axis[0], b[1]-inset*leg.axis[1], leg.height_at(inset))
-    if dist(end[:2], action["aim_xyz_cm"][:2]) + path.radius_cm >= action["trigger_radius_cm"]:
-        return path
-    span = leg.length - inset
-    n = max(1, ceil(span / 25))
-    heights = (a[2], *(leg.height_at(leg.length-span*i/n) for i in range(1, n)), end[2])
-    return replace(path, points_cm=(*path.points_cm[:-1], end), heights_cm=(*path.heights_cm[:-1], heights))
+    for i in range(len(path.points_cm)-2, -1, -1):
+        a, b = path.points_cm[i:i+2]
+        separation = dist(a[:2], center)
+        # A planned side approach can already end at this exact radius.
+        if abs(separation-radius) <= .5 and at_trigger(a, action):
+            return replace(path, points_cm=path.points_cm[:i+1], heights_cm=path.heights_cm[:i])
+        if separation <= radius:
+            continue
+        leg = Leg.between(a, b, path.heights_cm[i])
+        x, y = b[0]-center[0], b[1]-center[1]
+        dx, dy = leg.axis
+        inset = x*dx + y*dy + max(0., radius**2-(x*dy-y*dx)**2)**.5
+        span = leg.length-inset
+        end = (b[0]-inset*dx, b[1]-inset*dy, leg.height_at(inset))
+        if not at_trigger(end, action):
+            return path
+        if span <= .5:
+            return replace(path, points_cm=path.points_cm[:i+1], heights_cm=path.heights_cm[:i])
+        # Preserve the sampling density of a chord refined for rough ground.
+        n = max(1, ceil(span*(len(leg.heights_cm)-1)/leg.length))
+        heights = (a[2], *(leg.height_at(leg.length-span*k/n) for k in range(1, n)), end[2])
+        return replace(path, points_cm=(*path.points_cm[:i+1], end), heights_cm=(*path.heights_cm[:i], heights))
+    # Already inside the stance. Aim from here, never request a stride into
+    # the trigger centre. Real interaction evidence is still mandatory.
+    if at_trigger(path.points_cm[0], action):
+        return replace(path, points_cm=path.points_cm[:1], heights_cm=())
+    return path
 
 
 def descent_coordinates(pos, action):
@@ -109,6 +131,15 @@ def at_trigger(pos, action):
         return (dist(pos[:2], action["aim_xyz_cm"][:2]) < action["trigger_radius_cm"]
                 and abs(pos[2]-action["trigger"]["feet_cm"][2]) <= 45)
     return in_zone(pos, action["trigger"])
+
+
+def approach_reached(pos, action, path):
+    """A trigger is a search area. Without a prompt, reach the planned near-side stance."""
+    if not at_trigger(pos, action):
+        return False
+    if action["kind"] != "SMRapidAscent" or path is None:
+        return True
+    return dist(pos[:2], path.points_cm[-1][:2]) <= path.radius_cm
 
 
 def selection(state, action, index=None):
@@ -153,7 +184,18 @@ def selection(state, action, index=None):
         if not match or match["device"] != action["device"]:
             return None
         if kind == "SMHook":
-            if (match.get("fixed") or {}).get("hook_type") != 3:
+            fixed = match.get("fixed") or {}
+            hook_type = fixed.get("hook_type")
+            if (hook_type not in (2, 3) or action.get("hook_type") != hook_type
+                    or action.get("link_id") != f'SMHook|{match["device"]}|type{hook_type}'
+                    or match.get("setup_id") != action.get("setup_id")):
+                return None
+            if hook_type == 2 and (
+                    fixed.get("status") != "projected" or action.get("offset_cm") != 0
+                    or fixed.get("expected_surface") != action.get("to_surface")
+                    or any(not _xyz(action.get(k)) or not _xyz(fixed.get(k))
+                           or dist(action[k], fixed[k]) > .01
+                           for k in ("aim_xyz_cm", "configured_target_cm", "expected_feet_cm"))):
                 return None
         elif kind == "SMFP":
             track = match.get("track") or {}
@@ -182,11 +224,14 @@ def forecast(state, action, planner, index=None):
             return None
         if action["kind"] == "SMHook":
             prediction = predict_fixed_landing(state, index, planner=planner)
+            if (not prediction or prediction.get("fixed_hook_revision") != action.get("fixed_hook_revision")
+                    or prediction.get("hook_type") != action.get("hook_type")):
+                return None
         else:
             prediction = dict(link_id=action["link_id"], expected_surface=action["to_surface"],
                               expected_feet_cm=action["end"]["feet_cm"], prediction_only=True,
                               **{k:info[k] for k in ("map_id", "map_version", "mesh_revision")})
-    if (not prediction or prediction["link_id"] != action["link_id"]
+    if (not prediction or prediction.get("link_id") != action["link_id"]
             or prediction["expected_surface"] != action["to_surface"]
             or any(prediction[k] != info[k] for k in ("map_id", "map_version", "mesh_revision"))
             or not in_zone(prediction["expected_feet_cm"], action["end"])):

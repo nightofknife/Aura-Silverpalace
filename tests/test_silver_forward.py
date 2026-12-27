@@ -210,7 +210,8 @@ class Tests(unittest.TestCase):
         self.assertFalse(f.arrived)
 
     def test_profile_local_height_radius_does_not_change_final_xyz(self):
-        p = GroundPath([(0, 0, 0), (500, 0, 0)], allow_grade=True, heights_cm=((0, 0, 0),))
+        p = GroundPath([(0, 0, 0), (500, 0, 0)], allow_grade=True, heights_cm=((0, 0, 0),),
+                       tolerance_z_cm=20.)
         f = ForwardFollower(p, actor=self.actor)
         f(frame(0), 0)
         s = frame(1, x=500, z=23)

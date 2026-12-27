@@ -12,6 +12,8 @@ from ....aura_base.src.platform.contracts import TargetRuntimeError
 from .drive_command import Drive
 from .ground_response import GroundResponse, History, aligned, local, unit
 
+GROUND_ARRIVAL_Z_CM = 40.0
+
 
 @dataclass(frozen=True)
 class GroundGoal:
@@ -20,7 +22,7 @@ class GroundGoal:
     feet_cm: tuple[float, float, float]
     revision: int = 0
     radius_cm: float = 35.0
-    tolerance_z_cm: float = 30.0
+    tolerance_z_cm: float = GROUND_ARRIVAL_Z_CM
 
     def __post_init__(self):
         if (

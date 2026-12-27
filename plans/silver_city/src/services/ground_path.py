@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from math import atan2, degrees, dist, hypot
 from typing import Sequence
 
-from .ground_pilot import GroundGoal
+from .ground_pilot import GROUND_ARRIVAL_Z_CM, GroundGoal
 
 Point = tuple[float, float, float]
 
@@ -22,7 +22,7 @@ class GroundPath:
     points_cm: Sequence[Point]
     revision: int = 0
     radius_cm: float = 35.0
-    tolerance_z_cm: float = 20.0
+    tolerance_z_cm: float = GROUND_ARRIVAL_Z_CM
     pass_radius_cm: float = 60.0
     corridor_cm: float = 120.0
     allow_grade: bool = False
@@ -35,8 +35,15 @@ class GroundPath:
     # A planner includes the origin even when no Z profile was requested.
     # On handover the character may already be past this position.
     includes_start: bool = False
+    # A calibrated mesh can admit a taller step than a device's arrival band.
+    # Uncalibrated routes retain their old checks.
+    walk_step_cm: float | None = None
 
     def __post_init__(self):
+        if self.walk_step_cm is not None and (
+            not self.allow_grade or type(self.walk_step_cm) not in (float, int) or not 0 < self.walk_step_cm <= 45
+        ):
+            raise ValueError("Invalid walking step limit")
         if type(self.allow_grade) is not bool or type(self.includes_start) is not bool:
             raise ValueError("Expected boolean grade and route origin options")
         for angle, limit in ((self.end_yaw, 180), (self.end_pitch, 90)):
@@ -77,6 +84,8 @@ class GroundPath:
             object.__setattr__(self, "includes_start", True)
             if not self.allow_grade or len(self.heights_cm) != len(points) - 1:
                 raise ValueError("Height profiles must match the planned segments")
+            station = 0.
+            recent = [(station, points[0][2])]
             for heights, a, b in zip(self.heights_cm, points[:-1], points[1:], strict=True):
                 if (
                     not isinstance(heights, tuple)
@@ -87,13 +96,26 @@ class GroundPath:
                 ):
                     raise ValueError("Invalid segment height observations")
                 spacing = dist(a[:2], b[:2]) / (len(heights) - 1)
-                if any(abs(x - y) > max(spacing, self.tolerance_z_cm) for x, y in zip(heights, heights[1:])):
+                if any(abs(x - y) > max(spacing, self._rise_limit) for x, y in zip(heights, heights[1:])):
                     raise ValueError("Non-walking vertical connection in height profile")
+                if self.walk_step_cm is not None:
+                    # Preserve the limit across two close samples or a segment boundary.
+                    for z in heights[1:]:
+                        station += spacing
+                        recent = [(d, h) for d, h in recent if station-d <= self._rise_limit]
+                        if any(abs(z-h) > self._rise_limit for _, h in recent):
+                            raise ValueError("Non-walking vertical connection in height profile")
+                        recent.append((station, z))
         object.__setattr__(self, "points_cm", tuple(points))
+
+    @property
+    def _rise_limit(self):
+        # Allow 0.1 mm for Detour float roundoff on the measured PC mesh.
+        return self.tolerance_z_cm if self.walk_step_cm is None else self.walk_step_cm + .01
 
     def check_grade(self, a, b):
         # Graded routes still require prior walkability checks by the planner.
-        if abs(a[2] - b[2]) > max(dist(a[:2], b[:2]), self.tolerance_z_cm):
+        if abs(a[2] - b[2]) > max(dist(a[:2], b[:2]), self._rise_limit):
             raise ValueError("Non-walking vertical connection")
 
     @property
@@ -170,6 +192,7 @@ class GroundPath:
             end_yaw=end_yaw,
             end_pitch=end_pitch,
             includes_start=True,
+            walk_step_cm=route.get("walk_step_cm") if allow_grade else None,
         )
         last = GroundGoal(end.get("feet_cm")).feet_cm
         if dist(last, path.points_cm[-1]) > 0.5:

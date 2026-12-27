@@ -3,6 +3,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { init, importNavMesh, NavMeshQuery } from 'recast-navigation';
 import { partition } from './portal-graph.mjs';
+import { filterCrossFloorSeams } from './navigation-seams.mjs';
+import { checkedContacts } from './step-contacts.mjs';
+import { attachRoads } from './navigation-roads.mjs';
+import { attachTerrain } from './navigation-terrain.mjs';
 import { attachHooks, readHookSurvey } from './spline-hooks.mjs';
 import { attachFixedHooks, readFixedSurvey } from './fixed-hooks.mjs';
 
@@ -26,7 +30,7 @@ export function readVaults(root, meshRevision) {
   return data;
 }
 
-export async function loadMesh(root, { vaults = true, splineHooks = true, fixedHooks = true } = {}) {
+export async function loadMesh(root, { vaults = true, splineHooks = true, fixedHooks = true, terrain } = {}) {
   const index = JSON.parse(readFileSync(join(root, 'navigation-index.json')));
   const version = index.map_version;
   if (index.map_id !== 'SP_OW_Main' || !version) throw new Error('Invalid map index');
@@ -36,6 +40,14 @@ export async function loadMesh(root, { vaults = true, splineHooks = true, fixedH
   const hash = createHash('sha256').update(version).update(bytes).update(anchors).digest('hex');
   if (hash !== index.mesh_revision) throw new Error('Navigation mesh or anchor revision mismatch');
   const { navMesh } = importNavMesh(new Uint8Array(bytes));
+  if (index.stable_path_revision >= 3 && measuredStepCm(index.agent) === 45) {
+    try {
+      filterCrossFloorSeams(navMesh, bytes);
+    } catch (error) {
+      navMesh.destroy();
+      throw error;
+    }
+  }
   const mesh = new WalkMesh(navMesh, JSON.parse(anchors), {
     map_id: 'SP_OW_Main', map_version: version, mesh_revision: hash,
     coverage_complete: false, evidence: 'reconstructed_collision', agent: index.agent,
@@ -43,12 +55,16 @@ export async function loadMesh(root, { vaults = true, splineHooks = true, fixedH
   });
   const candidates = vaults && readVaults(root, hash);
   mesh.defaultRouteStyle = mesh.meta.default_route_style;
+  attachRoads(mesh);
+  attachTerrain(mesh,index.step_barriers?.stage_sha256,terrain);
   mesh.stablePathRevision = index.stable_path_revision ?? 1;
   if (candidates) mesh.attachVaults(candidates);
   const hooks = splineHooks && readHookSurvey(root, mesh.meta);
   if (hooks) attachHooks(mesh, hooks);
   const fixed = fixedHooks && readFixedSurvey(root, mesh.meta);
-  if (fixed) attachFixedHooks(mesh, fixed);
+  if (fixed) attachFixedHooks(mesh, fixed, readFixedSurvey(root, mesh.meta, fixed));
+  else if (fixedHooks && existsSync(join(root, 'navigation-fixed-hooks-type2.json')))
+    throw Error('Missing base fixed hook survey');
   for (const name of ['ascent','descent']) {
     const file = join(root, 'navigation-rapid-' + name + 's.json');
     if (existsSync(file)) mesh.attachRapids(readFileSync(file),name);
@@ -56,11 +72,20 @@ export async function loadMesh(root, { vaults = true, splineHooks = true, fixedH
   return mesh;
 }
 
+// The PC walking trials calibrated this capsule and climb as a set.
+// Old bakes retain their original vertical checks and endpoint tolerances.
+export function measuredStepCm(agent) {
+  return agent && Math.abs(agent.radius_m - .42) < 1e-6 && Math.abs(agent.height_m - 1.92) < 1e-6 &&
+    Math.abs(agent.max_step_m - .45) < 1e-6 ? 45 : undefined;
+}
+
 export class WalkMesh {
   constructor(mesh, anchors, metadata, cellTiles = 4, speed = 450) {
     this.mesh = mesh;
     this.query = new NavMeshQuery(mesh, { maxNodes: 65535 });
-    this.meta = metadata;
+    const step = measuredStepCm(metadata.agent);
+    this.stepContacts = checkedContacts(anchors.step_contacts, step);
+    this.meta = step ? { ...metadata, walk_step_cm: step, step_contact_count: this.stepContacts?.length ?? 0 } : metadata;
     this.speed = speed;
     Object.assign(this, partition(mesh, cellTiles, speed / 100));
     const nodes = new Map(anchors.nodes.map(n => [n.id, n]));

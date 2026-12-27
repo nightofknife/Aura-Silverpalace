@@ -1,8 +1,10 @@
 import { PortalSearch } from './navigation-search.mjs';
+import { firstStepContact } from './step-contacts.mjs';
 import { assignLine, stablePath, unstableStep } from './navigation-stable.mjs';
-import { timePlan, traceFailure } from './navigation-time.mjs';
+import { timePlan, traceFailure, heightsFor } from './navigation-time.mjs';
 import { arrivalBounds, exitYaw, validTimeOptions } from './navigation-time-search.mjs';
 import { isDeepStrictEqual } from 'node:util';
+import { localSearch } from './navigation-local-search.mjs';
 
 const validTolerance = v => Number.isFinite(v) && v >= 0;
 const isNames = v => Array.isArray(v) && v.every(s => typeof s === 'string');
@@ -37,6 +39,8 @@ export class NavigationPlanner {
     this.revision = 0;
     this.active = null;
     this.landingSerial = 0;
+    this.localSerial = 0;
+    this.locals = new Map();
   }
 
   result(status, extra = {}) {
@@ -47,6 +51,7 @@ export class NavigationPlanner {
     for (const key of revisions) {
       if (req[key] !== undefined && req[key] !== this.mesh.meta[key]) return key + '_mismatch';
     }
+    if (req.avoid_roads !== undefined && typeof req.avoid_roads !== 'boolean') return 'invalid_request';
     if (req.grounded === false) return 'airborne';
     if (req.grounded !== undefined && req.grounded !== true) return 'grounding_unknown';
     if (req.route_style !== undefined && !['stable', 'short', 'fastest'].includes(req.route_style)) return 'invalid_route_style';
@@ -85,6 +90,14 @@ export class NavigationPlanner {
       if (!walk) return this.result('coverage_unknown', { reason: 'incomplete_corridor' });
       if (path.guides && !assignLine(walk, path.guides[leg], leg ? 0 : path.advance, origin, this.mesh.speed))
         return this.result('coverage_unknown', { reason: 'invalid_stable_corridor' });
+      // Short routes and an updated first chord may not share the sampled guide.
+      if (this.mesh.stepContacts?.length && (!path.guides || (!leg && path.advance))) {
+        for (let i=1; i<walk.corners_cm.length; ++i) {
+          const hit = firstStepContact(this.mesh.stepContacts,walk.corners_cm[i-1],walk.corners_cm[i]);
+          if (hit) return this.result('coverage_unknown', {reason:'step_contact',detail:hit});
+          if (path.guides) break;
+        }
+      }
       if (path.motion) {
         const guide=path.guides[leg];
         const remaining=walk.corners_cm.reduce((d,p,i)=>i?d+Math.hypot(
@@ -152,11 +165,12 @@ export class NavigationPlanner {
   }
 
   plan(request) {
+    this.locals.clear();
     this.active = null;
     this.revision++;
     const error = this.check(request);
     if (error) return this.result(error);
-    const { feet_cm, goal_cm, surface, goal_surface, radius_xy_cm = 35, tolerance_z_cm = 20 } = request;
+    const { feet_cm, goal_cm, surface, goal_surface, radius_xy_cm = 35, tolerance_z_cm = 40 } = request;
     if (![radius_xy_cm, tolerance_z_cm].every(validTolerance)) return this.result('invalid_tolerance');
     const start = this.mesh.locate(feet_cm, { surface });
     if (start.status !== 'ok') return this.result(start.status, { endpoint: 'start', detail: start });
@@ -172,14 +186,18 @@ export class NavigationPlanner {
     let chosen = route;
     if (style === 'stable') {
       const cached = this.stableCache;
-      if (cached?.route === route && isDeepStrictEqual(cached.origin, start.feet_cm) &&
+      const roads = request.avoid_roads === false ? null : this.mesh.roads ?? null;
+      if (cached?.route === route && cached.roads === roads && isDeepStrictEqual(cached.origin, start.feet_cm) &&
           isDeepStrictEqual(cached.destination, target.feet_cm)) {
         chosen = cached.path;
       } else {
         const disabled = [...(request.disabled ?? [])];
         let topology = route;
         for (let retry = 0; ; retry++) {
-          chosen = stablePath(this.mesh, topology, start.feet_cm, target.feet_cm, disabled);
+          chosen = stablePath(this.mesh, topology, start.feet_cm, target.feet_cm, disabled, roads);
+          if (roads && (!chosen || unstableStep(this.mesh, chosen) ||
+              chosen.guides.some(g => !heightsFor(this.mesh, g))))
+            chosen = stablePath(this.mesh, topology, start.feet_cm, target.feet_cm, disabled);
           if (!chosen) break;
           const fault = unstableStep(this.mesh, chosen);
           if (!fault) {
@@ -194,7 +212,7 @@ export class NavigationPlanner {
           if (topology.status !== 'ok')
             return this.result('coverage_unknown', { reason: 'unstable_surface', detail: fault });
         }
-        if (chosen) this.stableCache = { route, origin: [...start.feet_cm],
+        if (chosen) this.stableCache = { route, roads, origin: [...start.feet_cm],
           destination: [...target.feet_cm], path: chosen };
       }
     }
@@ -203,6 +221,7 @@ export class NavigationPlanner {
   }
 
   cancel() {
+    this.locals.clear();
     this.active = null;
     this.revision++;
     return this.result('cancelled');
@@ -219,6 +238,79 @@ export class NavigationPlanner {
     if (route?.suspended || !guide || route.path.advance)
       return this.result('profile_unavailable');
     return this.result('ok',{heights:guide.heights});
+  }
+
+  // A local bend may leave the original polygons, but may never cross
+  // a wall, change floors or use a disabled portal. It must return to
+  // the active walk before any device. Never publish a new revision.
+  localBypass(args) {
+    if (args.route_revision !== this.revision) return this.result('discard_stale');
+    const overlay = this.locals.get(args.local_token);
+    if (args.local_token != null && (overlay?.active !== this.active || overlay?.revision !== this.revision))
+      return this.result('discard_stale');
+    const blockRoute = request => new NavigationPlanner(this.mesh).plan(request);
+    const {status,refs,...detail} = localSearch(this.mesh,this.active,args.local_token ? overlay?.refs : null,args,blockRoute);
+    if (status !== 'ok') return this.result(status,detail);
+    if (args.local_token) for (const ref of overlay.refs) refs.add(ref);
+    // A later observation can revoke a proposal while it is being solved.
+    // Keep the preceding controller token valid until the neutral handoff.
+    const token = ++this.localSerial;
+    this.locals.set(token, {active:this.active, revision:this.revision, refs});
+    if (this.locals.size > 16) this.locals.delete(this.locals.keys().next().value);
+    return this.result('ok',{...detail, local_token:token});
+  }
+
+  localWalk({route_revision, feet_cm, traces, costs_cm, local_token}) {
+    if (route_revision !== this.revision) return this.result('discard_stale');
+    const current = this.active;
+    const overlay = this.locals.get(local_token);
+    if (local_token != null && (overlay?.active !== current || overlay?.revision !== route_revision))
+      return this.result('discard_stale');
+    const point = p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
+    if (!current || current.suspended || !point(feet_cm) || !Array.isArray(traces) ||
+        !traces.length || traces.length > 16 || traces.some(t => !Array.isArray(t) ||
+          t.length < 6 || t.length % 3 || t.length > 480 || !t.every(Number.isFinite)))
+      return this.result('invalid_request');
+    if (costs_cm !== undefined && (!Array.isArray(costs_cm) || costs_cm.length !== traces.length ||
+        !costs_cm.every(Number.isFinite))) return this.result('invalid_request');
+    const start = this.mesh.locate(feet_cm);
+    if (start.status !== 'ok') return this.result('outside_coverage');
+    const {ids, moves} = current.path;
+    const walk = ids.slice(0, moves[0]?.offset);
+    const disabled = new Set(current.request.disabled);
+    const validEnd = ref => walk.includes(this.mesh.byRef.get(ref)) || overlay?.refs.has(ref);
+    const order = costs_cm && this.mesh.roads && traces.length > 1 ?
+      this.mesh.roads.rank(start.feet_cm, traces, costs_cm) : traces.keys();
+    for (const index of order) {
+      const trace = traces[index];
+      const cursor = {p:start.feet_cm, ref:start.surface, heights:[]};
+      if (traceFailure(this.mesh, null, trace, disabled, cursor)) continue;
+      if (!validEnd(cursor.ref)) {
+        const end = this.mesh.locate(cursor.p, {xy:.15, z:.5});
+        if (end.status !== 'ok' || !validEnd(end.surface)) continue;
+      }
+      return this.result('ok', {index, heights_cm:cursor.heights});
+    }
+    return this.result('blocked');
+  }
+
+  // A surveyed walk may consist of separately planned flights. Sweep one
+  // connected piece without authorising any jump between those pieces.
+  groundTrace({route_revision, points}) {
+    if (route_revision !== this.revision) return this.result('discard_stale');
+    const current = this.active;
+    if (!current || current.suspended || !Array.isArray(points) ||
+        !points.length || points.length > 161 ||
+        points.some(p => !Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)))
+      return this.result('invalid_request');
+    const first = this.mesh.locate(points[0], {z:40});
+    if (first.status !== 'ok') return this.result('blocked');
+    const cursor = {p:first.feet_cm, ref:first.surface, heights:[first.feet_cm[2]]};
+    const fault = traceFailure(this.mesh, null, points.slice(1).flat(), new Set(current.request.disabled), cursor);
+    if (fault || cursor.heights.some((h,i) => Math.abs(points[i][2]-h) > 40))
+      return this.result('blocked');
+    const last = this.mesh.polys[this.mesh.byRef.get(cursor.ref)];
+    return this.result('ok', {heights_cm:cursor.heights, start_region:first.region, end_region:last.region.id});
   }
 
   validateTrace({route_revision,leg,trace}) {
@@ -337,7 +429,8 @@ export class NavigationPlanner {
     if (this.active.suspended || observation.replan || !isDeepStrictEqual(request.link_states ?? {}, next.link_states) ||
         ['disabled', 'capabilities', 'goal_cm', 'goal_surface', 'goal_snap_xy_cm', 'goal_snap_z_cm',
           'radius_xy_cm', 'tolerance_z_cm', 'route_style', 'spline_hooks', 'fixed_hooks', 'rapid_ascents',
-          'rapid_descents', 'via_device', 'via_devices', 'allowed_links', 'max_transfers', 'motion_candidates']
+          'rapid_descents', 'via_device', 'via_devices', 'allowed_links', 'max_transfers', 'motion_candidates',
+          'avoid_roads', 'rolling_walk']
           .some(k => !isDeepStrictEqual(request[k], next[k]))) return this.plan(next);
     const current = this.mesh.locate(next.feet_cm, { surface: next.surface, previous: start.surface });
     if (current.status !== 'ok') return this.plan(next);
@@ -374,7 +467,7 @@ function timedSuffix(current, next, hit) {
       !isDeepStrictEqual(hit.feet_cm,first.landing_cm)) return null;
   const moves=path.moves.slice(1).map(m=>({...m,offset:m.offset-first.offset}));
   const guards=['goal_cm','goal_surface','goal_snap_xy_cm','goal_snap_z_cm','radius_xy_cm',
-    'tolerance_z_cm','instance_id','visit_id','allowed_links','motion_candidates',...revisions];
+    'tolerance_z_cm','instance_id','visit_id','allowed_links','motion_candidates','avoid_roads','rolling_walk',...revisions];
   if (guards.some(k=>!isDeepStrictEqual(next[k],request[k]))) return null;
   const permissions=['capabilities','spline_hooks','fixed_hooks','rapid_ascents','rapid_descents'];
   if (permissions.some(k=>!isDeepStrictEqual(next[k],request[k])) &&

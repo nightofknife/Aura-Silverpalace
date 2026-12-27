@@ -8,6 +8,7 @@ from ....aura_base.src.platform.contracts import TargetRuntimeError
 from . import background_camera, bridge_io, fast_travel_query as query
 from .device_navigation import controlled, feet
 from .fast_travel import atlas, project, unpack
+from .motion_sampler import check_navigation_combat
 
 # M and the side panel both temporarily attach a full-screen input shield.
 # Poll fresh observations while it is visible, never repeat a map command.
@@ -45,7 +46,7 @@ def status(session, planner=None):
     pid = session.target.binding.pid
     generation = background_camera._status(pid)["generation"]
     ready, pins = read_pins(pid)
-    ready = ready and _request(pid, query.world(), "world") == "world"
+    ready = ready and _request(pid, query.world(read_only=True), "world") == "world"
     session.target.ensure_valid()
     if (session.target.binding.pid != pid or generation is None
             or background_camera._status(pid)["generation"] != generation):
@@ -130,6 +131,7 @@ class MapTravel:
             generation = sample.get("generation")
             if generation is not None and generation != self.generation:
                 _fail("binding", "Bridge changed while loading.")
+            check_navigation_combat(state, "fast_travel_landing")
             if (not controlled(state) or generation != self.generation
                     or dist(feet(state), origin) <= 50):
                 stable, previous = 0, None

@@ -64,7 +64,11 @@ export function partition(navMesh, cellTiles, walkSpeed) {
         at = link.next() >>> 0;
       }
       byRef.set(ref, polys.length);
-      polys.push({ ref, point, cell, tileIndex: index, polyIndex: i, refs, outgoing: [], incoming: [], portal: -1 });
+      // Resolve these neighbour references after all polygon IDs are known.
+      // Keep the same object layout on dense bakes (deleting a temporary
+      // property here would put every polygon into dictionary mode in V8).
+      polys.push({ ref, point, cell, tileIndex: index, polyIndex: i, outgoing: refs, incoming: [],
+        portal: -1, region: null, local: -1 });
     }
   }
   const parent = Int32Array.from(polys, (_, i) => i);
@@ -76,16 +80,18 @@ export function partition(navMesh, cellTiles, walkSpeed) {
     return i;
   }
   for (const [from, polygon] of polys.entries()) {
-    for (const { ref, side, low, high } of polygon.refs) {
+    const refs = polygon.outgoing;
+    polygon.outgoing = [];
+    for (const { ref, side, low, high } of refs) {
       const to = byRef.get(ref);
       if (to === undefined || to === from) continue;
       const next = polys[to];
-      const edge = { from, to, side, low, high, cost: Math.max(.001, dist(polygon.point, next.point) / walkSpeed), movement: null };
+      const edge = { from, to, side, low, high, id: undefined, cost: Math.max(.001, dist(polygon.point, next.point) / walkSpeed), movement: null };
       polygon.outgoing.push(edge);
       next.incoming.push(edge);
       if (polygon.cell === next.cell) parent[root(from)] = root(to);
     }
-    delete polygon.refs;
+
   }
   const regions = new Map();
   for (const [id, polygon] of polys.entries()) {
