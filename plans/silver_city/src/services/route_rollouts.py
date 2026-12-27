@@ -18,9 +18,9 @@ def _initialize(actor, character):
     _scorer = MotionScorer(actor, character=character)
 
 
-def _predict(path, pose, device):
+def _predict(path, pose, device, rolling=False):
     cuts = []
-    result = _scorer._roll(path, pose, device, probes=cuts)
+    result = _scorer._roll(path, pose, device, probes=cuts, rolling=rolling)
     return result, cuts
 
 

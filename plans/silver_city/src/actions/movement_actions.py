@@ -49,7 +49,7 @@ def continuous_movement(adapter, config, steps, hz=20, restore_gait=True, record
 @action_info(name="steer_ground", public=False, timeout=45,
              description="在已确认同层无遮挡的短路段内，用运动预测模型控制步态、方向和刹停，回读实际停点。")
 @requires_services(adapter="bridge_adapter", config="core/config")
-def steer_ground(adapter, config, x_cm, y_cm, z_cm, radius_cm=35, tolerance_z_cm=30,
+def steer_ground(adapter, config, x_cm, y_cm, z_cm, radius_cm=35, tolerance_z_cm=40,
                  timeout_ms=10000, allow_sprint=False, record=True):
     from ..services.ground_pilot import GroundGoal
     try:
@@ -69,7 +69,7 @@ def steer_ground(adapter, config, x_cm, y_cm, z_cm, radius_cm=35, tolerance_z_cm
 @action_info(name="follow_ground_path", public=False, timeout=325,
              description="默认通过 W 和镜头沿连续路线移动，途中自动回线，分别报告进入终点、停稳和视角。")
 @requires_services(adapter="bridge_adapter", config="core/config")
-def follow_ground_path(adapter, config, points_cm, radius_cm=35, tolerance_z_cm=20,
+def follow_ground_path(adapter, config, points_cm, radius_cm=35, tolerance_z_cm=40,
                        pass_radius_cm=60, corridor_cm=120, timeout_ms=60000,
                        allow_sprint=True, steer_camera=True, record=True, allow_grade=False,
                        aim_xyz_cm=None, end_yaw=None, end_pitch=None, includes_start=False):

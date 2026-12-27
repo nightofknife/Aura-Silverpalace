@@ -18,6 +18,7 @@ export function validTimeOptions(req) {
   const number = (v) => v === undefined || Number.isFinite(v);
   return (
     [req.camera_yaw, req.camera_pitch, req.character_yaw].every(number) &&
+    (req.rolling_walk === undefined || typeof req.rolling_walk === 'boolean') &&
     Math.abs(req.camera_pitch ?? 0) <= 90 &&
     (req.velocity_xy_cm_s === undefined ||
       (Array.isArray(req.velocity_xy_cm_s) &&
@@ -80,7 +81,9 @@ function estimate(a, b, yaw) {
   return translation + Math.min(1, d / 300) * Math.max(0, rotation - translation * 0.5);
 }
 
-function directed(mesh, from, to, start, goal, request, opts, links, factor) {
+function directed(mesh, from, to, start, goal, request, opts, links, factor, roads=null) {
+  const penalty = (a,b) => ((roads?.measure([a,b],140).road_cost_cm ?? 0) +
+    (mesh.terrain?.cost(a,b) ?? 0))/sprint;
   const max = request.max_transfers ?? links.length;
   const remain = potential(goal, links, factor);
   const queue = new Heap(),
@@ -92,13 +95,16 @@ function directed(mesh, from, to, start, goal, request, opts, links, factor) {
   }
   const gates = new Map();
   function open(id, p, yaw, time, prev, action) {
+    // Keep the route preference out of the clock used by device cooldowns.
+    const exposure = prev ? prev.exposure + penalty(prev.p, action?.trigger_cm ?? p) : 0;
+    const cost = time + exposure;
     const count = (prev?.count ?? 0) + Number(!!action);
     // Keep a more expensive arrival if it still has a transfer available.
     const key = id + mesh.polys.length * (max < links.length ? count : 0);
-    if (time >= (visited.get(key)?.time ?? Infinity) - 1e-7) return;
-    const item = { id, p, yaw, time, prev, action, key, count };
+    if (cost >= (visited.get(key)?.cost ?? Infinity) - 1e-7) return;
+    const item = { id, p, yaw, time, prev, action, key, count, exposure, cost };
     visited.set(key, item);
-    queue.push(item, time + remain(p));
+    queue.push(item, cost + remain(p));
   }
   open(from, start, request.camera_yaw ?? azimuth(start, goal), 0);
   let last = null,
@@ -113,7 +119,7 @@ function directed(mesh, from, to, start, goal, request, opts, links, factor) {
     if (visited.get(n.key) !== n) continue;
     expanded++;
     if (n.id === to) {
-      const t = n.time + estimate(n.p, goal, n.yaw);
+      const t = n.cost + estimate(n.p, goal, n.yaw) + penalty(n.p, goal);
       if (t < total) {
         last = n;
         total = t;
@@ -220,6 +226,8 @@ export function proposals(mesh, search, request, start, target, original, field)
   const find = (ls, factor = 1) => directed(mesh, from, to, start.feet_cm, target.feet_cm, request, opts, ls, factor);
   if (original.moves.length) add(search.find(from, to, { disabled: request.disabled, capabilities: [] }), 'ground');
   add(find(links), 'time');
+  if (field.roads) add(directed(mesh, from, to, start.feet_cm, target.feet_cm,
+    request, opts, links, 1, field.roads), 'pedestrian');
   if (links.length && request.max_transfers !== 0) {
     // This pass deliberately overproposes shortcuts. The final estimate
     // charges every second of travel and any remaining cooldown.

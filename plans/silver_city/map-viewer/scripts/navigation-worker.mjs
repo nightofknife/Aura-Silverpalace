@@ -8,7 +8,7 @@ import { fixedId, projectFixedStop } from './fixed-hooks.mjs';
 const mesh = await loadMesh(process.argv[2]);
 const planner = new NavigationPlanner(mesh);
 const send = value => process.stdout.write(JSON.stringify(value) + '\n');
-const info = { ...mesh.meta, polygons: mesh.polys.length, regions: mesh.regions.size,
+const info = { ...mesh.meta, road_network: mesh.roadInfo, polygons: mesh.polys.length, regions: mesh.regions.size,
   spline_hook_directions: mesh.splineHooks.size, unplaced_spline_directions: mesh.unplacedHooks.length,
   fixed_hook_links: mesh.fixedHooks.size, unplaced_fixed_hooks: mesh.unplacedFixedHooks.length,
   rapid_ascent_links: mesh.ascents.size, unplaced_ascents: mesh.unplacedAscents.length,
@@ -72,11 +72,13 @@ function dispatch({ op, ...args }) {
       if (error) return planner.result(error);
       if (!mesh.meta.fixed_hook_revision) return planner.result('fixed_hooks_unavailable');
       if (typeof args.device !== 'string') return planner.result('invalid_request');
-      const link = mesh.fixedHooks.get(fixedId(args.device));
+      const link = mesh.fixedHooks.get(fixedId(args.device)) ?? mesh.fixedHooks.get(fixedId(args.device, 2));
       if (!link) return planner.result('unknown_connection');
+      if (args.hook_type !== undefined && args.hook_type !== link.hook_type)
+        return planner.result('hook_type_mismatch');
       const start = mesh.locate(args.feet_cm);
       if (start.status !== 'ok') return planner.result(start.status, { endpoint: 'start', detail: start });
-      const stop = projectFixedStop(mesh, args.feet_cm, link.configured_target_cm);
+      const stop = projectFixedStop(mesh, args.feet_cm, link.configured_target_cm, undefined, link.hook_type);
       if (!stop) return planner.result('unsupported_offset');
       return planner.result('ok', { prediction_only: true, device: link.device, link_id: link.link_id,
         hook_type: link.hook_type, aim_xyz_cm: link.aim_xyz_cm, origin_cm: args.feet_cm,
@@ -99,6 +101,9 @@ function dispatch({ op, ...args }) {
     case 'plan': return planner.plan(args);
     case 'walk_heights': return planner.walkHeights(args);
     case 'validate_trace': return planner.validateTrace(args);
+    case 'local_walk': return planner.localWalk(args);
+    case 'local_bypass': return planner.localBypass(args);
+    case 'ground_trace': return planner.groundTrace(args);
     case 'probe': return planner.probe(args);
     case 'prepare_landing': {
       // A speculative failure cannot cancel the still-suspended real route.

@@ -1,4 +1,4 @@
-"""Run the PC route actor on candidate walks without accessing the game or its inputs."""
+"""Run the selected PC walker on candidate paths without accessing the game or its inputs."""
 
 from __future__ import annotations
 
@@ -6,10 +6,15 @@ from collections import OrderedDict
 from copy import copy
 from math import atan2, ceil, cos, degrees, dist, hypot, radians, sin
 
+import numpy as np
+
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from .device_navigation import at_trigger, _stand_back
+from .drive_command import Drive
 from .drive_look import PROFILE, PITCH_DPS, YAW_DPS
+from .fixed_walker import FixedWalker
 from .ground_path import GroundPath, geometry, wrap
+from .local_window import lengths, rolling_window
 from .route_actor import RouteActor
 from .route_follower import RouteFollower
 from .route_progress import RouteProgress
@@ -35,6 +40,7 @@ def _path(walk):
         heights_cm=tuple(tuple(row) for row in walk["heights"]),
         radius_cm=walk["radius"],
         tolerance_z_cm=walk["tolerance"],
+        walk_step_cm=walk.get("walk_step_cm"),
         corridor_cm=max(120, walk["radius"]),
     )
     action = walk.get("device")
@@ -53,9 +59,9 @@ class MotionScorer:
     def __init__(self, actor=None, *, character="Munin", pool=None):
         from ...pc_motion.look import CommandEnv
 
-        self.actor = copy(actor) if actor is not None else RouteActor()
-        if not isinstance(self.actor, RouteActor) or self.actor.look_profile != PROFILE:
-            raise ValueError("Expected the PC XYZ route actor with v2 look rates")
+        self.actor = copy(actor) if actor is not None else FixedWalker()
+        if not isinstance(self.actor, (RouteActor, FixedWalker)) or self.actor.look_profile != PROFILE:
+            raise ValueError("Expected a PC route controller with v2 look rates")
         self.actor.reset()
         self.env = CommandEnv(character, hz=60, control_hz=20, response="lagged")
         self.character = character
@@ -71,10 +77,11 @@ class MotionScorer:
             try:
                 path = _path(walk)
                 pose = walk["pose"]
-                key = (path, tuple(pose), str(walk.get("device")))
+                rolling = False
+                key = (path, tuple(pose), str(walk.get("device")), rolling)
                 batch.append(key)
                 if key not in self.cache:
-                    jobs[key] = (path, pose, walk.get("device"))
+                    jobs[key] = (path, pose, walk.get("device"), rolling)
             except (ValueError, TargetRuntimeError) as exc:
                 batch.append(dict(status="invalid_walk", reason=getattr(exc, "code", str(exc))))
         try:
@@ -100,7 +107,7 @@ class MotionScorer:
                         except (OSError, RuntimeError):
                             self.pool = None
                     if prediction is None:
-                        result = self._roll(key[0], key[1], walks[i].get("device"), index=i, check=check)
+                        result = self._roll(key[0], key[1], walks[i].get("device"), index=i, check=check, rolling=key[3])
                     else:
                         result = checked_result(prediction, i, check)
                     if result["status"] == "blocked":
@@ -121,13 +128,25 @@ class MotionScorer:
             character=self.character,
         )
 
-    def replay(self, path, pose, action=None, *, intervals=(0.05,)):
+    def replay(self, path, pose, action=None, *, intervals=(0.05,), traffic=None):
         """Independent clock replay of a frozen walk. Never consult the planning cache."""
         if not intervals or not all(0.01 <= dt <= 0.15 for dt in intervals):
             raise ValueError("Invalid control intervals")
-        return self._roll(path, pose, action, intervals=intervals)
+        return self._roll(path, pose, action, intervals=intervals, traffic=traffic)
 
-    def _roll(self, path, pose, action, *, index=0, check=None, intervals=(0.05,), probes=None):
+    def departure(self, points, pose):
+        """Sample only the initial turn and first 80 cm from a stopped vehicle contact."""
+        path = GroundPath(points, allow_grade=True, includes_start=True)
+        # A smoothed departure can select a different first heading and
+        # play a different pivot from the original polyline. Simulate the
+        # same local curve the follower will actually receive.
+        xyz = np.asarray(path.points_cm)
+        arc = lengths(xyz)
+        window = rolling_window(path.revision, 0, arc, arc, xyz, 0., xyz[0], 0.)
+        return self._roll(path, pose, None, prefix_cm=80., window=window)
+
+    def _roll(self, path, pose, action, *, index=0, check=None, intervals=(0.05,), probes=None, prefix_cm=None,
+              traffic=None, window=None, rolling=False):
         from ...motion import GAITS
 
         yaw, pitch, body, vx, vy, gait = pose
@@ -138,6 +157,7 @@ class MotionScorer:
             )
         self.actor.reset()
         controller = RouteFollower(path, actor=self.actor)
+        controller.local_window = window
         # Height follows the sampled floor, never a global closest-point query across levels.
         progress = RouteProgress(geometry(path, start)[0])
         state = self.env.reset(
@@ -151,7 +171,10 @@ class MotionScorer:
         elapsed = 0.0
         # Stop a prediction which cannot advance; never issue a compensating movement.
         limit = ceil((progress.total / 100 + 8) / min(intervals))
+        if prefix_cm is not None:
+            limit = min(limit, 70)
         status = "timeout"
+        waiting_since = None
         for tick in range(limit):
             point = (state.x, state.y, start[2])
             progress.project(point)
@@ -159,13 +182,20 @@ class MotionScorer:
             if dist(feet[:2], previous[:2]) > 0.05:
                 trace.extend((round(state.x, 3), round(state.y, 3), round(feet[2], 3)))
                 previous = feet
+                if prefix_cm is not None and dist(feet[:2], start[:2]) >= prefix_cm:
+                    status = "departed"
+                    break
                 if (check or probes is not None) and len(trace) - checked >= 3 * 96 and progress.total - progress.station > 1200:
                     if probes is not None:
                         probes.append((tick, len(trace)))
                     elif not check(index, trace[checked:]):
                         return dict(status="blocked", ticks=tick)
                     checked = len(trace)
-            if action and progress.total - progress.station <= max(500, action.get("trigger_radius_cm", 0)):
+            # A usable ascent prompt may arrive late. Score the full walk
+            # through release and coasting at its exterior stance. The live
+            # owner may still hand off earlier on a verified selection.
+            if (action and action["kind"] != "SMRapidAscent"
+                    and progress.total - progress.station <= max(500, action.get("trigger_radius_cm", 0))):
                 if at_trigger(feet, action):
                     status = "reached"
                     break
@@ -174,9 +204,22 @@ class MotionScorer:
                 elapsed, state.camera_yaw, state.character_yaw, (state.vx, state.vy), g, float(active), 0.0, shift
             )
             controller.pitch = state.camera_pitch
-            cmd = controller.decide(obs, feet, tick, elapsed, stationary=still > 0.2, can_look=True)
+            held = traffic is not None and not traffic(controller, elapsed, feet, state)
+            if held:
+                if waiting_since is None:
+                    waiting_since = elapsed
+                if elapsed - waiting_since > 10000:
+                    status = "traffic_blocked"
+                    break
+                cmd = Drive()
+            else:
+                waiting_since = None
+                cmd = controller.decide(obs, feet, tick, elapsed, stationary=still > 0.2, can_look=True)
             if cmd is None:
-                status = "reached" if controller.finished == "settled" else "miss"
+                ready = controller.finished == "settled"
+                if action and action["kind"] == "SMRapidAscent":
+                    ready = ready and at_trigger(feet, action)
+                status = "reached" if ready else "miss"
                 break
             active, shift = bool(cmd.forward), cmd.sprint
             desired = ("sprint" if shift else cmd.gait) if active else "stop"
@@ -184,7 +227,7 @@ class MotionScorer:
             state = self.env.drive(desired, cmd.look_yaw, cmd.look_pitch, dt=dt)
             elapsed += dt * 1000
             still = still + dt if state.speed < 2 else 0.0
-            stalled = stalled + 1 if still > 0.2 and not (cmd.look_yaw or cmd.look_pitch) else 0
+            stalled = stalled + 1 if not held and still > 0.2 and not (cmd.look_yaw or cmd.look_pitch) else 0
             if stalled >= 20:
                 status = "miss"
                 break

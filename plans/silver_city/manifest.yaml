@@ -363,7 +363,7 @@ exports:
     - name: tolerance_z_cm
       type: Any
       required: false
-      default: 30
+      default: 40
     - name: timeout_ms
       type: Any
       required: false
@@ -395,7 +395,7 @@ exports:
     - name: tolerance_z_cm
       type: Any
       required: false
-      default: 20
+      default: 40
     - name: pass_radius_cm
       type: Any
       required: false
@@ -743,4 +743,4 @@ exports:
     domain: 关卡导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-27T18:58:45Z'
+  generated_at: '2026-12-27T19:00:58Z'

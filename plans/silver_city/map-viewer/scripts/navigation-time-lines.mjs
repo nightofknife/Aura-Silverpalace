@@ -1,6 +1,6 @@
 // Build driveable polylines across ordered, clipped 3D portals. All distances
 // are in cm. Candidate generation never creates a traversable off-mesh edge.
-import { at, clamp, norm, room } from './navigation-clearance.mjs';
+import { at, cappedRoom, clamp, hasRoom, norm, room } from './navigation-clearance.mjs';
 import { cm, world } from './navigation-mesh.mjs';
 import { chord, solve, unstableStep } from './navigation-stable.mjs';
 import { azimuth, turn, sprint, yawRate } from './navigation-time-search.mjs';
@@ -21,48 +21,68 @@ function vertex(ctx, p, lo, hi) {
   return null;
 }
 
-function clear(ctx, a, b, threshold) {
-  if (!valid(a, b, ctx.gates)) return false;
-  let memo = ctx.clearance.get(a);
-  if (!memo) ctx.clearance.set(a, (memo = new Map()));
-  if (memo.has(b)) return memo.get(b) >= threshold;
-  let gap = Infinity;
-  const complete = chord(a, b, ctx.gates, (i, p, q) => {
+const lookBack = 36;
+const insets = [65, 160, 245];
+const smallestInset = Math.min(...insets);
+const largestInset = Math.max(...insets);
+
+// For a shared seed, resolve all three inset passes with one sweep. A
+// failure below the smallest inset rules out this shortcut in every pass.
+// Portal strings each have their own XYZ and need only one Boolean check.
+function chordMargin(ctx, a, b, required, limit) {
+  if (!valid(a, b, ctx.gates)) return -1;
+  let gap = limit;
+  const ok = chord(a, b, ctx.gates, (i, p, q) => {
     const near = ctx.field.nearby(ctx.ids[i]);
     const n = Math.max(1, Math.ceil(norm(p, q) / 45));
     for (let k = 0; k <= n; k++) {
-      gap = Math.min(gap, room(near, at(p, q, k / n)));
-      if (gap < threshold) return false;
+      const sample = at(p, q, k / n);
+      if (gap === required) {
+        if (!hasRoom(near, sample, required)) return false;
+      } else {
+        gap = cappedRoom(near, sample, gap);
+        if (gap < required) return false;
+      }
     }
   });
-  // Never memoize a partial minimum as exact. A later pass may ask
-  // whether a different amount of room exists along this same chord.
-  if (complete) memo.set(b, gap);
-  return complete;
+  return ok ? gap : -1;
+}
+
+function edge(ctx, base, i, j, threshold, memo) {
+  const key = j * lookBack + j - i - 1;
+  if (memo && memo[key] !== undefined) return memo[key];
+  const a = base[i], b = base[j];
+  let result = null;
+  const gap = j === i + 1 ? Infinity : chordMargin(ctx, a, b,
+    memo ? smallestInset : threshold, memo ? largestInset : threshold);
+  if (gap >= 0) {
+    const road = ctx.field.roads?.measure([a.p, b.p], 100).road_cost_cm ?? 0;
+    const terrain = ctx.mesh.terrain?.cost(a.p, b.p) ?? 0;
+    result = { gap, seconds: (norm(a.p, b.p) + road + terrain) / sprint, yaw: azimuth(a.p, b.p) };
+  }
+  if (memo) memo[key] = result;
+  return result;
 }
 
 // Eliminate back-and-forth motion. Keep an incoming chord in the state:
 // keeping only the shortest prefix needlessly brakes at its outgoing corner.
-function pull(ctx, base, clearance) {
+function pull(ctx, base, clearance, memo = null) {
   const dp = base.map(() => []);
   dp[0].push({ cost: 0, from: null, i: 0 });
   for (let j = 1; j < base.length; j++) {
-    const b = base[j];
-    for (let i = j - 1; i >= 0 && j - i <= 36; i--) {
-      const a = base[i],
-        length = norm(a.p, b.p);
-      if (i + 1 !== j && !clear(ctx, a, b, clearance)) continue;
-      let best = Infinity,
-        from;
+    for (let i = j - 1; i >= 0 && j - i <= lookBack; i--) {
+      const e = edge(ctx, base, i, j, clearance, memo);
+      if (!e || e.gap < clearance) continue;
+      let best = Infinity, from;
       for (const prev of dp[i]) {
-        const angle = prev.from ? bend(base[prev.from.i], a, b) : 0;
-        const cost = prev.cost + length / sprint + (angle / yawRate) * (1 + angle / 60);
+        const angle = prev.from ? turn(prev.yaw, e.yaw) : 0;
+        const cost = prev.cost + e.seconds + (angle / yawRate) * (1 + angle / 60);
         if (cost < best) {
           best = cost;
           from = prev;
         }
       }
-      if (from) dp[j].push({ cost: best, from, i: j });
+      if (from) dp[j].push({ cost: best, from, i: j, yaw: e.yaw });
     }
   }
   const route = [];
@@ -164,12 +184,12 @@ function string(ctx, a, b, margin) {
   return nodes;
 }
 
-function guide(ctx, kept, source) {
+export function guide(ctx, kept, source) {
   const cuts = [];
   let length = 0,
     curvature = 0,
     peak = 0,
-    margin = Infinity;
+    margin = Infinity, closest;
   for (let j = 1; j < kept.length; j++) {
     const a = kept[j - 1],
       b = kept[j];
@@ -189,7 +209,14 @@ function guide(ctx, kept, source) {
         if (i < b.after) cuts[i] = q;
         const near = ctx.field.nearby(ctx.ids[i]);
         const n = Math.max(1, Math.ceil(norm(p, q) / 35));
-        for (let k = 0; k <= n; k++) margin = Math.min(margin, room(near, at(p, q, k / n)));
+        for (let k = 0; k <= n; k++) {
+          const sample = at(p, q, k / n);
+          const gap = room(near, sample);
+          if (gap < margin) {
+            margin = gap;
+            closest = sample;
+          }
+        }
       })
     )
       return null;
@@ -203,19 +230,51 @@ function guide(ctx, kept, source) {
     cuts,
     length,
     preview,
+    closest,
     source,
-    metrics: { minimum_margin_cm: margin, clearance_cap_cm: ctx.field.reach, max_turn_degrees: peak },
+    metrics: { minimum_margin_cm: margin, clearance_cap_cm: ctx.field.reach, max_turn_degrees: peak,
+      ...(ctx.field.roads?.measure(kept.map(n=>n.p)) ?? {}),
+      ...(ctx.mesh.terrain?.measure(kept.map(n=>n.p)) ?? {}) },
   };
 }
 
-export function lines(field, ids, start, goal, yaw, seed = null) {
+// A pivot can consume more than the entire final walk. Offer a little
+// turning room on the same convex face, with the original end unchanged.
+// These are ordinary geometry proposals, subject to the full rollout.
+export function turnApproaches(field, original, yaw, move) {
+  const { ids, kept } = original;
+  const a = kept[0], b = kept.at(-1);
+  if (ids.length !== 1 || norm(a.p, b.p) > 200 || norm(a.p, b.p) < 1) return [];
+  const mesh = field.mesh, refs = [mesh.polys[ids[0]].ref];
+  const ctx = { mesh, field, ids, refs, gates: [], yaw };
+  const center = move ? move.aim_xyz_cm : b.p;
+  const result = [], heading = azimuth(a.p, center);
+  // The last point of an ascent stays its marker for identity. Step onto
+  // the same exterior circle used by the PC follower, never past it.
+  const turns = move ? [[120, Math.min(120, move.trigger_radius_cm - 2)]] : [[90, 150], [120, 175]];
+  for (const [angle, distance] of turns) {
+    for (const side of [-1, 1]) {
+      const r = (heading + side * angle) * Math.PI / 180;
+      const q = vertex(ctx, [center[0]+distance*Math.cos(r), center[1]+distance*Math.sin(r), b.p[2]], 0, 0);
+      if (!q || norm(a.p, q.p) < 50) continue;
+      const candidate = guide(ctx, [a, q, b], 'turn_approach');
+      if (candidate && candidate.metrics.minimum_margin_cm >= 10) result.push(candidate);
+    }
+  }
+  return result;
+}
+
+// 'primary' pulls the centre/shoulder seed. Portal strings are independent
+// proposals and can be requested later without solving the same seed twice.
+export function lines(field, ids, start, goal, yaw, seed = null, stage = 'all') {
   const mesh = field.mesh,
     refs = ids.map((id) => mesh.polys[id].ref);
   const gates = ids.slice(1).map((id, i) => field.gate(ids[i], id));
   if (gates.some((g) => !g)) return [];
-  const ctx = { ids, refs, gates, mesh, field, yaw, clearance: new Map() };
-  const direct = guide(ctx, [point(start, 0), point(goal, ids.length - 1)], 'direct');
-  if (direct && !unstableStep(mesh, { guides: [direct] }) && direct.metrics.minimum_margin_cm > 65) return [direct];
+  const ctx = { ids, refs, gates, mesh, field, yaw };
+  const direct = stage === 'strings' ? null : guide(ctx, [point(start, 0), point(goal, ids.length - 1)], 'direct');
+  if (direct && !direct.metrics.road_cost_cm && !direct.metrics.terrain_cost_cm &&
+      !unstableStep(mesh, { guides: [direct] }) && direct.metrics.minimum_margin_cm > 65) return [direct];
   const results = direct ? [direct] : [],
     seen = new Set();
   function add(nodes, source) {
@@ -234,17 +293,19 @@ export function lines(field, ids, start, goal, yaw, seed = null) {
     if (candidate) results.push(candidate);
   }
   const arc = sprint / ((yawRate * Math.PI) / 180);
-  const base = seed ?? solve(field, ids, start, goal);
+  const base = stage === 'strings' ? null : seed ?? solve(field, ids, start, goal);
   if (base) {
     add(base.kept, 'reference');
-    for (const gap of [65, 160, 245]) {
-      const taut = pull(ctx, base.kept, gap);
+    const memo = [];
+    for (const gap of insets) {
+      const taut = pull(ctx, base.kept, gap, memo);
       add(taut, 'chord');
       add(relax(ctx, round(ctx, taut, arc), 45, 2), 'arc');
       add(round(ctx, relax(ctx, taut, 28, 2), arc * 0.75), 'blend');
     }
   }
-  for (const gap of [55, 150]) {
+  if (stage === 'primary') return results;
+  for (const gap of field.roads ? [55, 150, 265] : [55, 150]) {
     const s = string(ctx, start, goal, gap);
     if (!s) continue;
     const taut = pull(ctx, s, gap * 0.6);
@@ -287,6 +348,58 @@ export function joinLines(field, left, right, yaw) {
     }
   }
   return null;
+}
+
+// Moving a string of nearby control points together preserves the turn
+// through a wide opening. A single point correction can fold that string
+// against a wall. Keep only displacements on the same ordered portals.
+export function widen(field, original, contact, yaw) {
+  const { ids, gates, kept } = original, mesh = field.mesh;
+  const refs = ids.map(id => mesh.polys[id].ref);
+  const ctx = { mesh, field, ids, gates, refs, yaw };
+  let k = -1, nearest = 310;
+  for (let i = 1; i+1 < kept.length; i++) {
+    const gap = Math.hypot(norm(kept[i].p,contact),kept[i].p[2]-contact[2]);
+    if (gap < nearest) { k=i; nearest=gap; }
+  }
+  if (k<0) return null;
+  let first = k, last = k;
+  while(first>1 && norm(kept[first-1].p,contact)<420)first--;
+  while(last+2<kept.length && norm(kept[last+1].p,contact)<420)last++;
+  const start=kept[first-1], end=kept[last+1];
+  const walls=field.nearby(ids[kept[k].after]);
+  let best=null, top=room(walls,contact);
+  for(const reach of [65,115]) for(let j=0;j<8;j++){
+    const a=j*Math.PI/4, dx=reach*Math.cos(a), dy=reach*Math.sin(a);
+    const probe=[contact[0]+dx,contact[1]+dy,contact[2]];
+    if(room(walls,probe)<top) continue;
+    const nodes=kept.slice();
+    let i=first;
+    for(;i<=last;i++){
+      const [x,y,z]=kept[i].p;
+      const v=vertex(ctx,[x+dx,y+dy,z],nodes[i-1].after,end.before);
+      if(!v || !valid(nodes[i-1],v,gates))break;
+      nodes[i]=v;
+    }
+    if(i<=last || !valid(nodes[last],end,gates))continue;
+    let floor=Infinity;
+    for(let n=first;n<=last+1;n++){
+      const a=nodes[n-1], b=nodes[n];
+      chord(a,b,gates,(index,p,q)=>{
+        const near=field.nearby(ids[index]), count=Math.ceil(norm(p,q)/30);
+        for(let m=0;m<=count;m++){
+          const s=at(p,q,m/Math.max(count,1));
+          if(norm(contact,s)<520)floor=Math.min(floor,room(near,s));
+        }
+      });
+    }
+    const score=Math.min(floor,100) - .06*reach -
+      .2*(norm(nodes[first].p,start.p)+norm(nodes[last].p,end.p)-norm(kept[first].p,start.p)-norm(kept[last].p,end.p));
+    if(score<=top)continue;
+    const g=guide(ctx,nodes,'wider');
+    if(g){ best=g; top=score; }
+  }
+  return best;
 }
 
 // A real actor may start turning before the centreline turns. Use its

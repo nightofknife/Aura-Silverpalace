@@ -2,6 +2,7 @@
 // are permitted. For each walk leg we can reroute through wider neighbouring
 // streets, then steer through their clear space without changing floors.
 import { Heap } from './portal-graph.mjs';
+import { firstStepContact } from './step-contacts.mjs';
 import { at, clamp, ClearanceField, exposure, norm, radius, room } from './navigation-clearance.mjs';
 import { cm, distance, world } from './navigation-mesh.mjs';
 
@@ -72,7 +73,7 @@ function openings(field, gate) {
 
 // A* through physical portal openings. The state is an incoming portal, not
 // just a polygon: entry from a side alley has a different next-turn cost.
-function wider(field, ids, start, goal, sampled) {
+function wider(field, ids, start, goal, sampled, terrainWeight=1) {
   const limit = Math.max(500, ids.length*20) * (sampled ? 3 : 1);
   if (ids.length < 3) return ids;
   const last = ids.at(-1);
@@ -90,7 +91,7 @@ function wider(field, ids, start, goal, sampled) {
     expanded++;
     const walls = field.nearby(id);
     if (id === last) {
-      const sum = state.value + lineCost(walls, state.p, goal, 160);
+      const sum = state.value + lineCost(field, walls, state.p, goal, 160, terrainWeight);
       if (sum < cost) {
         cost = sum;
         answer = state;
@@ -102,7 +103,7 @@ function wider(field, ids, start, goal, sampled) {
       for (const option of sampled ? openings(field, gate) : [gate]) {
         const { p, gap } = sampled ? option : field.anchor(gate);
         const turn = state.previous ? angle(state.previous.p, state.p, p) : 0;
-        const value = state.value + lineCost(walls, state.p, p, 160) +
+        const value = state.value + lineCost(field, walls, state.p, p, 160, terrainWeight) +
           30*turn*turn + 12*(exposure(gap,field.reach)-1);
         if (value >= (best.get(option)?.value ?? Infinity)) continue;
         const score = value + norm(p, goal);
@@ -153,13 +154,39 @@ function streetCorridor(field, ids, start, goal, sampled = false) {
   return result;
 }
 
-function lineCost(walls, a, b, step = 90) {
+function lineCost(field, walls, a, b, step = 90, terrainWeight=1) {
   const len = distance(a, b);
   if (len < .01) return 0;
   const n = Math.max(1, Math.ceil(len / step));
   let sum = 0;
-  for (let i = 0; i < n; i++) sum += exposure(room(walls, at(a,b,(i+.5)/n)),walls.reach);
-  return len * sum / n + .8*Math.abs(a[2] - b[2]);
+  for (let i = 0; i < n; i++) {
+    const p = at(a,b,(i+.5)/n);
+    sum += exposure(room(walls,p),walls.reach) + (walls.roads ? walls.roads.penalty(p) : 0);
+  }
+  return len * sum / n + .8*Math.abs(a[2] - b[2]) + terrainWeight*(field.mesh.terrain?.cost(a,b) ?? 0);
+}
+
+// A straight chain of controls exactly down the middle of a lane is a
+// local minimum for one-at-a-time relaxation. Start free controls in the
+// lowest-cost part of the cross section. Sections are ordered relative to
+// travel so tied shoulders choose a consistent side. Gates stay constrained.
+function shoulder(walls, line, p, start, end) {
+  const lane = walls.roads?.penalty(p);
+  if (!lane || lane < 1) return p;
+  // Crossing a lane briefly is intentional. Only break symmetry when
+  // both the approach and departure run along the carriageway.
+  if (norm(start,end)<600 || walls.roads.penalty(at(start,end,.12))<1 ||
+      walls.roads.penalty(at(start,end,.88))<1) return p;
+  const cost = q => exposure(room(walls,q), walls.reach) + walls.roads.penalty(q);
+  const {a,b} = line;
+  const n = Math.min(32, Math.ceil(norm(a,b)/80));
+  let best = p, score = cost(p)-.15;
+  for (let i=1; i<n; i++) {
+    const q = at(a,b,i/n);
+    const price = cost(q)+norm(p,q)/3000;
+    if (price < score-1e-4) { score = price; best = q; }
+  }
+  return best;
 }
 
 // A free control inside a long face can slide normal to travel, even if the
@@ -187,11 +214,15 @@ function initialNodes(field, ids, gates, start, end) {
     const a = result.at(-1).p;
     const gate = gates[i];
     const b = gate ? field.anchor(gate).p : end;
-    const n = Math.max(1, Math.ceil(norm(a,b) / 320));
+    const risk = field.mesh.terrain?.cost(a,b);
+    const n = risk ? Math.max(2,Math.ceil(norm(a,b)/220)) : Math.max(1,Math.ceil(norm(a,b)/320));
     for (let j = 1; j < n; j++) {
       const p = at(a, b, j/n);
       const line = section(field.face(ids[i]).points, p, a, b);
-      if (line) result.push({ p, line, before: i, after: i });
+      if (line) {
+        const seed = field.roads ? shoulder(field.nearby(ids[i]), line, p, a, b) : p;
+        result.push({ p: seed, line, before: i, after: i });
+      }
     }
     result.push({ p: b, line: gate, before: i, after: gate ? i+1 : i });
   }
@@ -212,16 +243,58 @@ function relaxNodes(field, ids, nodes) {
       const test = [t, t-step, t+step, t-step*.33, t+step*.33];
       if (hit && hit.line >= 0 && hit.line <= 1) test.push(hit.edge);
       if (pass < 2) test.push(.1,.25,.5,.75,.9);
+      if (pass < 2 && field.mesh.terrain?.cost(a,b)) {
+        const samples=Math.min(32,Math.ceil(length/75));
+        for (let k=1;k<samples;k++) test.push(k/samples);
+      }
       let best = Infinity;
       const inset = Math.min(.25, 6/Math.max(1, length));
       for (const value of test) {
         const p = at(left, right, Math.max(inset, Math.min(1-inset, value)));
         const turn = angle(a, p, b);
-        const cost = lineCost(w1, a, p) + lineCost(w2, p, b) +
+        const cost = lineCost(field, w1, a, p) + lineCost(field, w2, p, b) +
           50 * turn*turn + 18 * (exposure(room(w1,p),w1.reach)-1);
         if (cost < best) { best = cost; n.p = p; }
       }
     }
+  }
+}
+
+// Moving just one control on a straight crossing leaves both of its neighbours
+// aiming at the same raised strip. Seed a connected lateral alternative on the
+// affected faces, then let the ordinary relaxation and chord checks refine it.
+function seedTerrain(field, ids, nodes) {
+  const terrain=field.mesh.terrain;
+  if (!terrain) return;
+  for (let i=1;i<nodes.length;i++) {
+    if (!terrain.cost(nodes[i-1].p,nodes[i].p)) continue;
+    let first=i-1, last=i;
+    for (let d=0;first>0 && d<900;first--) d+=norm(nodes[first].p,nodes[first-1].p);
+    for (let d=0;last+1<nodes.length && d<900;last++) d+=norm(nodes[last].p,nodes[last+1].p);
+    let states=[{p:nodes[first].p,cost:0}];
+    for (let j=first+1;j<=last;j++) {
+      const {p,line,before}=nodes[j], options=[p];
+      if (j!==last) {
+        const n=Math.min(22,Math.ceil(norm(line.a,line.b)/85));
+        for (let k=1;k<n;k++) options.push(at(line.a,line.b,k/n));
+      }
+      const walls=field.nearby(ids[before]);
+      states=options.map(q=>{
+        let best=Infinity, prev;
+        for (const state of states) {
+          const bend=state.prev ? angle(state.prev.p,state.p,q) : 0;
+          const cost=state.cost+lineCost(field,walls,state.p,q,120)+45*bend*bend;
+          if (cost<best) { best=cost; prev=state; }
+        }
+        return {p:q,cost:best,prev};
+      });
+    }
+    let state=states[0];
+    for (let j=last-1;j>first;j--) {
+      state=state.prev;
+      nodes[j].p=state.p;
+    }
+    i=last;
   }
 }
 
@@ -255,7 +328,7 @@ function simplify(field, ids, gates, nodes) {
       const turn = i ? angle(nodes[prev[i]].p, a.p, b.p) : 0;
       let sum = cost[i] + (i ? 8 + 55*turn*turn : 0);
       const valid = chord(a,b,gates,(face,p,q) => {
-        sum += lineCost(field.nearby(ids[face]), p, q, 55);
+        sum += lineCost(field, field.nearby(ids[face]), p, q, 55);
         // Preserve the XYZ break at stairs or a crest, even when XY is straight.
         if (face !== b.before && Math.abs(q[2]-at(a.p,b.p,projection(q,a.p,b.p))[2]) > 32) return false;
         return sum < cost[j];
@@ -307,7 +380,9 @@ function roundTurns(field, ids, gates, nodes) {
       const p = point(a,b,1-cut/u), q = point(b,c,cut/v);
       if (p && q && chord(a,p,gates) && chord(q,c,gates)) {
         const original = Math.min(minimum(p,b), minimum(b,q));
-        if (original >= 150 && minimum(p,q) >= Math.min(original-1, 350)) {
+        const terrain=field.mesh.terrain;
+        if (original >= 150 && minimum(p,q) >= Math.min(original-1, 350) &&
+            (!terrain || terrain.cost(p.p,q.p) <= terrain.cost(p.p,b.p)+terrain.cost(b.p,q.p))) {
           result.push(p,q);
           continue;
         }
@@ -323,6 +398,7 @@ export function solve(field, ids, start, end) {
   const gates = ids.slice(1).map((id,i) => field.gate(ids[i],id));
   if (gates.some(gate => !gate)) return null;
   const nodes = initialNodes(field, ids, gates, start, end);
+  seedTerrain(field,ids,nodes);
   relaxNodes(field, ids, nodes);
   let { kept, cost } = simplify(field, ids, gates, nodes);
   if (!Number.isFinite(cost) || kept.length < 2) return null;
@@ -338,6 +414,11 @@ export function solve(field, ids, start, end) {
         const center = cm(field.mesh.polys[ids[face]].point);
         const t = Math.min(.2, 2 / Math.max(.01, norm(node.p, center)));
         const trial = { p: at(node.p, center, t), before: face, after: face };
+        const terrain=field.mesh.terrain;
+        if (terrain) {
+          const cost=p=>terrain.cost(kept[i-1].p,p)+terrain.cost(p,kept[i+1].p);
+          if (cost(trial.p)>cost(node.p)+1e-6) continue;
+        }
         if (chord(kept[i-1], trial, gates) && chord(trial, kept[i+1], gates)) {
           Object.assign(node, trial);
           break;
@@ -374,25 +455,62 @@ export function solve(field, ids, start, end) {
   gaps.sort((a,b) => a-b);
   const metrics = {
     clearance_cap_cm: field.reach, endpoint_exclusion_cm: trim,
+    ...(field.roads ? field.roads.measure(kept.map(n=>n.p)) : {}),
+    ...(field.mesh.terrain?.measure(kept.map(n=>n.p)) ?? {}),
     minimum_margin_cm: gaps[0] ?? null, p10_margin_cm: gaps[Math.floor(gaps.length / 10)] ?? null,
     max_turn_degrees: peak * 180 / Math.PI,
   };
   return { ids, kept, gates, cuts, cost, metrics };
 }
 
-export function stablePath(mesh, original, start, goal, disabled) {
+// Long routes are searched in blocks. A block endpoint can itself lie on
+// a raised strip and force both adjacent searches onto it. Reopen a bounded
+// span around the worst crossing without requiring that intermediate face.
+export function terrainCorridor(field, guide) {
+  const terrain=field.mesh.terrain;
+  if (!terrain || !guide.metrics.terrain_cost_cm) return null;
+  const {ids,kept,gates,cuts}=guide;
+  const risk=new Float64Array(ids.length);
+  for (let j=1;j<kept.length;j++) chord(kept[j-1],kept[j],gates,(i,a,b)=>{
+    risk[i]+=terrain.cost(a,b);
+  });
+  let k=0;
+  for (let i=1;i<risk.length;i++) if (risk[i]>risk[k]) k=i;
+  if (!risk[k]) return null;
+  const start=kept[0].p,end=kept.at(-1).p;
+  const enter=i=>cuts[i-1]??start, leave=i=>cuts[i]??end;
+  let first=k,last=k;
+  for (let d=0;first>0 && d<1100 && k-first<28;) {
+    first--; d+=norm(enter(first),leave(first));
+  }
+  for (let d=0;last+1<ids.length && d<1100 && last-k<28;) {
+    last++; d+=norm(enter(last),leave(last));
+  }
+  const before=first ? at(enter(first),leave(first),.5) : start;
+  const after=last+1<ids.length ? at(enter(last),leave(last),.5) : end;
+  // Overweight the exposure only to propose a different branch. Both
+  // branches are then shaped and compared at exactly the original weights.
+  const detour=wider(field,ids.slice(first,last+1),before,after,true,3);
+  if (detour.length===last-first+1 && detour.every((id,i)=>id===ids[first+i])) return null;
+  const route=ids.slice(0,first).concat(detour,ids.slice(last+1));
+  if (new Set(route).size!==route.length) return null;
+  return route;
+}
+
+export function stablePath(mesh, original, start, goal, disabled, roads = null) {
   const ids = [], moves = [], guides = [];
   let offset = 0, origin = start;
   for (const action of [...original.moves, null]) {
     const end = action?.trigger_cm ?? goal;
     const base = original.ids.slice(offset, action?.offset);
-    const field = new ClearanceField(mesh, disabled, streetRadius(mesh,base,origin,end));
+    const field = new ClearanceField(mesh, disabled, streetRadius(mesh,base,origin,end), roads);
     const alt = streetCorridor(field, base, origin, end);
     const primary = solve(field, base, origin, end);
     const wide = alt.length === base.length && alt.every((id,i) => id === base[i]) ? null : solve(field, alt, origin, end);
     let guide = wide && (!primary || wide.cost < primary.cost) ? wide : primary;
     if (mesh.stablePathRevision >= 2 && base.length >= 3 && base.length <= 72 &&
-        (!guide || guide.metrics.minimum_margin_cm < 300 || guide.metrics.max_turn_degrees > 40)) {
+        (!guide || guide.metrics.minimum_margin_cm < 300 || guide.metrics.max_turn_degrees > 40 ||
+          guide.metrics.terrain_cost_cm > 0)) {
       const sampled = streetCorridor(field, base, origin, end, true);
       const same = path => sampled.length === path.length && sampled.every((id,i) => id === path[i]);
       if (!same(alt) && !same(base)) {
@@ -401,6 +519,11 @@ export function stablePath(mesh, original, start, goal, disabled) {
       }
     }
     if (!guide) return null;
+    const other=terrainCorridor(field,guide);
+    if (other) {
+      const trial=solve(field,other,origin,end);
+      if (trial && trial.cost<guide.cost && !unstableStep(mesh,{guides:[trial]})) guide=trial;
+    }
     guide.metrics.changed_corridor = guide !== primary;
     ids.push(...guide.ids);
     guides.push(guide);
@@ -410,6 +533,42 @@ export function stablePath(mesh, original, start, goal, disabled) {
     origin = action.landing_cm;
   }
   return { ids, moves, guides, advance: 0 };
+}
+
+// Horizontal progress and floor heights are in world centimetres. Keep the
+// previous step length of the trace so splitting a ledge into tiny samples
+// cannot turn it into a legal step. A longer chord can follow a real grade.
+// Detour height arithmetic near a tile edge can differ by a fraction of a mm.
+export class GroundSteps {
+  constructor(z, limit = 40) {
+    this.limit = limit;
+    this.history = [[0, z]];
+    this.station = 0;
+  }
+
+  contact(lines, a, b) {
+    if (!lines?.length) return null;
+    const history = this.approach ??= [];
+    while (history.length && (this.station-history[0][0] > 84.01 || history.length >= 64)) history.shift();
+    const hit = firstStepContact(lines, a, b, history);
+    if (history.at(-1)?.[0] !== this.station) history.push([this.station,a]);
+    return hit;
+  }
+
+  accept(run, z) {
+    const history = this.history;
+    const change = Math.abs(z - history.at(-1)[1]);
+    if (!Number.isFinite(run) || !Number.isFinite(z) || run < 0 || change > Math.max(this.limit, run) + .01) return false;
+    if (!run && !change) return true;
+    const end = this.station + run;
+    while (history.length && end - history[0][0] > this.limit + .01) history.shift();
+    for (const sample of history) {
+      if (Math.abs(sample[1] - z) > this.limit + .01) return false;
+    }
+    history.push([end, z]);
+    this.station = end;
+    return true;
+  }
 }
 
 // A convex polygon can conceal a steep detail triangle between two safe
@@ -423,6 +582,7 @@ export function unstableStep(mesh, path) {
     const refs = ids.map(id => mesh.polys[id].ref);
     const allowed = new Set(refs);
     let ref = refs[0], pos = kept[0].p;
+    const ground = new GroundSteps(pos[2], mesh.meta.walk_step_cm);
     for (let i = 1; i < kept.length; i++) {
       const a = kept[i-1].p, b = kept[i].p;
       const n = Math.max(1, Math.ceil(norm(a,b)/20));
@@ -444,11 +604,13 @@ export function unstableStep(mesh, path) {
           }
         }
         const rise = q ? Math.abs(q[2]-pos[2]) : Infinity;
-        if (!allowed.has(next) || !q || !q.every(Number.isFinite) ||
-            norm(q,p) > .1 || rise > climb + .5*norm(pos,p)) {
+        const contact = q && ground.contact(mesh.stepContacts, pos, q);
+        if (contact || !allowed.has(next) || !q || !q.every(Number.isFinite) ||
+            norm(q,p) > .1 || rise > climb + .5*norm(pos,p) || !ground.accept(norm(pos,q), q[2])) {
           const index = Math.max(1, refs.indexOf(allowed.has(next) ? next : ref));
           const edge = mesh.polys[ids[index-1]].outgoing.find(e => e.to === ids[index]);
-          return { gate: edge?.id, from_cm: pos, to_cm: q, rise_cm: Number.isFinite(rise) ? rise : null };
+          return { gate: edge?.id, from_cm: pos, to_cm: q, rise_cm: Number.isFinite(rise) ? rise : null,
+              ...(contact ? { step_contact: contact } : {}) };
         }
         ref = next;
         pos = q;

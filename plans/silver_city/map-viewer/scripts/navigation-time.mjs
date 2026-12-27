@@ -1,15 +1,21 @@
 // CPU-only geometry and controller ranking. No interaction state is inferred
 // from a prediction and no estimated transfer is made executable here.
 import { at, norm, room, ClearanceField } from './navigation-clearance.mjs';
+import { clearWalkChord } from './navigation-edge-check.mjs';
 import { cm, world } from './navigation-mesh.mjs';
-import { stablePath, unstableStep } from './navigation-stable.mjs';
+import { GroundSteps, stablePath, unstableStep } from './navigation-stable.mjs';
+
 import { azimuth, exitYaw, proposals, sprint } from './navigation-time-search.mjs';
-import { compensate, joinLines, lines } from './navigation-time-lines.mjs';
+import { compensate, guide as buildGuide, joinLines, lines, turnApproaches, widen } from './navigation-time-lines.mjs';
+import { curvedLine } from './navigation-curves.mjs';
+import { profileRoadCost, screenCost, screenWalks, walkingSeconds } from './navigation-time-screen.mjs';
 
 // Exactly the samples consumed by the PC follower: retain the route's
 // vertices, get heights separately, fail ambiguous layers and non-walk steps.
 export function heightsFor(mesh, guide) {
   const allowed = new Set(guide.ids.map((id) => mesh.polys[id].ref));
+  const climb = mesh.meta?.walk_step_cm;
+  const steps = climb ? new GroundSteps(guide.kept[0].p[2], climb) : null;
   const result = [];
   function sample(a, b, count, refine) {
     const z = [a[2]],
@@ -17,12 +23,12 @@ export function heightsFor(mesh, guide) {
     for (let i = 1; i <= count; i++) {
       const p = at(a, b, i / count);
       p[2] = z.at(-1);
-      const hit = mesh.locate(p, { xy: 0.5, z: 25 });
+      const hit = mesh.locate(p, { xy: 0.5, z: climb ? climb + .01 : 25 });
       if (refine && hit.status === 'outside_coverage') return sample(a, b, count * 2, false);
       if (hit.status !== 'ok' || !allowed.has(hit.surface) || norm(hit.feet_cm, p) > 0.5) return null;
       if (i === count && Math.abs(hit.feet_cm[2] - b[2]) > 0.5) return null;
       const height = i === count ? b[2] : hit.feet_cm[2];
-      if (Math.abs(height - p[2]) > Math.max(spacing, 20)) return null;
+      if (Math.abs(height - p[2]) > Math.max(spacing, climb ? climb + .01 : 20)) return null;
       z.push(height);
     }
     return z;
@@ -37,6 +43,10 @@ export function heightsFor(mesh, guide) {
     }
     const row = sample(a, b, Math.ceil(d / 25), true);
     if (!row) return null;
+    if (steps) {
+      for (let j = 1; j < row.length; ++j)
+        if (!steps.accept(d / (row.length - 1), row[j])) return null;
+    }
     result.push(row);
   }
   return result;
@@ -48,10 +58,13 @@ export function traceFailure(mesh, guide, trace, disabled, cursor = null, envelo
   if (!Array.isArray(trace) || trace.length % 3) return { reason: 'trace' };
   let p = cursor?.p ?? guide.kept[0].p,
     ref = cursor?.ref ?? mesh.polys[guide.ids[0]].ref;
+  const ground = cursor?.ground ?? new GroundSteps(p[2], mesh.meta?.walk_step_cm);
   for (let i = 0; i < trace.length; i += 3) {
     const q = [trace[i], trace[i + 1], trace[i + 2]];
     const fail = (reason) => ({ reason, frame: (cursor?.samples ?? 0) + i / 3, feet_cm: q, surface: ref });
     if (!q.every(Number.isFinite) || norm(p, q) > 80) return fail('step_size');
+    const contact = ground.contact(mesh.stepContacts, p, q);
+    if (contact) return {...fail('step_contact'), step_contact: contact};
     const x = world(p),
       y = world(q);
     const step = mesh.query.moveAlongSurface(ref, x, y, { maxVisitedSize: 32 });
@@ -66,14 +79,16 @@ export function traceFailure(mesh, guide, trace, disabled, cursor = null, envelo
         if (disabled.has(prev + '>' + id)) return fail('closed_portal');
         prev = id;
       }
-      const ray = mesh.query.raycast(ref, x, y);
-      if (!ray.success || !(ray.t >= 0.9999)) return fail('blocked_chord');
+      if (!clearWalkChord(mesh, ref, x, y, step.visited)) return fail('blocked_chord');
     }
     const h = mesh.query.closestPointOnPoly(next, step.resultPosition);
     if (!h.success || Math.abs(100 * h.closestPoint.y - q[2]) > 45) return fail('floor');
+    const stepCm = norm(p, q);
+    // Compare the actual projected floors as well as the caller's Z hint.
+    // Two perfectly projected points can be separated by a vertical lip.
+    if (!ground.accept(stepCm, 100 * h.closestPoint.y)) return fail('step_height');
     if (envelope) {
       const near = envelope.field.nearby(mesh.byRef.get(next));
-      const stepCm = norm(p, q);
       const count = Math.max(1, Math.ceil(stepCm / 5));
       for (let k = 1; k <= count; k++) {
         const sample = at(p, q, k / count);
@@ -91,11 +106,14 @@ export function traceFailure(mesh, guide, trace, disabled, cursor = null, envelo
         }
       }
     }
+    if (cursor?.refs) for (const id of step.visited) cursor.refs.add(id);
+    if (cursor?.chain) for (const id of step.visited) if (id !== cursor.chain.at(-1)) cursor.chain.push(id);
     ref = next;
     p = [q[0], q[1], 100 * h.closestPoint.y];
+    if (cursor?.heights) cursor.heights.push(p[2]);
   }
   if (cursor) {
-    Object.assign(cursor, { p, ref, samples: (cursor.samples ?? 0) + trace.length / 3 });
+    Object.assign(cursor, { p, ref, ground, samples: (cursor.samples ?? 0) + trace.length / 3 });
     return null;
   }
   if (!guide.ids.includes(mesh.byRef.get(ref))) {
@@ -137,25 +155,36 @@ function startPose(req, prior, a, b) {
   ];
 }
 
+function prepare(mesh, candidate) {
+  if (candidate.heights) return true;
+  if (unstableStep(mesh, { guides: [candidate] })) return false;
+  const heights = heightsFor(mesh, candidate);
+  if (!heights) return false;
+  candidate.heights = heights;
+  return true;
+}
+
+// Prior to curve fitting use the seed's steering cost and available space.
+// Estimate gait transitions on the resulting geometry, not the seed.
+function seedCost(c) {
+  return c.preview + ((c.metrics.road_cost_cm ?? 0) + (c.metrics.terrain_cost_cm ?? 0))/sprint +
+    (Math.max(0, 35 - c.metrics.minimum_margin_cm) / 35) * Math.min(2, c.metrics.max_turn_degrees / 25) +
+    (c.metrics.road_cost_cm === undefined ? 0 : 4 * Math.max(0,1-c.metrics.minimum_margin_cm/65)**2);
+}
+
 function shortlist(mesh, choices, cap) {
   // Reserve a place for the unmodified reference and a different corridor.
-  // Rank the remaining geometries cheaply before running the actual network.
+  // Rank the remaining geometries before running the actual controller.
   const list = [],
     used = new Set();
   function take(c) {
     if (!c || list.length >= cap || used.has(c)) return;
     used.add(c);
-    if (unstableStep(mesh, { guides: [c] })) return;
-    const heights = heightsFor(mesh, c);
-    if (!heights) return;
-    c.heights = heights;
-    list.push(c);
+    if (prepare(mesh, c)) list.push(c);
   }
   // Narrow turns often clip a wall, while a straight gap can be traversed
   // at full speed. Only proposal order uses this approximation.
-  const order = (c) =>
-    c.preview + (Math.max(0, 35 - c.metrics.minimum_margin_cm) / 35) * Math.min(2, c.metrics.max_turn_degrees / 25);
-  choices.sort((a, b) => order(a) - order(b));
+  choices.sort((a, b) => seedCost(a) - seedCost(b));
   const alt = new Set();
   for (const c of choices) {
     const key = c.ids.join(',');
@@ -172,13 +201,13 @@ function shortlist(mesh, choices, cap) {
   return list;
 }
 
-function stableSeed(mesh, search, group, disabled) {
+function stableSeed(mesh, search, group, disabled, roads) {
   const { a, b, corridors } = group;
   const { ids } = corridors.values().next().value;
   let topology = { ids, moves: [] };
   const avoid = [...disabled];
   for (let i = 0; i < 3; i++) {
-    const path = stablePath(mesh, topology, a, b, avoid);
+    const path = stablePath(mesh, topology, a, b, avoid, roads);
     if (!path) return null;
     const bad = unstableStep(mesh, path);
     if (!bad) return path.guides[0];
@@ -190,12 +219,18 @@ function stableSeed(mesh, search, group, disabled) {
   return null;
 }
 
+// Traffic exposure is a selection cost only. ETA, deadlines and device
+// cooldowns continue to use measured rollout seconds.
+// Physical clearance is measured after the actual controller rollout. A
+// small time advantage must not buy a cut tight against a static obstacle.
+const preference = r => r.seconds + (r.terrain_cost_cm ?? 0)/sprint +
+  (r.road_cost_cm === undefined ? 0 : r.road_cost_cm / sprint + 8 * Math.max(0,1-r.timing_slack_cm/48)**2);
+const compareWalks = (a, b) =>
+  Number(a.timing_slack_cm < 0) - Number(b.timing_slack_cm < 0) || preference(a) - preference(b);
 function estimate(group, selected) {
   const results = group.candidates.map((id) => selected[id]).filter(Boolean);
   const valid = results.filter((r) => r.status === 'reached');
-  return valid.sort(
-    (a, b) => Number(a.timing_slack_cm < 0) - Number(b.timing_slack_cm < 0) || a.seconds - b.seconds
-  )[0];
+  return valid.sort(compareWalks)[0];
 }
 
 // A leg is shared by all complete routes with identical ingress and egress.
@@ -214,7 +249,8 @@ function segments(topologies, request, start, target) {
       const name = JSON.stringify([prior?.link_id, move?.link_id]);
       if (!groups.has(name)) groups.set(name, { a, b, move, pose, corridors: new Map(), candidates: [] });
       const group = groups.get(name);
-      if (!group.corridors.has(ids.join(','))) group.corridors.set(ids.join(','), { ids, avoid: route.avoid });
+      if (!group.corridors.has(ids.join(',')))
+        group.corridors.set(ids.join(','), { ids, avoid: route.avoid, source: route.source });
       legs.push(group);
       if (!move) break;
       prior = move;
@@ -226,30 +262,118 @@ function segments(topologies, request, start, target) {
   return { groups, alternatives };
 }
 
+// Trial capacity is unchanged for explicit budgets and device approaches.
+// A pure rolling walk can request more geometry if the first batch fails.
+function stagedWalk(group, request) {
+  return request.rolling_walk === true && request.motion_candidates === undefined &&
+    !group.move && !request.capabilities?.length && norm(group.a, group.b) >= 350;
+}
+
+function generate(group, field, item, stage) {
+  const batch = lines(field, item.ids, group.a, group.b, group.pose[0], item.reference, stage);
+  for (const line of batch) {
+    line.reference = !!item.reference && line.source === 'reference';
+    line.bypass = item.bypass;
+  }
+  group.pool.push(...batch);
+  return batch;
+}
+
+function addCurves(group, field, seeds) {
+  for (const base of seeds) {
+    const line = curvedLine(field, base, group.pose[0], traceFailure, buildGuide);
+    if (!line) continue;
+    line.bypass = base.bypass;
+    group.pool.push(line);
+  }
+}
+
+function expandGeometry(group, field, fitCurves = true) {
+  const seeds = [];
+  for (const pending of group.pending) {
+    const batch = generate(group, field, pending, pending.stage);
+    if (fitCurves && batch.length) seeds.push(batch.sort((a, b) => seedCost(a) - seedCost(b))[0]);
+  }
+  group.pending = [];
+  addCurves(group, field, seeds.sort((a, b) => seedCost(a) - seedCost(b)).slice(0, 2));
+  group.expanded = true;
+}
+
+function firstStage(group, field, cap) {
+  const items = [...group.corridors.values()];
+  const alternate = items.find(c => c.source === 'pedestrian') ?? items[0];
+  const seeds = [];
+  group.pending = [];
+  // The stable route, independent traffic-aware walk and verified bypass
+  // compete first. Keep every other corridor available for the same job.
+  for (const item of items) {
+    if (!item.reference && item !== alternate && item.source !== 'time') {
+      group.pending.push({ ids: item.ids, stage: 'all' });
+      continue;
+    }
+    const batch = generate(group, field, item, 'primary');
+    group.pending.push({ ids: item.ids, bypass: item.bypass, stage: 'strings' });
+    const best = batch.filter(c => !c.reference).sort((a, b) => seedCost(a) - seedCost(b))[0];
+    if (best) seeds.push(best);
+  }
+  // When every seed has less than one sprint physics tick of clearance
+  // the coarse estimate cannot separate them. Use the full, diverse
+  // shortlist before committing any simulation slots.
+  if (seeds.length && seeds.every(g => g.metrics.minimum_margin_cm < sprint / 60)) {
+    group.initialCount = group.pool.length;
+    expandGeometry(group, field, false);
+    return null;
+  }
+  addCurves(group, field, seeds);
+  group.initialCount = group.pool.length;
+  const screen = () => screenWalks(group.pool, group.pose[0], cap, c => prepare(field.mesh, c), field.roads);
+  const first = screen();
+  if (first.length) {
+    // A long straight skimming a wall often needs a second rollout with a
+    // shifted tangent. Offer that geometry in a free parallel slot now.
+    // The normal repair still runs if actual tracking exposes another risk.
+    if (field.roads && first.length < cap) {
+      const near = first.filter(g => g.curve && g.closest && g.metrics.minimum_margin_cm >= sprint / 60 &&
+        g.metrics.minimum_margin_cm < 27 + sprint / 60);
+      const base = near.sort((a, b) => screenCost(a, group.pose[0]) - screenCost(b, group.pose[0]))[0];
+      if (base) {
+        const alt = compensate(field, base, base.closest, group.pose[0], 1.3);
+        if (alt?.source === 'tangent' && alt.metrics.minimum_margin_cm > base.metrics.minimum_margin_cm &&
+            prepare(field.mesh, alt)) {
+          alt.curve = { ...base.curve, repair: alt.source };
+          alt.source = 'curve';
+          group.pool.push(alt);
+          first.push(alt);
+        }
+      }
+    }
+    return first;
+  }
+  expandGeometry(group, field);
+  return screen();
+}
+
 function initialLines(mesh, search, group, field, disabled, request) {
   const { corridors, a, b, pose } = group;
-  // The old line is just a competitor. New chords and time-directed
-  // topologies need not share its width, shape or portal sequence.
-  const reference = stableSeed(mesh, search, group, disabled);
+  const reference = stableSeed(mesh, search, group, disabled, field.roads);
   if (reference) corridors.set(reference.ids.join(','), { ids: reference.ids, reference });
   for (const alternative of [...corridors.values()]) {
     if (!alternative.avoid || alternative.ids.length < 3) continue;
-    const path = stablePath(mesh, { ids: alternative.ids, moves: [] }, a, b, alternative.avoid);
+    const path = stablePath(mesh, { ids: alternative.ids, moves: [] }, a, b, alternative.avoid, field.roads);
     const detour = path?.guides[0];
     if (detour && !corridors.get(detour.ids.join(','))?.reference)
       corridors.set(detour.ids.join(','), { ids: detour.ids, reference: detour, bypass: true });
   }
   const pool = [];
-  for (const item of corridors.values()) {
-    const generated = lines(field, item.ids, a, b, pose[0], item.reference);
-    for (const c of generated) {
-      c.reference = !!item.reference && c.source === 'reference';
-      c.bypass = item.bypass;
-      pool.push(c);
-    }
-  }
   group.pool = pool;
-  const cap = request.motion_candidates ?? (norm(a, b) > 20000 ? 2 : 3);
+  const cap = request.motion_candidates ?? (field.roads ? 4 : norm(a, b) > 20000 ? 2 : 3);
+  if (stagedWalk(group, request)) {
+    const first = firstStage(group, field, cap);
+    if (first) return first;
+  } else {
+    for (const item of corridors.values()) generate(group, field, item, 'all');
+  }
+
   const first = shortlist(mesh, pool, cap);
   if (cap > 1 && !first.some((c) => c.bypass) && pool.some((c) => c.bypass)) {
     const alt = shortlist(
@@ -259,6 +383,23 @@ function initialLines(mesh, search, group, field, disabled, request) {
     );
     if (alt.length) first.splice(cap - 1, 1, alt[0]);
   }
+  if (request.rolling_walk && request.motion_candidates === undefined && !group.move) {
+    // Fit within the original parallel rollout budget. Preserve the leading
+    // unmodified option and any bypass. The reference stays in the recovery
+    // pool if all attempts fail, or if every timing margin is negative.
+    const raw = first.filter(line => !line.reference);
+    const bases = raw.slice(0, Math.min(2, cap - 1));
+    const cheapestRoad = raw.reduce((a, b) => !a || b.metrics.road_cost_cm < a.metrics.road_cost_cm ? b : a, null);
+    for (const base of bases) {
+      const slot = first.length < cap ? first.length : first.findLastIndex(line =>
+        line !== raw[0] && !line.curve && !line.bypass && line !== cheapestRoad);
+      if (slot < 0) break;
+      const line = curvedLine(field, base, pose[0], traceFailure, buildGuide);
+      if (!line || !shortlist(mesh, [line], 1).length) continue;
+      pool.push(line);
+      first[slot] = line;
+    }
+  }
   return first;
 }
 
@@ -266,18 +407,24 @@ function initialLines(mesh, search, group, field, disabled, request) {
 // permission, controller score, active revision, or clearance of a prediction.
 // A different approach can still reuse the walks after a fixed device exit.
 const lineCaches = new WeakMap();
-const nodeBudget = 60000;
+// The six-station survey used 86,479 weighted entries with full expansion.
+// Keep room for alternate approaches without caching one huge request.
+const nodeBudget = 140000;
 function candidateLines(mesh, search, group, field, disabled, request) {
   const { a, b, pose, corridors } = group;
   const key = JSON.stringify([
     mesh.meta.mesh_revision,
+    mesh.terrainInfo?.sha256,
+    mesh.roadInfo?.sha256,
     mesh.stablePathRevision,
-    a, b, pose[0], request.motion_candidates, [...disabled],
-    [...corridors.values()].map(({ ids, avoid }) => [ids, avoid]),
+    mesh.meta.walk_step_cm,
+    a, b, pose[0], request.motion_candidates, !!request.rolling_walk, !!group.move, stagedWalk(group, request),
+    !!field.roads, [...disabled].sort(),
+    [...corridors.values()].map(({ ids, avoid, source }) => [ids, avoid, source]),
   ]);
   let cache = lineCaches.get(mesh);
-  if (!cache) {
-    cache = { entries: new Map(), nodes: 0 };
+  if (!cache || cache.roads !== mesh.roads || cache.terrain !== mesh.terrain || cache.contacts !== mesh.stepContacts) {
+    cache = { entries: new Map(), nodes: 0, roads: mesh.roads, terrain: mesh.terrain, contacts: mesh.stepContacts };
     lineCaches.set(mesh, cache);
   }
   const { entries } = cache;
@@ -287,17 +434,17 @@ function candidateLines(mesh, search, group, field, disabled, request) {
     entries.set(key, found);
     // Selection writes heights/motion and recovery tracks candidates by
     // identity. Keep aliases within one job, never between planning jobs.
-    const { first, pool, additional } = structuredClone(found);
+    const { first, pool, additional, pending, initialCount, expanded } = structuredClone(found);
     for (const id of additional) corridors.set(id, {});
-    group.pool = pool;
-    group.cached = true;
+    Object.assign(group, { pool, pending, initialCount, expanded, cached: true });
     return first;
   }
   const original = new Set(corridors.keys());
   const first = initialLines(mesh, search, group, field, disabled, request);
-  const pool = group.pool;
+  const { pool, pending, initialCount, expanded } = group;
   const nodes = pool.reduce((n, g) => n + g.ids.length + g.kept.length +
-    (g.heights?.reduce((total, row) => total + row.length, 0) ?? 0), 0);
+    (g.heights?.reduce((total, row) => total + row.length, 0) ?? 0),
+    pending?.reduce((n, item) => n + item.ids.length, 0) ?? 0);
   if (first.length && nodes <= nodeBudget / 2) {
     while (entries.size >= 48 || cache.nodes + nodes > nodeBudget) {
       const oldest = entries.keys().next().value;
@@ -305,7 +452,7 @@ function candidateLines(mesh, search, group, field, disabled, request) {
       entries.delete(oldest);
     }
     const additional = [...corridors.keys()].filter((id) => !original.has(id));
-    entries.set(key, structuredClone({ first, pool, additional, nodes }));
+    entries.set(key, structuredClone({ first, pool, additional, nodes, pending, initialCount, expanded }));
     cache.nodes += nodes;
   }
   return first;
@@ -321,6 +468,7 @@ function addScores({ mesh, guides, blocked, disabled, field, trials, rejected, s
     const i = offset + j;
     const trial = {
       source: guides[i].source,
+      ...(guides[i].curve && { curve: guides[i].curve }),
       length_cm: Math.round(guides[i].length),
       seconds: result?.seconds,
       status: result?.status,
@@ -340,9 +488,16 @@ function addScores({ mesh, guides, blocked, disabled, field, trials, rejected, s
       return reject(fault.reason);
     }
     const { trace, ...stats } = result;
+    if (field.roads || mesh.terrain) {
+      const points = [guides[i].kept[0].p];
+      for(let j=0;j<trace.length;j+=3) points.push([trace[j],trace[j+1],trace[j+2]]);
+      const measured = {...field.roads?.measure(points),...mesh.terrain?.measure(points)};
+      Object.assign(trial, measured);
+      Object.assign(stats, measured);
+    }
     trial.clearance_cm = Math.round(envelope.margin * 100) / 100;
     trial.timing_slack_cm = Math.round(envelope.slack * 100) / 100;
-    if (trial.timing_slack_cm < 0) {
+    if (trial.timing_slack_cm < 0 || (field.roads && trial.timing_slack_cm < 27)) {
       trial.close_pass_cm = envelope.closest;
       trial.narrowest_cm = envelope.narrowest;
     }
@@ -361,9 +516,11 @@ function rankChains(alternatives, scored) {
       seconds += r.seconds;
       if (i < moves.length) seconds = Math.max(seconds, moves[i].ready) + moves[i].seconds;
     }
-    ranking.push({ seconds, moves, picked });
+    const road = picked.reduce((sum,r)=>sum+(r.road_cost_cm ?? 0)/sprint,0);
+    const terrain = picked.reduce((sum,r)=>sum+(r.terrain_cost_cm ?? 0)/sprint,0);
+    ranking.push({ seconds, moves, picked, road, terrain, penalty: road+terrain });
   }
-  ranking.sort((a, b) => a.seconds - b.seconds);
+  ranking.sort((a, b) => a.seconds + a.penalty - b.seconds - b.penalty);
   return ranking;
 }
 
@@ -373,7 +530,14 @@ function recover(group, { mesh, field, search, disabled, rounds, guides, trials 
   const { a, b, pose } = group;
   const pool = group.pool.filter((c) => !past.includes(c));
   const fallback = [];
-  const repaired = [];
+  const repaired = [], backup = [];
+  if (rounds === 1 && (!group.move || group.move.kind === 'SMRapidAscent')) {
+    const missed = group.candidates.find(i => trials[i].status === 'miss' && guides[i].ids.length === 1);
+    if (missed !== undefined) {
+      const turns = turnApproaches(field, guides[missed], pose[0], group.move);
+      backup.push(...shortlist(mesh, turns, turns.length));
+    }
+  }
   if (faults.length) {
     const where = (i) => norm(a, trials[i].fault.feet_cm);
     faults.sort((i, j) => where(i) - where(j));
@@ -418,7 +582,7 @@ function recover(group, { mesh, field, search, disabled, rounds, guides, trials 
     }
   }
   const reserved = pool.filter((c) => c.reference);
-  const backup = shortlist(mesh, fallback, 1);
+  if (fallback.length) backup.push(...shortlist(mesh, fallback, 1));
   if (repaired.length) backup.push(...shortlist(mesh, repaired, 2));
   if (reserved.length) backup.push(...shortlist(mesh, reserved, 1));
   const extra = shortlist(
@@ -438,7 +602,27 @@ function expand(ctx, incumbent, enqueue) {
     for (const group of groups.values()) {
       const quickest = group.candidates
         .filter((i) => scored[i]?.status === 'reached')
-        .sort((i, j) => scored[i].seconds - scored[j].seconds)[0];
+        .sort((i, j) => compareWalks(scored[i], scored[j]))[0];
+      // The estimator can be optimistic on tight approaches. A failed
+      // batch, negative margin or large timing miss reopens the other
+      // corridors. Never accept an estimate in place of a verified trace.
+      if (group.pending?.length) {
+        const best = scored[quickest];
+        const shape = guides[quickest];
+        const expected = best && walkingSeconds(shape, group.pose[0]);
+        const slowBends = best && shape.kept.length > 2 &&
+          best.seconds > expected + Math.max(3, expected * .2);
+        // Coarse chords over a grade can understate lane exposure. The
+        // simulated feet use the measured height profile, so reconsider
+        // alternate corridors if the discrepancy exceeds one sprint second.
+        const roadMiss = best && (best.road_cost_cm ?? 0) - profileRoadCost(shape, field.roads)
+          > Math.max(sprint, .08 * shape.length);
+        if (!best || best.timing_slack_cm < 0 || slowBends || roadMiss) {
+          const count = group.pool.length;
+          expandGeometry(group, field);
+          if (best) enqueue(group, screenWalks(group.pool.slice(count), group.pose[0], 2, c => prepare(mesh, c), field.roads));
+        }
+      }
       const near = trials[quickest]?.close_pass_cm;
       if (near) {
         // If the only successes are timing-sensitive, also time the
@@ -447,10 +631,15 @@ function expand(ctx, incumbent, enqueue) {
         const baseline = group.pool.find((c) => c.reference);
         if (exposed && baseline && !group.candidates.some((i) => guides[i] === baseline))
           enqueue(group, shortlist(mesh, [baseline], 1));
-        let alt = compensate(field, guides[quickest], near, group.pose[0], 1.3);
+        let alt = (field.roads && widen(field, guides[quickest], near, group.pose[0])) ||
+          compensate(field, guides[quickest], near, group.pose[0], 1.3);
         const other = trials[quickest].narrowest_cm;
         if (other && norm(near, other) > 650)
           alt = compensate(field, alt ?? guides[quickest], other, group.pose[0], 1.3) ?? alt;
+        if (alt && guides[quickest].curve) {
+          alt.curve = { ...guides[quickest].curve, repair: alt.source };
+          alt.source = 'curve';
+        }
         if (alt) enqueue(group, shortlist(mesh, [alt], 1));
       }
     }
@@ -472,7 +661,8 @@ function expand(ctx, incumbent, enqueue) {
 export function timePlan(planner, start, target, request, original) {
   const begin = performance.now();
   const { mesh, search, revision } = planner;
-  const field = new ClearanceField(mesh, request.disabled);
+  const roads = request.avoid_roads === false ? null : mesh.roads ?? null;
+  const field = new ClearanceField(mesh, request.disabled, undefined, roads);
   const topologies = proposals(mesh, search, request, start, target, original, field);
   const topologyMs = performance.now() - begin;
   if (!topologies.length) return planner.result('conditions_unmet', { reason: 'transfer_scope' });
@@ -488,9 +678,11 @@ export function timePlan(planner, start, target, request, original) {
       walks.push({
         points: g.kept.map((n) => n.p),
         heights: g.heights,
+        rolling: request.rolling_walk === true,
         pose,
         radius: move ? 35 : target.radius_xy_cm,
         tolerance: move ? 20 : target.tolerance_z_cm,
+        walk_step_cm: mesh.meta.walk_step_cm,
         device: deviceTarget(move),
       });
     }
@@ -527,7 +719,7 @@ export function timePlan(planner, start, target, request, original) {
     const ranking = rankChains(alternatives, scored);
     if (rounds < 3 && request.motion_candidates === undefined) {
       const again = performance.now();
-      const incumbent = ranking[0]?.seconds ?? Infinity;
+      const incumbent = ranking.length ? ranking[0].seconds + ranking[0].penalty : Infinity;
       expand(
         { mesh, field, search, disabled, rounds, groups, guides, trials, scored, alternatives },
         incumbent,
@@ -548,7 +740,7 @@ export function timePlan(planner, start, target, request, original) {
     for (const [i, record] of chosen.picked.entries()) {
       const guide = guides[record.index];
       const { index, ...stats } = record;
-      guide.motion = { ...stats, source: guide.source, pose: walks[index].pose };
+      guide.motion = { ...stats, source: guide.source, ...(guide.curve && { curve: guide.curve }), pose: walks[index].pose };
       path.guides.push(guide);
       path.ids.push(...guide.ids);
       if (i < chosen.moves.length) path.moves.push({ ...chosen.moves[i], offset: path.ids.length });
@@ -565,12 +757,20 @@ export function timePlan(planner, start, target, request, original) {
       early_rejections: blocked.size,
       topology_ms: Math.round(topologyMs),
       geometry_cached: [...groups.values()].filter((g) => g.cached).length,
+      generated_lines: [...groups.values()].reduce((sum, g) => sum + g.pool.length, 0),
+      staged_groups: [...groups.values()].filter((g) => g.initialCount !== undefined).length,
+      expanded_groups: [...groups.values()].filter((g) => g.expanded).length,
       geometry_ms: Math.round(geometryMs),
       search_ms: Math.round(performance.now() - begin),
       predicted_arrival: true,
+      rolling_walk: request.rolling_walk === true,
       rejected,
       trials,
-      options: ranking.map((x) => ({ links: x.moves.map((m) => m.link_id), seconds: x.seconds })),
+      ...(roads ? {road_penalty_seconds: chosen.road} : {}),
+      ...(mesh.terrain ? {terrain_penalty_seconds: chosen.terrain} : {}),
+      options: ranking.map((x) => ({ links: x.moves.map((m) => m.link_id), seconds: x.seconds,
+        ...(roads ? {road_penalty_seconds: x.road} : {}),
+        ...(mesh.terrain ? {terrain_penalty_seconds: x.terrain} : {}) })),
     };
     return planner.materialize(start, target, path, structuredClone(request));
   }

@@ -11,15 +11,18 @@ from threading import Lock
 from typing import Any, Sequence
 
 _ROOT = Path(__file__).resolve().parents[2]
-_DEFAULT_DATA = _ROOT / "data/extracted/pc-1.0.0.25/navigation"
-_PC_DATA = _ROOT / "data/extracted/pc-1.0.0.28/navigation-obstacles-v7"
+_PC_WORLD = _ROOT / "data/extracted/pc-1.0.0.28"
+DEFAULT_PC_NAVIGATION = _PC_WORLD / "navigation-walk-v9"
+# The v7 export owns the original .work/recast collision triangles used by
+# material sight and historical replays. Never use it as a navigation fallback.
+_PC_DATA = _PC_WORLD / "navigation-obstacles-v7"
 _WORKER = _ROOT / "map-viewer/scripts/navigation-worker.mjs"
 
 
 class NavigationPlanner:
     """All points are feet in Unreal world XYZ centimetres. No game or input access."""
 
-    def __init__(self, data: Path | str = _DEFAULT_DATA, *, node: str = "node", actor=None,
+    def __init__(self, data: Path | str = DEFAULT_PC_NAVIGATION, *, node: str = "node", actor=None,
                  character: str = "Munin", route_style: str | None = None, rollout_workers: int = 0):
         if route_style not in (None, "stable", "short", "fastest"):
             raise ValueError("Unknown navigation style")
@@ -33,7 +36,8 @@ class NavigationPlanner:
         self._scorer = None
         data = Path(data).resolve()
         if not (data / "navigation-index.json").is_file():
-            raise FileNotFoundError(f"Build navigation_coverage.py first for {data}")
+            raise FileNotFoundError(f"Missing navigation-index.json in {data}. Install the navigation data "
+                                    "or build it following docs/research/pc-precision-navigation.md")
         self._data = data
         self._lock = Lock()
         self._process = subprocess.Popen(
@@ -52,19 +56,20 @@ class NavigationPlanner:
         if self._rollout_workers and self.actor is not None and self._pool is None:
             from .route_actor import RouteActor
             from .route_rollouts import open_workers
-            if type(self.actor) is RouteActor:
+            from .fixed_walker import FixedWalker
+            if type(self.actor) in (RouteActor, FixedWalker):
                 self._pool = open_workers(self.actor, self.character, self._rollout_workers)
 
     def bind_actor(self, actor):
-        """Freeze planning and driving to the same PC weights without sharing GRU state."""
-        from .route_actor import RouteActor
+        """Use the same PC controller for driving and independent route predictions."""
+        from .fixed_walker import FixedWalker
         with self._lock:
             if self.actor is None:
-                self.actor = actor if actor is not None else RouteActor()
+                self.actor = actor if actor is not None else FixedWalker()
                 self._scorer = None
                 self._open_workers()
             if actor is not None and actor.name != self.actor.name:
-                raise ValueError("The drive actor must match the planner weights")
+                raise ValueError("The drive controller must match the planner controller")
             return actor if actor is not None else self.actor
 
     def _receive(self) -> dict[str, Any]:
@@ -152,11 +157,11 @@ class NavigationPlanner:
         return self._request("spline_hooks", **({} if setup_id is None else {"setup_id": setup_id}))
 
     def fixed_hooks(self, setup_id: int | None = None) -> dict:
-        """Type 3 hook stances, compensated stops and rejected devices on this mesh."""
+        """Fixed hook stances, projected stops and rejected devices on this mesh."""
         return self._request("fixed_hooks", **({} if setup_id is None else {"setup_id": setup_id}))
 
     def fixed_landing(self, device: str, feet_cm: Sequence[float], **options: Any) -> dict:
-        """Recompute the type 3 prediction from actual feet without changing the route."""
+        """Recheck a type 2 projection or type 3 compensated stop from actual feet."""
         return self._request("fixed_landing", device=device, feet_cm=feet_cm, **options)
 
     def plan_device(self, feet_cm: Sequence[float], kind: str, *, setup_id=None, direction=None,
@@ -227,7 +232,7 @@ class NavigationPlanner:
 
         via_devices fixes the ordered link IDs, with a planned walk between each pair.
         With no preview option, special links still need explicit, fresh link_states.
-        An explicit capabilities list must include SMHook for type 3 or SMFP for a sliding hook.
+        An explicit capabilities list must include SMHook for fixed hooks (2, 3) or SMFP for a sliding hook.
         """
         if self.route_style is not None:
             options.setdefault("route_style", self.route_style)
@@ -253,6 +258,24 @@ class NavigationPlanner:
     def validate_trace(self, route_revision: int, leg: int, trace: Sequence[float]) -> dict:
         """Sweep simulated XYZ samples on the active walk. Does not advance or replace the plan."""
         return self._request("validate_trace", route_revision=route_revision, leg=leg, trace=trace)
+
+    def local_walk(self, route_revision: int, feet_cm, traces, *, costs_cm=None, local_token=None) -> dict:
+        """Check ranked local alternatives from the observed feet, without replacing the route."""
+        scores = {} if costs_cm is None else {"costs_cm": costs_cm}
+        if local_token is not None:
+            scores["local_token"] = local_token
+        return self._request("local_walk", route_revision=route_revision, feet_cm=feet_cm, traces=traces, **scores)
+
+    def local_bypass(self, route_revision: int, feet_cm, joins, obstacles, *, radius_cm, height_cm,
+                     local_token=None) -> dict:
+        """Find a same-floor connector. Only its token permits a future local walk to join it."""
+        return self._request("local_bypass", route_revision=route_revision, feet_cm=feet_cm,
+                             joins=joins, obstacles=obstacles, radius_cm=radius_cm,
+                             height_cm=height_cm, local_token=local_token)
+
+    def ground_trace(self, route_revision: int, points) -> dict:
+        """Sweep a single continuous walkable piece, without advancing the trip."""
+        return self._request("ground_trace", route_revision=route_revision, points=points)
 
     def prepare_landing(self, route_revision: int, link_id: str, feet_cm: Sequence[float], **changes: Any) -> dict:
         """Preview the next walk during flight, leaving the active direction suspended."""
@@ -295,7 +318,7 @@ class FastestPlanner(NavigationPlanner):
     enabled device modes and verifies live eligibility independently.
     """
 
-    def __init__(self, data: Path | str = _PC_DATA, *, node: str = "node", actor=None, character="Munin",
+    def __init__(self, data: Path | str = DEFAULT_PC_NAVIGATION, *, node: str = "node", actor=None, character="Munin",
                  rollout_workers: int | None = None):
         if rollout_workers is None:
             cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
