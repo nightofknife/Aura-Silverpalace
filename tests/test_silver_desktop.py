@@ -46,8 +46,9 @@ TRAINING = dict(category="手法积累",stage="英雄的道路",difficulty=3,tar
 
 def test_combat_catalog_and_consumption_confirmation():
     catalog = training.catalog()
-    assert [len(stages) for stages in catalog["categories"].values()] == [3,7,8,6]
-    assert "重案回顾" not in catalog["categories"] and catalog["price"] == 30
+    assert [len(stages) for stages in catalog["categories"].values()] == [3,7,8,6,1]
+    assert catalog["categories"]["重案回顾"] == ["告别与焚毁"] and catalog["price"] == 30
+    assert catalog["rules"] == {"重案回顾":dict(price=60, multiplier=1, limit=3, difficulty=2, autoSkill=False)}
     assert catalog["tiers"][2] == "三阶"
     for confirmed in (None, False, 1, "true"):
         with pytest.raises(ValueError):
@@ -72,14 +73,16 @@ def test_current_fight_cannot_enter_or_claim_a_training_stage():
     session=MagicMock()
     session.target.binding.pid=17
     session.target.is_minimized.return_value=session.target.is_foreground.return_value=False
-    with patch.object(worker,"probe",return_value=dict(connected=True,pid=17)), \
-            patch.object(training.SilverCityBridgeAdapter,"open_session",return_value=session), \
+    with patch.object(worker,"probe",side_effect=AssertionError("legacy status")), \
+            patch.object(training.SilverCityWindow,"create",return_value=session.target), \
+            patch.object(training.SilverCityBridgeAdapter,"open_session",side_effect=AssertionError), \
             patch.object(training,"run_training",side_effect=AssertionError), \
-            patch.object(training,"run_solo",return_value=dict(reason="outside_fight",frames=13,sent={})) as solo:
+            patch.object(training,"run_combat",return_value=dict(reason="outside_fight",frames=13,sent={})) as solo:
         result=worker.execute(dict(command="combat",args=dict(auto_dodge=False)))
     assert "未操作领奖" in result["message"]
     assert solo.call_args.args[1] == SoloOptions(auto_dodge=False)
-    session.close.assert_called_once()
+    assert solo.call_args.args[0] is session.target
+    solo.call_args.kwargs["check"]()
 
 
 def test_worker_reports_partial_rewards_and_does_not_require_vine_runtime():

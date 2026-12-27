@@ -57,6 +57,7 @@ def frame(x=10, *, stationary=True, generation=3):
 
 @pytest.fixture
 def game(monkeypatch):
+    monkeypatch.setattr(nav, "open_training", lambda *_: nullcontext())
     session = Mock()
     t = session.target
     t.binding = SimpleNamespace(pid=19, hwnd=33)
@@ -286,6 +287,22 @@ modules.InputSystem={GetCurrentInputState=function()return 1 end,
     assert run(query.LANDING) == "world"
     lua.execute("_SP.ModuleManager.CurrentModule.SubModules.TransmitSystem.SubSystems.TransmitSystem.bTransmitting=true")
     assert run(query.LANDING) == "wait"
+
+
+def test_dungeon_allows_only_passive_in_scene_execution_marks():
+    lua, run = lua_fixture("""
+panel.kind='UMG_MainUIController_C'
+scene=node('CanvasPanel_LayerInScene',root,'CanvasPanel',1)
+mark=node('mark',scene,'UMG_ExecutionMark_C',1)
+""")
+    inspect = query._line(query._BASE + " return 'clear'")
+    for visibility in (3, 4):
+        lua.globals().mark.vis = visibility
+        assert run(inspect) == "clear"
+    lua.execute("mark.vis=0")
+    assert run(inspect) == "X/blocked"
+    lua.execute("mark.vis=4 scene.name='CanvasPanel_LayerDialogue'")
+    assert run(inspect) == "X/blocked"
 
 
 def test_menu_handoff_only_changes_in_game_cursor_mode():

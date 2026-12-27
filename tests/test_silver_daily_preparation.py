@@ -83,6 +83,20 @@ def test_approach_uses_near_side_of_marker_and_mesh():
         daily.interaction_goal(planner, (9000, 0, 10), (0, 0, 110))
 
 
+def test_hourglass_clearance_only_expands_at_a_mesh_cutout():
+    planner = Mock()
+    planner.surfaces.side_effect = [dict(status="outside_coverage"),
+                                    dict(status="ok", candidates=[dict(feet_cm=[160, 0, 10])])]
+    assert daily.interaction_goal(planner, (400, 0, 10), (0, 0, 110), stand_off_cm=138) == [160, 0, 10]
+    assert [c.args[0][0] for c in planner.surfaces.call_args_list] == [138, 160]
+    planner.surfaces.reset_mock()
+    planner.surfaces.side_effect = [dict(status="ok", candidates=[
+        dict(feet_cm=[138, 0, 10]), dict(feet_cm=[138, 0, 105])])]
+    with pytest.raises(TargetRuntimeError, match="步行面"):
+        daily.interaction_goal(planner, (400, 0, 10), (0, 0, 110), stand_off_cm=138)
+    assert planner.surfaces.call_count == 1
+
+
 def test_walk_to_interaction_supports_the_base_navigation_adapter(game):
     del game.fast_travel
     def walk(planner, goal, *, max_transfers, record, timeout_ms):
@@ -242,6 +256,7 @@ prompt('开启历练')
 
 @pytest.fixture
 def game(monkeypatch, request):
+    monkeypatch.setattr(daily, "open_training", lambda *_: nullcontext())
     gid = getattr(request, "param", 20101)
     stage = q.TRAINING[gid]
     scene = (_SCENE.replace("20101", str(gid)).replace("实战锻炼", stage.name)

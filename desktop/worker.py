@@ -164,6 +164,9 @@ def execute(req):
     args = check_input(command, req.get("args", {}), req.get("confirmed"))
     if command == "check":
         return self_check()
+    if command in ("combat", "training"):
+        # The bound public host verifies the target. No legacy status gate.
+        return training.execute(command, config(), None, args, lambda msg: send("progress", message=msg))
     state = probe()
     if command == "status":
         return state
@@ -183,8 +186,6 @@ def execute(req):
         info = atlas.refresh(ROOT, command, pid)
         return dict(**info, message="保留 {remaining} 个点位，已排除 {excluded} 个，未知 {unknown} 个。".format(**info))
     cfg = config()
-    if command in ("training", "combat"):
-        return training.execute(command, cfg, pid, args, lambda msg: send("progress", message=msg))
     if command != "coffee":
         runtime()
     target = SilverCityWindow.create(cfg.target)
