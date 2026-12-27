@@ -12,13 +12,13 @@ class CoffeeTask:
         self.target = workshop.target
 
     def _stars(self, menu):
-        rows = controls.on_panel(self.target, menu, controls.DAILY_STARS).split("/")
+        rows = self.game.ui.send("targets", menu).split("/")
         if len(rows) != 7 or any(not re.fullmatch("locked|[01]{3}", row) for row in rows):
             raise TargetRuntimeError("coffee_targets", "无法确认日常营业的关卡目标。")
         return rows
 
     def _choose(self, menu, stage):
-        name = controls.choose_daily(self.target, menu, stage)
+        name = controls.choose_daily(self.game.ui, menu, stage)
         deadline = monotonic() + 4
         while monotonic() < deadline:
             sleep(.25)
@@ -26,7 +26,9 @@ class CoffeeTask:
             level, price = self.game.ui.read(menu, "BusinessModel.Text_LevelName", "BusinessModel.Level_Token.Txt_Num")
             if not level or level.text != name or not price or not price.text:
                 continue
-            token = re.fullmatch(r'<img id="Icon_Stamina_IntelCenter"/>([0-9]+)', price.text)
+            # Insufficient balance wraps the amount in the red label style.
+            text = re.sub(r"<_H_Red36_A>([0-9]+)</>", r"\1", price.text)
+            token = re.fullmatch(r'<img id="Icon_Stamina_IntelCenter"/>([0-9]+)', text)
             if token and 0 < int(token[1]) <= 20:
                 self.game.ui.check_button(menu, "BusinessModel.Btn_Level", label="开始制作")
                 return int(token[1])
@@ -43,7 +45,8 @@ class CoffeeTask:
         if peak and settlement not in ("退出", "领取"):
             raise TargetRuntimeError("coffee_settlement", "请选择退出或领取。")
         stats = dict(task_mode=mode, state="menu", rounds=0, claims=0, stamina_spent=0, last=None)
-        with self.target.operation():
+        paid = mode == "自动刷任务" or peak and settlement == "领取"
+        with self.target.operation(), self.game.ui.session(paid):
             while True:
                 self.game.check_window()
                 menu = self.game.ensure_menu("peak" if peak else "daily")
@@ -66,7 +69,7 @@ class CoffeeTask:
                         settlement = "领取"
                     cost = self._choose(menu, stage)
                     if mode == "自动刷任务":
-                        balance = int(controls.request(self.target, controls.STAMINA))
+                        balance = int(self.game.ui.send("balance"))
                         if balance < cost:
                             return dict(stats, reason="insufficient_stamina", stage=stage, balance=balance, cost=cost)
                 report = self.game.run(start=True, goal=goal, settlement=settlement, stage=stage, cost=cost)

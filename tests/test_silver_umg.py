@@ -339,6 +339,36 @@ def test_lua_discovery_and_read(pair):
     assert runtime.globals().clicks == 0
 
 
+def test_coffee_heat_reads_named_widgets_before_releasing(pair):
+    from plans.silver_city.src.services import coffee_controls as cc
+    from silver_coffee_support import simulated_ui
+
+    runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
+    runtime.execute(_LUA + """
+layer.name='CanvasPanel_LayerDefault'
+panel.kind='UMG_CoffeeMake_QTE_1_New_C'
+panel.name=panel.kind..'_9'
+cursor=node('Image_Cursor',panel)
+goal=node('Image_Bar_QTE_1',panel)
+cursor.y=530
+goal.y=295
+UE.USlateBlueprintLibrary.LocalToViewport=function(_,g,v)return {X=v.X,Y=v.Y+g.y} end
+controller={bIsShow=true,GameStatus=2}
+local sm={GetCoffeeMakeProcessV2=function()return {ProcessData={}} end,
+ ViewModel={GetWidgetLuaObjectByUserWidget=function()return controller end}}
+_SP.ModuleManager={GetSubModule=function()return sm end}
+""")
+    target = pair[0].target
+    target.is_minimized.return_value = False
+    ui = simulated_ui(runtime, target)
+    panel = ui.panel(cc.HEAT)
+    assert ui.send("heat", panel) == "hold"
+    runtime.execute("cursor.y=296")
+    assert ui.send("heat", panel) == "release"
+    runtime.execute("goal.vis=2")
+    assert ui.send("heat", panel) == "wait"
+
+
 @pytest.mark.parametrize("change,response", [
     ("", "dispatched"), ("popup()", "X/blocked"), ("group.vis=1", "X/disabled"),
     ("group.disabled=true", "X/disabled"), ("panel.name='Test_C_8'", "X/stale"),
@@ -375,6 +405,7 @@ def test_lua_guards(pair, change, response):
 ])
 def test_peak_exit_confirmation(pair, monkeypatch, change, allowed):
     from plans.silver_city.src.services import coffee_controls as cc
+    from silver_coffee_support import simulated_ui
 
     runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
     runtime.execute(_LUA + """
@@ -397,16 +428,15 @@ end}
 """)
     client, io = pair
     client.target.is_minimized.return_value = False
-    monkeypatch.setattr(cc, "exchange", io)
-    io.side_effect = lambda pid, data, **kw: reply(runtime.execute(data.decode().split(" ", 2)[2]))
+    client = simulated_ui(runtime, client.target)
     panel = client.panel(cc.DECISION)
     runtime.execute(change)
     if allowed:
-        assert cc.leave_peak(client.target, panel, cc.PeakGoal()) == "dispatched"
+        assert cc.leave_peak(client, panel, cc.PeakGoal()) == "dispatched"
     else:
         with pytest.raises(TargetRuntimeError) as exc:
-            cc.leave_peak(client.target, panel, cc.PeakGoal())
-        assert exc.value.code == "coffee_ui"
+            cc.leave_peak(client, panel, cc.PeakGoal())
+        assert exc.value.code in ("coffee_ui", "umg_label", "umg_blocked", "umg_disabled")
     assert runtime.globals().clicks == int(allowed)
 
 
@@ -424,6 +454,7 @@ end}
 ])
 def test_claim_rechecks_live_cost_and_label(pair, monkeypatch, mode, change, allowed):
     from plans.silver_city.src.services import coffee_controls as cc
+    from silver_coffee_support import simulated_ui
 
     runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
     runtime.execute(_LUA + """
@@ -446,25 +477,24 @@ wrap.name='Btn_Currency_Light'
 lbl.GetText=function() return '领取奖励' end
 btn.GetRenderOpacity=function() return 0 end
 balance=287
-process={ProcessData={GameplayMode=2,MatchedOrderCount=100,Score=29154}}
+process={ProcessData={GameplayMode=2,StageID=40000001,MatchedOrderCount=100,Score=29154}}
 _SP.ModuleManager={GetSubModule=function()
  return {GetCoffeeMakeProcessV2=function() return process end,GetCurrentStamina=function() return balance end}
 end}
 """)
     client, io = pair
     client.target.is_minimized.return_value = False
-    monkeypatch.setattr(cc, "exchange", io)
-    io.side_effect = lambda pid, data, **kw: reply(runtime.execute(data.decode().split(" ", 2)[2]))
+    client = simulated_ui(runtime, client.target)
     panel = client.panel(cc.RESULT)
     if mode == "daily":
-        runtime.execute("process.ProcessData.GameplayMode=1 price=6 count.GetText=function() return '1/1' end")
+        runtime.execute("process.ProcessData.GameplayMode=1 process.ProcessData.StageID=33671003 price=6 count.GetText=function() return '1/1' end")
     runtime.execute(change)
-    report = dict(mode=mode, passed=True, score=29154, matched=100)
-    args = (client.target, panel, report, 100 if mode == "peak" else 6, 287)
+    report = dict(mode=mode, passed=True, score=29154, matched=100, stage_id=33671003 if mode=="daily" else 40000001)
+    args = (client, panel, report, 100 if mode == "peak" else 6, 287)
     if allowed:
         assert cc.claim_reward(*args) == "dispatched"
     else:
         with pytest.raises(TargetRuntimeError) as exc:
             cc.claim_reward(*args)
-        assert exc.value.code == "coffee_ui"
+        assert exc.value.code in ("coffee_ui", "umg_label", "umg_blocked", "umg_disabled")
     assert runtime.globals().clicks == int(allowed)

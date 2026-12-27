@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageFont, ImageDraw
 
-from plans.silver_city.src.services.red_vine import market, record_query
+from plans.silver_city.src.services.red_vine import market, public_query
 from plans.silver_city.src.services.red_vine.campaign_data import ROOMS
 
 MINT = (162, 255, 196)
@@ -276,7 +276,7 @@ class Overlay:
         self.video.check()
         self.rid=frame.campaign.round_id
         refs=list(probabilities)
-        raw=self.live._request(record_query.geometry(frame.raw,refs))
+        raw=self.live._request(public_query.geometry(frame.raw,refs))
         size,*rows=raw.split(';')
         w,h=map(float,size.split(','))
         if len(rows)!=len(refs):

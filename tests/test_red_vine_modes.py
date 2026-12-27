@@ -370,7 +370,7 @@ def test_readiness_can_poll_but_never_resends(task):
     task.live._request.side_effect = ["wait/disabled", "ready", TimeoutError()]
     with pytest.raises(TimeoutError):
         modes.RedVineTask._send(task, OPEN, "start", 105)
-    check = modes.query.ready(OPEN, "start", 105)
-    assert "Broadcast" not in check
+    check = modes.wire.nav(OPEN, "start", 105, check=True)
+    assert check.op == "check_nav_start"
     assert task.live._request.call_args_list == [
-        call(check), call(check), call(modes.query.click(OPEN, "start", 105), write=True)]
+        call(check), call(check), call(modes.wire.nav(OPEN, "start", 105), write=True)]

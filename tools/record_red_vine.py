@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from plans.aura_base.src.platform.runtime_config import resolve_runtime_config
 from plans.silver_city.src.services.background_window import SilverCityWindow
-from plans.silver_city.src.services.red_vine import modes, live_campaign, live_market, live_market_query, live, live_query, navigation_query, record_query
+from plans.silver_city.src.services.red_vine import modes, live_campaign, live_market, live, public_query
 from plans.silver_city.src.services.red_vine.campaign_data import ROOMS
 from tools import red_vine_overlay
 from tools.red_vine_capture import Video
@@ -56,7 +56,7 @@ class Tour:
 
     def attempt(self, level, step):
         task=self.task
-        with self.target.operation():
+        with self.target.operation(), task.session(paid=False):
             self.overlay.level=level
             if step=='new':
                 self.last=None
@@ -117,8 +117,7 @@ class Tour:
                     f.unlink()
                     if step not in ('new','round','advance','result','returned'):
                         raise ValueError('Invalid recovery stage')
-                    for module in (live_query,live_market_query,live,live_market,live_campaign,
-                                   navigation_query,modes,record_query,red_vine_overlay):
+                    for module in (public_query,live,live_market,live_campaign,modes,red_vine_overlay):
                         importlib.reload(module)
                     self.overlay.__class__=red_vine_overlay.Overlay
                     self.bind()

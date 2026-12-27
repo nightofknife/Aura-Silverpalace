@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from plans.aura_base.src.platform.contracts import TargetRuntimeError
-from plans.silver_city.src.services.red_vine import live, live_query
+from plans.silver_city.src.services.red_vine import live, live_query, public_query as wire
 
 
 SHOP = "shop|UMG_Balatro_Shop_C_1|10415|0|2|"
@@ -26,38 +26,38 @@ def rig(monkeypatch):
     log = []
     client = live.Live(target, log=log.append)
     calls = []
+    client._host, client._mode = Mock(), "free"
 
     def responses(*values):
         replies = iter(values)
 
-        def request(pid, data, *, mutating, **kwargs):
-            assert data.startswith(b"E 750 ") and data.count(b"\n") == 1
-            assert (b"Broadcast" in data or b"bShowMouseCursor=true" in data) == mutating
-            calls.append((data.decode(), b"Broadcast" in data))
-            if data.rstrip().endswith(b"return 'ready'"):
-                return {"ok": True, "result": "ready"}
-            return {"ok": True, "result": next(replies)}
+        def request(method, params, *, timeout):
+            op = params["op"]
+            assert (method == "red_vine.act") == (op in wire.WRITES)
+            assert params["mode"] == "free"
+            calls.append((params, op in wire.ACTIONS))
+            result = "ready" if op.startswith("check_") else next(replies)
+            return {"op": op, "result": result}
 
-        monkeypatch.setattr(live.bridge_io, "exchange", request)
+        client._host.request = request
 
     monkeypatch.setattr(live, "sleep", lambda _: None)
     return client, responses, calls, log
 
 
-@pytest.mark.parametrize("reason", ["timeout", "bridge_busy"])
-def test_loading_only_repolls_the_page(rig, monkeypatch, reason):
+@pytest.mark.parametrize("reason", ["TIMEOUT", "BRIDGE_BUSY", "RED_VINE_READ_FAILED"])
+def test_loading_only_repolls_the_page(rig, reason):
     client, _, _, _ = rig
-    failed = {"ok": False, "reason": reason}
-    ok = {"ok": True, "result": SHOP}
-    exchange = Mock(side_effect=[ok, failed, ok, ok, failed, failed])
-    monkeypatch.setattr(live.bridge_io, "exchange", exchange)
+    failed = TargetRuntimeError("public_host_rejected", "rejected", {"reason": reason})
+    ok = {"op": "table", "result": SHOP}
+    client._host.request.side_effect = [ok, failed, ok, ok, failed, failed]
     assert client._wait({"shop"}) == SHOP[:-1]
-    assert exchange.call_count == 4
+    assert client._host.request.call_count == 4
     with pytest.raises(TargetRuntimeError):
-        client._request("guard")
+        client._request(wire.REPORT)
     with pytest.raises(TargetRuntimeError):
-        client._request("click", write=True)
-    assert exchange.call_count == 6
+        client._request(wire.nav("test","open"), write=True)
+    assert client._host.request.call_count == 6
 
 
 def test_cursor_maintenance_is_scoped_and_never_repeats_clicks(rig, monkeypatch):
@@ -65,20 +65,20 @@ def test_cursor_maintenance_is_scoped_and_never_repeats_clicks(rig, monkeypatch)
     clock = [10.]
     monkeypatch.setattr(live, "monotonic", lambda: clock[0])
     responses(SHOP, SHOP, SHOP, SHOP)
-    client._request(live_query.READ)
+    client._request(wire.TABLE)
     client.transition()
-    client._request(live_query.READ)
-    client._request(live.navigation_query.READ)
+    client._request(wire.TABLE)
+    client._request(wire.PAGE)
     assert client.waiting_delay(.065) == .005
     clock[0] += 5
-    client._request(live_query.READ)
+    client._request(wire.TABLE)
     assert client.waiting_delay(.065) == .065
-    assert ["bShowMouseCursor=true" in body for body, _ in calls] == [False, True, True, False]
+    assert [body["op"] in wire.CARRIERS for body, _ in calls] == [False, True, True, False]
     assert not any(click for _, click in calls)
     client.target.is_foreground.return_value = True
     client.transition()
     with pytest.raises(TargetRuntimeError):
-        client._request(live_query.READ)
+        client._request(wire.TABLE)
     assert len(calls) == 4
 
 
@@ -128,8 +128,8 @@ def test_shop_then_two_seals_refreshes_each_frame_and_returns_on_win(rig):
     assert decide.call_args.args[0].money == 8
     assert result["won"] and result["score"] == 37655
     writes = [src for src, write in calls if write]
-    assert len(writes) == 7 and after_shop[:-1].encode().hex() in writes[0]
-    assert after_second[:-6].encode().hex() in writes[-1]
+    assert len(writes) == 7 and after_shop[:-1].encode().hex() == writes[0]["expected"]
+    assert after_second[:-6].encode().hex() == writes[-1]["expected"]
 
 
 @pytest.mark.parametrize("rid", [10412, 10420, 10106])
@@ -397,7 +397,7 @@ def test_ready_hand_has_no_fixed_sleeps_and_waits_only_for_preview(rig, monkeypa
         assert len(waits) == len(status)
         writes = [c for c in client._request.call_args_list if c.kwargs.get("write")]
         assert len(writes) == 6
-        assert sum("local action,index='play'" in c.args[0] for c in writes) == 1
+        assert sum(c.args[0].op == 'hand_play' for c in writes) == 1
 
 
 def test_preview_changed_after_ready_rechecks_same_selection(rig):

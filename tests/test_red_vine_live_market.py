@@ -1,7 +1,6 @@
 """Offline red-vine market replay. No window, model, pipe or input transport."""
 from dataclasses import replace
 from itertools import chain, count, repeat
-import re
 from unittest.mock import Mock
 
 import pytest
@@ -34,27 +33,28 @@ def controller(monkeypatch):
     target = Mock()
     target.is_foreground.return_value = target.is_minimized.return_value = False
     monkeypatch.setattr(lm, "JointPolicy", Mock())
-    monkeypatch.setattr(lm, "PointerGesture", Mock(side_effect=AssertionError("unexpected pointer")))
     monkeypatch.setattr(lm, "sleep", lambda _: None)
     monkeypatch.setattr(lm, "monotonic", count(0, .25).__next__)
     client = lm.LiveMarket(live.Live(target, log=lambda _: None))
+    client.live._host, client.live._mode = Mock(), "free"
     writes = []
 
     def replay(replies):
         replies = iter(replies)
 
-        def request(pid, data, *, mutating, **kwargs):
-            assert mutating == (b"Broadcast" in data)
-            if data.rstrip().endswith(b"return 'ready'"):
-                return {"ok": True, "result": "ready"}
-            if mutating:
-                writes.append(re.search("local action,[a-z,]+='([a-z_]+)'", data.decode())[1])
+        def request(method, params, *, timeout):
+            op = params["op"]
+            assert (method == "red_vine.act") == (op in lm.wire.WRITES)
+            if op.startswith("check_"):
+                return {"op": op, "result": "ready"}
+            if op in lm.wire.WRITES:
+                writes.append(op.split("_", 1)[-1])
             response = next(replies)
             if isinstance(response, Exception):
                 raise response
-            return {"ok": True, "result": response}
+            return {"op": op, "result": response}
 
-        monkeypatch.setattr(live.bridge_io, "exchange", request)
+        client.live._host.request = request
 
     return client, writes, replay
 
@@ -145,18 +145,14 @@ def test_shop_uses_observed_limit_without_double_counting_bonus():
     assert lm.decode(shop(limit=4)).campaign.max_jokers == 4
 
 
-@pytest.mark.parametrize("available", [False, True])
-def test_reorder_uses_one_supported_transport(controller, monkeypatch, available):
+def test_reorder_uses_host_card_panel(controller):
     client, writes, replay = controller
     raw = shop(jokers=JOKER+";54,1,0,8,1.0,0")
     replay([raw, raw])
     client.policy.inventory.side_effect = [[(PASS, 0.)], [((lm.market.SWAP, 1, 0, 0), 1.)]]
-    reply = {"ok": True} if available else {"ok": False, "code": "pointer_incompatible"}
-    monkeypatch.setattr(lm, "probe_service", lambda target: reply)
-    client._drag, client._panel_move = Mock(), Mock()
+    client._panel_move = Mock()
     client.shop(lm.decode(raw).stamp)
-    assert client._drag.call_count == int(available)
-    assert client._panel_move.call_count == int(not available)
+    client._panel_move.assert_called_once()
     assert not writes
 
 
@@ -250,18 +246,14 @@ def test_unconfirmed_use_is_not_retried(controller):
     assert writes == ["seal", "use"]
 
 
-def test_modal_hit_stops_before_drag(controller, monkeypatch):
-    client, writes, replay = controller
+def test_modal_panel_stops_before_drag(controller):
+    client, writes, _ = controller
     f = lm.decode(shop(jokers=JOKER+";54,1,0,8,1.0,0"))
-    replay(["1,72,50,100,80,90;2,54,50,200,80,90"] * 2)
-    gesture = Mock()
-    gesture.return_value.send.return_value = {"ok": True, "path_count": 1, "modal_count": 1}
-    monkeypatch.setattr(lm, "PointerGesture", gesture)
-    monkeypatch.setattr(lm, "probe_service", lambda target: {"ok": True})
+    client.live._host.request.return_value = {"op": "check_move", "result": "stop/popup"}
     with pytest.raises(TargetRuntimeError):
         client.swap(f, 1, 0)
-    assert [req.args[0] for req in gesture.call_args_list] == ["hit"]
-    assert not writes
+    assert client.live._host.request.call_count == 1
+    assert client.live._host.request.call_args.args[0] == "red_vine.read"
 
 
 # Extend the hand panel mock with actual 10502 slot delegate signatures.
@@ -514,11 +506,11 @@ def test_fast_animation_keeps_user_speed_or_restores_once(controller):
     assert client.initial_speed is None
     writes = [c for c in client.live._request.call_args_list if c.kwargs.get("write")]
     assert len(writes) == 2
-    assert "local source=1" in writes[0].args[0] and "local source=2" in writes[1].args[0]
+    assert [c.args[0].args["original"] for c in writes] == [1, 2]
     client.live._request = Mock(return_value="2")
     client._sync_speed("run", 2)
     assert client.initial_speed == 2
-    client.live._request.assert_called_once_with(lm.live_query.SCALE)
+    client.live._request.assert_called_once_with(lm.wire.SCALE)
 
 
 def test_history_is_public_and_scoped_to_round_and_campaign(controller):
