@@ -16,6 +16,7 @@ from plans.aura_base.src.platform.runtime_config import resolve_runtime_config
 from plans.silver_city.src.services.background_window import SilverCityWindow
 from plans.silver_city.src.services.coffee_modes import CoffeeTask
 from plans.silver_city.src.services.coffee_workshop import Workshop
+from plans.silver_city.src.services import daily_rewards
 from plans.silver_city.src.services.info_controller import SilverInfoService
 from plans.silver_city.src.services.info_hook_backend import HookInfoController
 from plans.silver_city.src.services.red_vine.campaign import Campaign
@@ -47,7 +48,7 @@ FINISH = {
     "unfinished": "检测到未完成的存档，请选择「继续存档」", "completed": "本局已完成",
     "cost_changed": "费用发生变化，已停止", "progress_unconfirmed": "通关状态未确认，已停止",
 }
-TASKS = {"coffee": "coffee_workshop", "vine": "red_vine"}
+TASKS = {"coffee": "coffee_workshop", "vine": "red_vine", "rewards": "daily_rewards"}
 
 
 def config():
@@ -78,6 +79,10 @@ def check_input(command, args, confirmed=False):
         if not valid:
             raise ValueError(f"参数 {key} 不在允许范围内。")
         result[key] = value
+    if command == "rewards":
+        if not any(result[k] for k in daily_rewards.NAMES):
+            raise ValueError("请至少选择一类奖励。")
+        return result
     if command == "vine" and result["stage"] not in ROOMS:
         raise ValueError("该关卡编号不存在。")
     spend = result["mode"] in ("领奖模式", "自动刷任务") or (
@@ -165,6 +170,9 @@ def execute(req):
     if not state["connected"]:
         raise RuntimeError(state["message"])
     pid = state["pid"]
+    if command == "rewards":
+        return daily_rewards.run_rewards(config(), **args, pid=pid,
+                                         progress=lambda msg: send("progress", message=msg))
     if command == "pose":
         r = SilverInfoService(HookInfoController(pid=pid, timeout_ms=2500)).pose("all")
         fields = {k: v["value"] for k, v in r["fields"].items() if v["available"]}
@@ -213,6 +221,13 @@ def run_one(req, stop):
         code = getattr(e, "code", type(e).__name__)
         message = REASONS.get(code, str(e) or code)
         detail = getattr(e, "detail", {})
+        extra = {}
+        if req.get("command") == "rewards" and isinstance(detail, dict):
+            groups = detail.get("daily_rewards", {}).get("groups", {})
+            extra["groups"] = groups
+            count = sum(len(group["receipts"]) for group in groups.values())
+            if group := daily_rewards.NAMES.get(detail.get("group")):
+                message = f"{group}检查中断，已确认领取 {count} 次。{message}"
         if req.get("command") == "training" and isinstance(detail, dict):
             current = detail.get("daily_preparation", {})
             if current.get("claimed"):
@@ -221,7 +236,7 @@ def run_one(req, stop):
                 message = "本场领取结果未确认，请先检查精力和待领奖励，勿重复领取。"
             if prior := detail.get("training_progress"):
                 message += f"  此前已结算 {prior['copies']}/{prior['target']} 份。"
-        return "error", dict(code=code, message=message, detail=traceback.format_exc(limit=8))
+        return "error", dict(code=code, message=message, detail=traceback.format_exc(limit=8), **extra)
 
 
 def serve():

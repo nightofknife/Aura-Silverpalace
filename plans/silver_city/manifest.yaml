@@ -468,6 +468,30 @@ exports:
       type: Any
       required: false
       default: false
+  - name: daily_rewards
+    module: plans.silver_city.src.actions.reward_actions
+    function: daily_rewards
+    public: false
+    read_only: false
+    timeout: 180
+    description: 检查或收取日常活跃奖励、通行证等级奖励及房产投资收益。
+    parameters:
+    - name: daily
+      type: Any
+      required: false
+      default: true
+    - name: battle_pass
+      type: Any
+      required: false
+      default: true
+    - name: property_income
+      type: Any
+      required: false
+      default: true
+    - name: preview
+      type: Any
+      required: false
+      default: false
   - name: silver_tab_status
     module: plans.silver_city.src.actions.tab_actions
     function: silver_tab_status
@@ -563,6 +587,12 @@ exports:
     description: 从大世界或历练目录开始，自动传送、寻路、挑战一阶并领取一次奖励。需关闭游戏内辅助战斗，精力不足时停止。
     role: user_task
     domain: 关卡导航
+  - id: daily_rewards
+    title: 日常奖励收取
+    source: tasks/daily_rewards.yaml
+    description: 从大世界检查或领取城中漫游、通行证和房产投资收益。游戏需失焦且未最小化。不会代做任务、付费或选择自选奖励。
+    role: user_task
+    domain: 大世界
   - id: dungeon_navigation
     title: 历练关卡导航
     source: tasks/dungeon_navigation.yaml
@@ -643,4 +673,4 @@ exports:
     domain: 关卡导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-20T16:00:51Z'
+  generated_at: '2026-12-27T18:54:38Z'

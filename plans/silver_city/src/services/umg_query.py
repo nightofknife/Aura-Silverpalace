@@ -100,6 +100,9 @@ for _,p in ipairs(panels) do
  end
 end
 if not selected then return 'X/stale' end
+"""
+
+_WIDGET_HELPERS = """
 local function find(x,path)
  for _,key in ipairs(path) do
   if not x then return nil end
@@ -147,6 +150,8 @@ local function hex(s)
  return (s:gsub('.',function(c)return string.format('%02x',string.byte(c))end))
 end
 """
+
+_RESOLVE += _WIDGET_HELPERS
 
 # UMG named slots can cross widget trees. Reconstruct a path using the
 # owning tree, and only return candidates which resolve to the same object.

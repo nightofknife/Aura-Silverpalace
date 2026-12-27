@@ -4,6 +4,12 @@
 
 Windows x64 的便携版由 WPF 主程序和一个私有的 Python 后台进程组成。入口在 [MainWindow.xaml](SilverCity/MainWindow.xaml)，界面用 [WorkerClient](SilverCity/WorkerClient.cs) 通过标准输入输出传递每行一条的 JSON 消息。[后台入口](worker.py)只接受列出的操作，直接复用咖啡、红藤、战斗和历练服务。项目已有的本机桥接是实机功能的前提。
 
+## 日常奖励收取
+
+从首页或「大世界 → 日常奖励收取」选择「只检查」或「领取所选奖励」。角色需在大世界自由活动，游戏窗口需失焦且未最小化。每次只执行一轮，按城市地产、日常活跃、侦探行令的顺序处理选中项。地产同时收取房产证券和情报收益，领取后冷却 5 分钟。
+
+[Aura 任务](../plans/silver_city/tasks/daily_rewards.yaml)默认勾选三类并尝试实际领取。只查看状态时请传入 `preview=true`。助手不代做任务、不购买等级。遇到未知弹窗或无法确认的回执时停止，请先核对游戏内记录。
+
 ## 自动战斗
 
 从首页或左侧「大世界 → 自动战斗」打开[任务页](SilverCity/CombatPage.cs)。[后台](training.py)提供关卡目录、难度和单份费用，逐项验证选关与战斗开关。
