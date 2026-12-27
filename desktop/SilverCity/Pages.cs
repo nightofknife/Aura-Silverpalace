@@ -86,6 +86,7 @@ public partial class MainWindow
         Item("coffee","咖啡工坊","\uEC32");
         Item("vine","红藤秘弈","\uE8C8");
         Section("大世界");
+        Item("rewards","日常奖励收取","\uE734");
         Item("combat","自动战斗","\uEA18");
         Item("maps","探索地图","\uE707");
         Item("pose","角色信息","\uE77B");
@@ -105,6 +106,7 @@ public partial class MainWindow
         }
         Body.Children.Clear(); linkNote = recent = null; records=null; actions.Clear();
         combatForm=null; updateCombatEstimate=null; rewardTarget=null;
+        rewardForm=null; rewardResults.Clear();
         categoryBox=stageBox=difficultyBox=null;
         readers.Clear();
         if (next!="pose") autoPose=false;
@@ -116,6 +118,7 @@ public partial class MainWindow
             case "coffee": Game(true);break;
             case "vine": Game(false);break;
             case "combat": CombatPage();break;
+            case "rewards": RewardsPage();break;
             case "maps": Maps();break;
             case "pose": Pose();break;
             case "log": Logs();break;
@@ -140,7 +143,7 @@ public partial class MainWindow
     }
     void Home()
     {
-        PageTitle("白银之城助手","从大世界开始历练，或进入对应的小游戏页面后启动任务。");
+        PageTitle("白银之城助手","在大世界收取奖励或开始历练。小游戏任务从对应的游戏页面启动。");
         linkNote=Txt(linkMessage,13,ink);
         var connect=Pair(Space(linkNote,0,2,12),Row(
             Click("游戏连接",()=>Navigate("connection")),
@@ -158,10 +161,11 @@ public partial class MainWindow
             b.ToolTip=summary;
             return b;
         }
-        var quick=new System.Windows.Controls.Primitives.UniformGrid {Rows=1,Columns=3};
-        quick.Children.Add(Space(Quick("\uEA18","自动战斗","历练领奖与单场战斗","combat"),right:10));
-        quick.Children.Add(Space(Quick("\uE707","探索地图","收集点、宝箱与角色进度","maps"),left:5,right:5));
-        quick.Children.Add(Space(Quick("\uE81D","角色信息","坐标、朝向与镜头姿态","pose"),left:10));
+        var quick=new System.Windows.Controls.Primitives.UniformGrid {Rows=2,Columns=2};
+        quick.Children.Add(Space(Quick("\uE734","日常奖励收取","日常、通行证与房产收益","rewards"),right:8,bottom:12));
+        quick.Children.Add(Space(Quick("\uEA18","自动战斗","历练领奖与单场战斗","combat"),left:8,bottom:12));
+        quick.Children.Add(Space(Quick("\uE707","探索地图","收集点、宝箱与角色进度","maps"),right:8,bottom:12));
+        quick.Children.Add(Space(Quick("\uE81D","角色信息","坐标、朝向与镜头姿态","pose"),left:8,bottom:12));
         Add(quick);
         recent=Txt(lastMessage,12,muted);
         recent.TextTrimming=TextTrimming.CharacterEllipsis;recent.TextWrapping=TextWrapping.NoWrap;

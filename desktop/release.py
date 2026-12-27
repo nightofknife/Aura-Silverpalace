@@ -108,7 +108,7 @@ def engine():
                "--collect-submodules", "packages.aura_core",
                "--exclude-module", "export_chest_atlas", "--exclude-module", "tkinter",
                "--exclude-module", "PySide6", "--exclude-module", "PyQt6"]
-        for name in ("config.yaml", "tasks/coffee_workshop.yaml", "tasks/red_vine.yaml",
+        for name in ("config.yaml", "tasks/coffee_workshop.yaml", "tasks/red_vine.yaml", "tasks/daily_rewards.yaml",
                      "src/services/red_vine/red_vine_joint.npz"):
             f = PLAN/name
             cmd += ["--add-data", str(f)+os.pathsep+f.parent.relative_to(ROOT).as_posix()]

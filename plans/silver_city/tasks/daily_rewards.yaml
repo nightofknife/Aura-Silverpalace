@@ -1,0 +1,40 @@
+meta:
+  role: user_task
+  domain: 大世界
+  title: 日常奖励收取
+  description: 从大世界检查或领取城中漫游、通行证和房产投资收益。游戏需失焦且未最小化。不会代做任务、付费或选择自选奖励。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: daily
+      title: 日常活跃奖励
+      type: boolean
+      default: true
+      description: 领取已完成事项的活跃度，再领取已达标的活跃奖励。
+    - name: battle_pass
+      title: 通行证奖励
+      type: boolean
+      default: true
+      description: 先收取侦探行令纪事经验，再领取已解锁的等级奖励。
+    - name: property_income
+      title: 房产投资收益
+      type: boolean
+      default: true
+      description: 城市地产的领取按钮会同时收取房产证券和情报收益。领取后冷却 5 分钟。
+    - name: preview
+      title: 只检查
+      type: boolean
+      default: false
+      description: 只查询当前可领状态，不打开菜单或领取。
+
+steps:
+  collect:
+    action: daily_rewards
+    params:
+      daily: "{{ inputs.daily }}"
+      battle_pass: "{{ inputs.battle_pass }}"
+      property_income: "{{ inputs.property_income }}"
+      preview: "{{ inputs.preview }}"
+
+returns:
+  daily_rewards: "{{ nodes.collect.output }}"

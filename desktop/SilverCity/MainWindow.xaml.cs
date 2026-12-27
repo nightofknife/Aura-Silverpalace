@@ -127,6 +127,7 @@ public partial class MainWindow : Window
         Refresh.IsEnabled = !value;
         foreach (var b in actions) b.IsEnabled = !value;
         if (combatForm!=null) combatForm.IsEnabled=!running;
+        if (rewardForm!=null) rewardForm.IsEnabled=!running;
         updateCombatEstimate?.Invoke();
         Stop.IsEnabled = running;
         Stop.Content = "停止任务";
@@ -139,11 +140,12 @@ public partial class MainWindow : Window
     async Task Run(string command, object? args = null, bool confirmed = false, bool quiet = false)
     {
         if (busy || closing) return;
-        bool active = command is "coffee" or "vine" or "resume" or "chests" or "collections" or "combat" or "training";
+        bool active = command is "coffee" or "vine" or "resume" or "chests" or "collections" or "combat" or "training" or "rewards";
         stopping = false;
         current = command switch {
             "coffee" => "咖啡工坊", "vine" => "红藤秘弈", "resume" => "红藤续局",
             "training" => "关卡历练", "combat" => "当前战斗",
+            "rewards" => "日常奖励收取",
             "collections" => "收集进度", "chests" => "宝箱进度",
             "pose" => "角色信息", "check" => "环境检查", _ => "游戏连接"
         };
@@ -159,6 +161,7 @@ public partial class MainWindow : Window
             JsonElement result = await worker.Request(command, args, confirmed);
             if (closing && !active) return;
             string type = result.Text("type"), message = result.Text("message");
+            if (command=="rewards") ShowRewardResults(result);
             if (type == "error")
             {
                 try { File.AppendAllText(Path.Combine(data,"诊断日志.txt"), $"{DateTime.Now:u}  {command}\n{result.Text("detail")}\n"); }
