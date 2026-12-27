@@ -2,18 +2,23 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from copy import deepcopy
 from math import dist
 from time import monotonic
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
-from .device_navigation import (MODES, RAPIDS, at_trigger, controlled, descent_coordinates, feet,
+from .device_navigation import (MODES, RAPIDS, approach_reached, at_trigger, controlled, descent_coordinates, feet,
                                 first_leg, forecast, in_zone, selection)
 from .drive_command import HANDOFF, Drive
 from .drive_look import PITCH_DPS, YAW_DPS, quantize_look
 from .fast_travel import FastTravelOptions, choose, project
 from .forward_window import angles
 from .interaction_landing import check_landing, _xyz
+from .motion_sampler import check_navigation_combat
+from .navigation_arrival import at_destination, overrun_path, second_approach, walk_back
+from .navigation_combat import combat_options, handle_combat
+from .navigation_interrupt import checked_location, rejoin_walk, verify_handoff
 from .route_follower import RouteFollower
 
 
@@ -56,11 +61,13 @@ class DeviceTravel:
 
     def __init__(self, session, planner, *, check, devices=(), hook_map=None, mode="observed",
                  max_transfers=1, timeout_ms=120000, record=True, on_event=None, actor=None,
-                 link_ids=None, check_keys=None, fast_travel=False):
+                 link_ids=None, check_keys=None, fast_travel=False, local_avoidance=False, guide_tips=False,
+                 on_combat=None, on_arrived=None, intermediate=False, auto_combat=False):
         if (not isinstance(devices, (list, tuple)) or any(k not in MODES for k in devices)
                 or mode not in ("estimated", "observed") or type(max_transfers) is not int
                 or not 0 <= max_transfers <= 100 or type(timeout_ms) is not int or timeout_ms <= 0
-                or type(record) is not bool or on_event is not None and not callable(on_event)):
+                or type(record) is not bool or any(cb is not None and not callable(cb)
+                                                   for cb in (on_event, on_combat, on_arrived))):
             raise ValueError("Invalid navigation options")
         if link_ids is not None and (not isinstance(link_ids, (list, tuple))
                                      or any(not isinstance(k, str) for k in link_ids)):
@@ -71,9 +78,21 @@ class DeviceTravel:
         self.session, self.nav, self.index = session, planner, hook_map
         if type(fast_travel) is not bool and not isinstance(fast_travel, FastTravelOptions):
             raise ValueError("Expected a boolean or FastTravelOptions")
+        if type(local_avoidance) is not bool:
+            raise ValueError("Expected a boolean local_avoidance")
+        if type(guide_tips) is not bool or (guide_tips and (devices or fast_travel)):
+            raise ValueError("Guide acknowledgement requires a walk with no map or interaction devices.")
+        self.guide_tips = guide_tips
+        if type(intermediate) is not bool or (intermediate and (devices or on_arrived is not None)):
+            raise ValueError("Only an intermediate walk without an interaction may accept passage.")
+        self.intermediate = intermediate
+        self.local_avoidance = local_avoidance
         self.quick = FastTravelOptions() if fast_travel is True else fast_travel
         self.teleport = self.travel_decision = None
         self.guard, self.listener, self.actor = check, on_event, actor
+        self.on_combat, self.on_arrived = on_combat, on_arrived
+        self.auto_combat = combat_options(auto_combat, on_combat)
+        self.encounters = []
         self.check_keys = check_keys or check
         self.mode = mode
         self.record, self.limit = record, max_transfers
@@ -84,19 +103,23 @@ class DeviceTravel:
         self.allowed = None if link_ids is None else frozenset(link_ids)
         if self.timed:
             self.actor = planner.bind_actor(actor)
+            if self.local_avoidance and not devices:
+                self.options["rolling_walk"] = True
             self.options["max_transfers"] = max_transfers
             if self.allowed is not None:
                 self.options["allowed_links"] = sorted(self.allowed)
         self.walks, self.transfers, self.submitted = [], [], set()
         self.generation = None
         self.resume_sampler = None
+        self._local_reference = None
+        self._local_token = None
 
     def emit(self, stage, **data):
         if self.listener:
             # Observers may retain a receipt but must never mutate the live plan.
             self.listener(deepcopy(dict(stage=stage, **data)))
 
-    def check(self, state=None, *, passive=False):
+    def check(self, state=None, *, passive=False, wait_exit=False):
         self.guard()
         if monotonic() >= self.deadline:
             fail("navigation_timeout", "Navigation deadline reached.")
@@ -108,18 +131,34 @@ class DeviceTravel:
                     or (state.get("world") or {}).get("map_id") != self.nav.info["map_id"]):
                 fail("navigation_state_lost", "Lost world or bridge generation.", sample=sample)
             self.generation = sample["generation"]
+            if not wait_exit:
+                check_navigation_combat(state, "observation" if passive else "navigation")
 
-    def stand(self, action=None):
+    def stand(self, action=None, *, settle_push=False, wait_exit=False):
         self.sampler = self.session.motion_sampler(interaction=True, timeout_ms=400)
         stable = 0
-        for state in self.sampler.stream(hz=20, duration_ms=2500):
-            self.check(state, passive=True)
+        anchor = None
+        duration = 10000 if wait_exit else 5000 if settle_push else 2500
+        for state in self.sampler.stream(hz=20, duration_ms=duration):
+            self.check(state, passive=True, wait_exit=wait_exit)
+            if wait_exit:
+                self.check_keys()
+                if state["world"].get("in_combat") is not False:
+                    stable, anchor = 0, None
+                    continue
             stable = stable + 1 if controlled(state) else 0
-            if stable >= 3 or (stable and action and selection(state, action, self.index)):
+            if settle_push:
+                # A stopped capsule can still slide along the bumper while
+                # the game's locomotion velocity is zero.
+                if not stable or anchor is None or dist(anchor, feet(state)) > 3:
+                    anchor, stable = (tuple(feet(state)), 1) if stable else (None, 0)
+                if stable >= 9:
+                    return state
+            elif stable >= 3 or (stable and action and selection(state, action, self.index)):
                 return state
         fail("navigation_not_ready", "No fresh stationary PC world state.")
 
-    def drive(self, policy, *, interaction=False, limit_ms=120000, capture_handoff=False):
+    def drive(self, policy, *, interaction=False, limit_ms=120000, capture_handoff=False, observation_slots=None):
         self.check()
         duration = min(limit_ms, int((self.deadline-monotonic())*1000))
         if duration < 100:
@@ -132,29 +171,45 @@ class DeviceTravel:
         previous, self.resume_sampler = self.resume_sampler, None
         result = self.session.drive_character(policy, duration_ms=duration, hz=20, interaction=interaction,
                                               capture_handoff=capture_handoff, record=self.record, restore_gait=False,
-                                              forward_axis=True,
+                                              forward_axis=True, observation_slots=observation_slots,
                                               on_handoff=inherit if capture_handoff else None, resume_sampler=previous)
-        stopped = result["stationary"] or (capture_handoff and result.get("handoff") is not None)
-        if not (result["released"] and stopped and result["background"] and not result["system_input"]):
+        stopped = result.get("stationary") is True or (capture_handoff and result.get("handoff") is not None)
+        if not (result.get("released") is True and stopped and result.get("background") is True
+                and result.get("system_input") is False):
             fail("navigation_unsettled", "Missing ground stop or input release confirmation.")
         return result
 
-    def walk(self, path, action=None):
+    def walk(self, path, action=None, *, blocked_at=None, local_validator=None):
         if self.actor is not None:
             self.actor.reset()
         follower = RouteFollower(path, actor=self.actor)
+        traffic = None
+        if self.local_avoidance:
+            from .local_traffic import LocalTraffic
+            options = {"blocked_at": blocked_at} if blocked_at is not None else {}
+            if path is self._local_reference and self._local_token is not None:
+                options["local_token"] = self._local_token
+            if action:
+                options["action"] = action
+            traffic = LocalTraffic(self, path, **options)
+            if local_validator is not None:
+                traffic.validate = local_validator
         descent = action if action and action["kind"] == "SMRapidDescent" else None
         next_event = 0
         searching = None
         centered = 0
+        last_feet = None
 
         def follow(state, ms):
-            nonlocal next_event, searching, centered
+            nonlocal next_event, searching, centered, last_feet
             self.check(state)
+            last_feet = feet(state)
             if action and selection(state, action, self.index):
                 # The drive owner releases keys and look synchronously, then
                 # transfers the live stream without a coast or gait change.
                 return HANDOFF
+            if traffic is not None and follower.release is None and not traffic.control(follower, state):
+                return Drive(seq=state["sample"]["seq"], revision=follower.command_revision)
             command = follower(state, ms)
             if (ms > 3000 and not follower.has_moved and state["stationary"]
                     and follower.window.remaining < 100 and not follower.arrived):
@@ -185,7 +240,38 @@ class DeviceTravel:
                 next_event = ms + 950
             return command
 
-        result = self.drive(follow, interaction=bool(action), capture_handoff=bool(action))
+        try:
+            with traffic if traffic is not None else nullcontext():
+                result = self.drive(follow, interaction=bool(action), capture_handoff=bool(action),
+                                    observation_slots=traffic.slots if traffic is not None else None)
+        except TargetRuntimeError as exc:
+            if traffic is not None:
+                exc.detail = {**(exc.detail or {}), "local_traffic": traffic.report()}
+            if (action and action["kind"] == "SMRapidAscent" and exc.detail
+                    and exc.detail.get("input_released") is True
+                    and exc.code in ("movement_stalled", "navigation_no_stride", "navigation_traffic_blocked")
+                    and _xyz(last_feet) and at_trigger(last_feet, action)):
+                # The stall watchdog runs before the next policy call. A
+                # prompt can become usable on exactly that frame. Reacquire
+                # it after release, then use the usual two-read F protocol.
+                self.check_keys()
+                fresh = self.stand(action)
+                if selection(fresh, action, self.index):
+                    self.emit("device_reacquired", reason=exc.code, link_id=action["link_id"], state=fresh)
+                    return fresh
+            if not action and exc.detail and exc.detail.get("input_released") is True:
+                exc.detail["station_cm"] = follower.line.station if follower.line else 0.
+                if traffic is not None and type(traffic.applied_token) is int and follower.path is not path:
+                    self._local_reference = follower.path
+                    self._local_token = traffic.applied_token
+                if exc.code == "movement_stalled" and _xyz(last_feet):
+                    exc.detail["blocked_at"] = tuple(last_feet)
+            raise
+        if traffic is not None:
+            result["local_traffic"] = traffic.report()
+            if type(traffic.applied_token) is int and follower.path is not path:
+                self._local_reference = follower.path
+                self._local_token = traffic.applied_token
         report = result if result.get("handoff") else {**result, **follower.report(result["after"], result["stationary"])}
         self.walks.append(report)
         self.emit("walk_end", report=report)
@@ -337,6 +423,7 @@ class DeviceTravel:
         stable = 0
         first_air = None
         first_ground = None
+        contact = None
         flight_ms = min(60000, max(18000, int(1000 * action.get("estimated_seconds", 0))+5000))
         for state in self.sampler.stream(hz=20, duration_ms=flight_ms):
             self.check(state, passive=True)
@@ -359,6 +446,8 @@ class DeviceTravel:
                 continue
             if first_ground is None and support["grounded"] is True:
                 first_ground = elapsed
+                if action["kind"] == "SMHook" and prediction.get("hook_type") == 2 and _xyz(feet(state)):
+                    contact = list(feet(state))
             stable = stable+1 if controlled(state) else 0
             if stable >= 3:
                 actual = feet(state)
@@ -370,10 +459,23 @@ class DeviceTravel:
                 relocated = bool(verified and not verified["position_ok"] and verified["surface_ok"]
                                  and action["kind"] == "SMRapidDescent" and verified["error_xy_cm"] <= 100
                                  and abs(verified["delta_z_cm"]) <= action["end"]["tolerance_z_cm"])
+                # Ground hooks can slide after contact. The projection stays at the
+                # configured landing. Permit a restart within one PC capsule radius
+                # only when both real observations agree on the same exit polygon.
+                if contact and verified and verified["surface_ok"] and not verified["position_ok"]:
+                    target = prediction["expected_feet_cm"]
+                    if (dist(contact[:2], target[:2]) <= 35 and abs(contact[2]-target[2]) <= 20
+                            and dist(actual[:2], contact[:2]) <= 42 and abs(verified["delta_z_cm"]) <= 20):
+                        hit = self.nav.locate(contact)
+                        relocated = (hit.get("status") == "ok" and hit.get("surface") == action["to_surface"]
+                                     and hit.get("map_id") == prediction["map_id"]
+                                     and hit.get("mesh_revision") == prediction["mesh_revision"])
                 receipt = dict(link_id=key, prediction=prediction, settled=state, check=verified,
                                first_air_ms=first_air, first_ground_ms=first_ground, elapsed_ms=elapsed,
                                relocated=relocated, timing=timing,
                                activation="automatic" if automatic else "F", presses=0 if automatic else 1)
+                if contact:
+                    receipt.update(first_ground_feet_cm=contact, slide_xy_cm=round(dist(contact[:2], actual[:2]), 4))
                 self.transfers.append(receipt)
                 self.emit("landed", receipt=receipt)
                 if not verified or not (verified["position_ok"] or relocated):
@@ -491,6 +593,8 @@ class DeviceTravel:
         return settled, None
 
     def run(self, goal_cm, *, trial=None, via_devices=None):
+        if self.on_arrived is not None and goal_cm is None:
+            raise ValueError("Final interaction requires an explicit destination")
         if via_devices is not None and (
                 trial is not None or not isinstance(via_devices, (tuple, list)) or not 0 < len(via_devices) <= self.limit
                 or any(not isinstance(k, str) or not k for k in via_devices)
@@ -498,8 +602,16 @@ class DeviceTravel:
             raise ValueError("Expected distinct ordered device links within the trip limit")
         try:
             result = self._run(goal_cm, trial=trial, remaining=list(via_devices) if via_devices else None)
+            if self.encounters:
+                result["encounters"] = deepcopy(self.encounters)
             if self.travel_decision is not None:
                 result.update(travel_decision=self.travel_decision, teleport=self.teleport)
+            if self.on_arrived is not None:
+                # Outside every walk/transfer retry loop. A lost interaction
+                # acknowledgement must never lead to a second submission.
+                self.check()
+                self.check_keys()
+                self.on_arrived(deepcopy(result))
             return result
         except TargetRuntimeError as exc:
             if self.teleport:
@@ -515,11 +627,11 @@ class DeviceTravel:
                 exc.detail.update(submitted_link_ids=sorted(self.submitted), completed_transfers=completed)
             raise
 
-    def _arrived(self, state, action, route):
+    def _arrived(self, state, action, route, path=None):
         if not action:
             return in_zone(feet(state), route["target"])
         if at_trigger(feet(state), action):
-            return True
+            return approach_reached(feet(state), action, path) or bool(selection(state, action, self.index))
         # A previous landing may already expose the next hook. Only skip
         # the approach on its planned walk corridor with a matching exit.
         if action["kind"] not in ("SMHook", "SMFP") or not selection(state, action, self.index):
@@ -532,8 +644,68 @@ class DeviceTravel:
         if not self.timed:
             return {}
         pose = state["pose"]
-        return dict(camera_yaw=pose["yaw"], camera_pitch=pose["pitch"],
-                    character_yaw=pose.get("character_yaw", pose["yaw"]))
+        heading = dict(camera_yaw=pose["yaw"], camera_pitch=pose["pitch"],
+                       character_yaw=pose.get("character_yaw", pose["yaw"]))
+        if self.local_avoidance and not self.options["capabilities"] and not self.quick:
+            gait = (state.get("support") or {}).get("gait")
+            if gait in ("walk", "run"):
+                heading["gait"] = gait.title()
+        return heading
+
+    def recover_walk(self, exc, action=None, *, route=None, previous=None):
+        """Only a confirmed neutral drive can be replaced, never a submitted interaction."""
+        detail = exc.detail or {}
+        if detail.get("input_released") is not True:
+            raise exc
+        code = exc.code
+        if (code == "navigation_traffic_blocked" and detail.get("reason") == "no_clear_lane"
+                and (detail.get("search") or {}).get("reason") in
+                ("no_connected_bypass", "no_clear_join", "occupied_start")):
+            # Re-entering the very same stationary obstruction from the same
+            # feet three more times cannot provide any new route evidence.
+            raise exc
+        refresh = code == "drive_state_lost" and (
+            detail.get("reset") == "sample_gap" or detail.get("delayed_observation") is True)
+        # Missing observations are recoverable before device submission too.
+        # Never move on a stale frame, or retry a device whose F was sent.
+        expired = code == "navigation_traffic_unavailable" and detail.get("reason") == "expired_observation"
+        traffic = self.local_avoidance and detail.get("reason") != "occupied_goal" and (
+            expired and (not action or action["link_id"] not in self.submitted)
+            or not action and (code in ("navigation_traffic_displaced", "navigation_traffic_blocked")
+                               or code == "movement_stalled" and _xyz(detail.get("blocked_at"))))
+        can_fight = (not action and (self.on_combat is not None or self.auto_combat is not None)
+                     and route is not None and previous is not None)
+        combat = code == "navigation_combat" and can_fight
+        guide = (not action and self.guide_tips and code == "drive_state_lost"
+                 and detail.get("cursor_visible") is True)
+        if not (combat or traffic or guide or refresh or code == "drive_expired"):
+            raise exc
+        self.check()
+        self.check_keys()
+        try:
+            if not combat:
+                try:
+                    if guide:
+                        from .navigation_guide import resume_world
+                        if not resume_world(self):
+                            raise exc
+                    state = self.stand(settle_push=True) if traffic else self.stand()
+                except TargetRuntimeError as observed:
+                    # A watchdog can release forward before the first battle
+                    # observation arrives. A timeout by itself is not combat.
+                    if observed.code != "navigation_combat" or not can_fight:
+                        raise
+                    combat = True
+            if combat:
+                state = handle_combat(self, exc, route, previous)
+                code = "navigation_combat"
+        except TargetRuntimeError as recovery:
+            if recovery is not exc:
+                recovery.detail.update(walk_interruption=exc.to_dict())
+            raise
+        self.check_keys()
+        self.emit("walk_interrupted", reason=code, detail=detail, state=state)
+        return state
 
     def _run(self, goal_cm, *, trial, remaining):
         if not _xyz(goal_cm) and not (trial is not None and goal_cm is None):
@@ -557,8 +729,11 @@ class DeviceTravel:
                 device_options["allowed_links"] = sorted(self.allowed)
             route = self.nav.plan_device(feet(state), self.options["capabilities"][0], mode=self.mode,
                                          goal_cm=goal_cm, check=self.check, **device_options, **trial)
-        retries = 0
+        retries = interruptions = 0
+        returning = False
         profiles = None
+        resume = None
+        retried_stall = False
         while True:
             self.check()
             self.emit("plan", route=route)
@@ -572,7 +747,14 @@ class DeviceTravel:
                     m["kind"] not in self.options["capabilities"] or m["link_id"] in self.submitted
                     or self.allowed is not None and m["link_id"] not in self.allowed for m in actions)):
                 fail("navigation_scope", "Route requires a device outside this trip.")
-            path, action = first_leg(route, self.nav, profiles=profiles)
+            if resume is None:
+                path, action = first_leg(route, self.nav, profiles=profiles)
+                self._local_reference = self._local_token = None
+                origin = route["start"]["requested_cm"]
+                blocked_at = None
+            else:
+                path, previous, blocked_at = resume
+                action, origin = None, feet(previous)
             # Planning/height sampling is outside the real-time controller. Recheck
             # the origin before handing any input to it, including a zero-length walk.
             if (profiles is not None and controlled(state)
@@ -583,54 +765,133 @@ class DeviceTravel:
                 self.resume_sampler = None
                 state = self.stand(action)
             profiles = None
-            if dist(feet(state), route["start"]["requested_cm"]) > 10:
+            if resume is not None:
+                verify_handoff(previous, state)
+                checked_location(self.nav, route, feet(state))
+                self.check_keys()
+                resume = None
+            if dist(feet(state), origin) > 10:
                 fail("navigation_origin_changed", "Player moved during planning.")
-            arrived = self._arrived(state, action, route)
+            arrived = self._arrived(state, action, route, path)
+            passed = False
             handoff = None
             if not arrived:
                 try:
-                    handoff = self.walk(path, action)
+                    handoff = (self.walk(path, action) if blocked_at is None
+                               else self.walk(path, action, blocked_at=blocked_at))
+                    if not handoff:
+                        try:
+                            settled = self.stand(action)
+                        except TargetRuntimeError as late:
+                            if (late.code == "navigation_combat" and not action and self.walks
+                                    and self.walks[-1].get("released") is True):
+                                late.detail.update(input_released=True, station_cm=self.walks[-1].get("progress_cm", 0.))
+                            raise
                 except TargetRuntimeError as exc:
-                    # A missed lease is a hard release. Only resume ground routing
-                    # after confirming cleanup and a new stationary observation.
-                    detail = exc.detail or {}
-                    gap = exc.code == "drive_state_lost" and detail.get("reset") == "sample_gap"
-                    if (retries >= 2 or detail.get("input_released") is not True
-                            or not (gap or exc.code == "drive_expired")):
+                    stalled = exc.code == "movement_stalled"
+                    if (interruptions >= 3 and exc.code != "navigation_combat") or stalled and retried_stall:
                         raise
-                    retries += 1
-                    try:
-                        state = self.stand()
-                    except TargetRuntimeError as recovery:
-                        recovery.detail.update(walk_interruption=exc.to_dict())
-                        raise
-                    self.emit("walk_interrupted", reason=exc.code, detail=detail, state=state)
-                    route = self.nav.update(route["route_revision"], feet(state), grounded=True, replan=True,
+                    prior_fights = len(self.encounters)
+                    state = self.recover_walk(exc, action, route=route, previous=state)
+                    fought = len(self.encounters) > prior_fights
+                    reason = "navigation_combat" if fought else exc.code
+                    if fought:
+                        stalled = False
+                    else:
+                        interruptions += 1
+                    # Keep the same global route, including its revision and
+                    # final stop. Only the new start and local traffic change.
+                    if not action and (self.local_avoidance or fought):
+                        station = exc.detail.get("station_cm", 0.)
+                        if self._local_reference is not None:
+                            path = self._local_reference
+                        extra = {"local_token": self._local_token} if self._local_token is not None else {}
+                        suffix = rejoin_walk(self.nav, route, path, station, feet(state), **extra)
+                        if suffix is not None:
+                            if self._local_token is not None:
+                                self._local_reference = suffix
+                            retried_stall |= stalled
+                            blocked_at = exc.detail["blocked_at"] if stalled else None
+                            resume = (suffix, state, blocked_at)
+                            self.emit("walk_resumed", reason=reason, route_revision=route["route_revision"],
+                                      feet_cm=feet(state), blocked_at=blocked_at)
+                            continue
+                        if stalled:
+                            raise
+                    old_revision = route["route_revision"]
+                    route = self.nav.update(old_revision, feet(state), grounded=True, replan=True,
                                             **self._heading(state))
+                    if fought:
+                        self.emit("walk_replanned", reason=reason, previous_revision=old_revision,
+                                  route_revision=route.get("route_revision"), status=route["status"], feet_cm=feet(state))
                     continue
                 if not handoff:
-                    state = self.stand(action)
+                    state = settled
                     arrived = self._arrived(state, action, route)
+                    if not action and not arrived and not returning and not retries and self.walks:
+                        path = self._local_reference or path
+                        back = overrun_path(self.nav, path, self.walks[-1], feet(state))
+                        if back is not None:
+                            if self.intermediate:
+                                passed = True
+                            else:
+                                corrected = walk_back(self, path, back)
+                                if corrected is not None:
+                                    state = corrected
+                                    arrived = self._arrived(state, action, route)
+                                    retries = 2  # Never oscillate around a short stop.
+                    if (not action and not arrived and not returning and
+                            dist(feet(state)[:2], route["target"]["feet_cm"][:2]) <= route["target"]["radius_xy_cm"]):
+                        # A new stride cannot resolve a vertical-only discrepancy at rest.
+                        fail("navigation_goal_layer", "No matching floor at the settled XY destination.",
+                             pose=state["pose"], end=route["target"], input_released=True)
                 else:
                     arrived = True
-            if not arrived:
+            if returning:
+                # This point is just a turn-around, never the arrival receipt.
+                if (action or dist(feet(state), route["target"]["feet_cm"]) > 100
+                        or self.nav.locate(feet(state)).get("status") != "ok"):
+                    fail("navigation_missed", "Could not make room for another approach.")
+                returning = False
+                route = self.nav.plan(feet(state), goal_cm, grounded=True, **self._heading(state), **self.options)
+                continue
+            if not arrived and not passed:
                 if retries >= 2:
+                    stopped = bool(not action and self.walks and self.walks[-1].get("released") is True
+                                   and self.walks[-1].get("stationary") is True)
                     fail("navigation_missed", "Could not settle at the planned ground destination.",
-                         pose=state["pose"], end=route["segments"][0]["end"])
+                         pose=state["pose"], end=route["segments"][0]["end"], input_released=stopped)
                 retries += 1
+                if not action and self.timed and self.local_avoidance and not self.submitted and not self.options["capabilities"]:
+                    turn = second_approach(self, route, state)
+                    if turn is not None:
+                        self.emit("braking_reapproach", feet_cm=feet(state), goal_cm=route["target"]["feet_cm"],
+                                  turn_cm=turn["target"]["feet_cm"])
+                        returning = True
+                        route = turn
+                    else:
+                        route = self.nav.plan(feet(state), goal_cm, grounded=True, **self._heading(state), **self.options)
+                    continue
                 route = self.nav.update(route["route_revision"], feet(state), grounded=True, replan=True,
                                         **self._heading(state))
                 continue
             if not action:
-                hit = self.nav.locate(feet(state))
-                if hit.get("status") != "ok" or hit["surface"] not in route["segments"][0]["corridor"]:
+                if self.on_arrived is not None:
+                    settled = self.stand(settle_push=True)
+                    verify_handoff(state, settled)
+                    state = settled
+                    hit = checked_location(self.nav, route, feet(state))
+                else:
+                    hit = checked_location(self.nav, route, feet(state)) if passed else self.nav.locate(feet(state))
+                if not passed and not at_destination(self.nav, route, feet(state), hit):
                     fail("navigation_goal_layer", "The settled feet are outside the destination corridor.")
                 return dict(ok=True, stationary=True, background=True, system_input=False,
+                            passed_through=passed,
                             target=route["target"], after=state["pose"], surface=hit["surface"],
                             error_xy_cm=dist(feet(state)[:2], route["target"]["feet_cm"][:2]),
                             error_z_cm=abs(feet(state)[2]-route["target"]["feet_cm"][2]),
                             walks=self.walks, transfers=self.transfers, presses=sum(r["presses"] for r in self.transfers))
-            retries = 0
+            retries = interruptions = 0
             # Prepare only a candidate suffix. The current direction stays
             # pending until observe_exit verifies the real feet and floor.
             pending = remaining[1:] if remaining is not None else None

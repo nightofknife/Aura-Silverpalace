@@ -2,6 +2,7 @@
 import math
 import re
 
+from .....aura_base.src.platform.contracts import TargetRuntimeError
 from .defense import Enemy, Frame
 
 
@@ -205,3 +206,19 @@ def parse_frame(raw: str) -> Frame:
                  None if allowed == "1" else "action_locked", stamina, int(hp),
                  None if hits == "-" else int(hits), None if skill == "-" else int(skill),
                  position=player, **actions)
+
+
+def decode_observation(reply, query, *, pid, generation):
+    """Decode the actual combat stream, preserving the explicit out-of-combat state."""
+    raw = reply.get("result")
+    if (reply.get("ok") is not True or reply.get("pid", pid) != pid
+            or reply.get("generation", generation) != generation or not isinstance(raw, str)):
+        raise TargetRuntimeError("combat_read_failed", "未读到当前战斗状态。")
+    if raw.startswith("stop|") and raw[5:] and "|" not in raw[5:]:
+        return raw, None
+    if not raw.startswith("C2|" if query == READ_SOLO else "C1|"):
+        raise TargetRuntimeError("combat_bad_frame", "战斗数据版本不匹配，已停止。")
+    try:
+        return raw, parse_frame(raw)
+    except (ValueError, OverflowError) as exc:
+        raise TargetRuntimeError("combat_bad_frame", "无法确认战斗状态，已停止。") from exc
