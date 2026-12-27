@@ -1,9 +1,6 @@
 """No live connection or OS input. Exercise the complete solo control loop."""
-from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 import yaml
@@ -12,9 +9,10 @@ from packages.aura_core.scheduler.validation import InputValidator
 from plans.aura_base.src.platform.contracts import TargetRuntimeError
 from plans.silver_city.src.services.combat import live
 from plans.silver_city.src.services.combat.defense import Enemy, Frame
-from plans.silver_city.src.services.combat.query import READ_SOLO, parse_frame
+from plans.silver_city.src.services.combat.query import parse_frame
 from plans.silver_city.src.services.combat.solo import SoloOptions, SoloPolicy
 from tools.silver_defense_replay import replay
+from silver_combat_support import commands, frame as sample, io, old_entry, warning_frame
 
 
 def mob(distance=120, uid=1, color="none", hp=1., angle=0, height=0):
@@ -123,6 +121,23 @@ def test_approach_stops_if_blocked_and_handles_progress():
     assert rule.stop_reason == "approach_stalled"
 
 
+@pytest.mark.parametrize("angle,expected", [(22, 1), (-22, 7)])
+def test_correct_slow_sliding_near_sector_boundary_without_extending_deadline(angle, expected):
+    rule = SoloPolicy(SoloOptions())
+    for t in range(0, 2000, 50):
+        action = rule.step(frame(t, mob(401-min(24,t/75), angle=angle), position=(t*.02, 0), skill=-1))
+        assert action.direction == (0 if t < 750 else expected)
+    assert rule.step(frame(2000, mob(377, angle=angle), position=(40,0))) is None
+    assert rule.stop_reason == "approach_stalled"
+
+
+def test_corrective_turn_does_not_interrupt_a_cast_or_a_real_advance():
+    for skill, speed in ((123, 0.), (-1, .2)):
+        rule = SoloPolicy(SoloOptions())
+        for t in range(0, 1250, 50):
+            assert rule.step(frame(t, mob(405, angle=22), position=(speed*t,0), skill=skill)).direction == 0
+
+
 @pytest.mark.parametrize("color,action", [("yellow", "parry"), ("red", "dodge")])
 def test_warned_approach_yields_to_defense_then_recovers(color, action):
     rule = SoloPolicy(SoloOptions())
@@ -211,150 +226,96 @@ def test_offline_replay_uses_recorded_distance_and_switches():
 
 
 @pytest.mark.parametrize("scenario", ["normal", "read_only", "disconnected", "menu", "rebind"])
-def test_transport_and_movement_cleanup(monkeypatch, scenario):
-    target = Mock(binding=SimpleNamespace(pid=123, hwnd=10))
-    target.operation.return_value = nullcontext()
-    events = []
-    keys = Mock()
-    keys.key_down.side_effect = lambda k: events.append("down " + k)
-    keys.key_up.side_effect = lambda k: events.append("up " + k)
-    monkeypatch.setattr(live, "BackgroundKeyboard", lambda *args: keys)
-    packets = iter([packet(0, 650), packet(.04, 480), packet(.12), packet(.5),
-                    packet(.75), "stop|outside_fight"])
-    clock = [0.]
-    monkeypatch.setattr(live, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(live, "sleep", lambda dt: clock.__setitem__(0, clock[0]+dt))
+def test_transport_and_movement_cleanup(io, old_entry, monkeypatch, scenario):
+    host, target = old_entry
+    io.frames = [sample(650), sample(480), sample(ultimate=True), sample(), sample()]
+    for row, t in zip(io.frames, [0., .04, .12, .5, .75]):
+        row[0]["tick"] = t
+    read = host.request
 
-    def exchange(pid, cmd, *, mutating, **kwargs):
-        assert pid == 123
-        if cmd == b"STATUS\n":
-            return dict(ok=True, pid=123, generation=1, payload=dict(id="silver_city"))
-        if cmd == READ_SOLO:
-            assert not mutating
-            if events and scenario == "disconnected":
-                raise TargetRuntimeError("combat_unavailable", "No response")
-            if events and scenario == "rebind":
-                return dict(ok=True, generation=2, result=next(packets))
-            if events and scenario == "menu":
-                return dict(ok=True, result="stop|menu")
-            return dict(ok=True, result=next(packets))
-        assert mutating and cmd.startswith(b"KEY_CLICK")
-        key = cmd.decode().split()[1]
-        events.append(key)
-        return dict(ok=True, pressed=True, released=True, key=key, command="key_click")
+    def exchange(method, params, **kwargs):
+        if io.active and method == "data.batch":
+            if scenario == "disconnected":
+                raise TargetRuntimeError("public_host_unavailable", "No response")
+            if scenario == "rebind":
+                target.binding.hwnd += 1
+            if scenario == "menu":
+                io.frames[0][1]["cursor_visible"] = True
+        return read(method, params, **kwargs)
 
-    monkeypatch.setattr(live.bridge_io, "exchange", exchange)
-    if scenario in ("disconnected", "rebind"):
-        with pytest.raises(TargetRuntimeError):
-            live.run_solo(target, SoloOptions())
-        assert events == ["down w", "up w"]
-        return
+    monkeypatch.setattr(host, "request", exchange)
     trace = []
-    result = live.run_solo(target, SoloOptions(), observe_only=scenario == "read_only", log=trace.append)
+    if scenario in ("disconnected", "rebind", "menu"):
+        with pytest.raises(TargetRuntimeError):
+            live.run_solo(target, SoloOptions(), host=host)
+        assert [k for k, _ in commands(io)] == ["control.start", "control.stop"]
+        assert not io.active
+        return
+    result = live.run_solo(target, SoloOptions(), host=host, observe_only=scenario == "read_only", log=trace.append)
     assert replay(trace)["changes"] == []
     if scenario == "read_only":
-        assert events == [] and not result["sent"]
-    elif scenario == "menu":
-        assert events == ["down w", "up w"] and result["reason"] == "menu"
+        assert not commands(io) and not result["sent"]
     else:
-        assert events == ["down w", "up w", "LK_Key_Q", "LK_Key_Mouse0", "LK_Key_Mouse0"]
-        assert result["sent"] == dict(approach=1, ultimate=1, attack=2)
+        assert [k for k, _ in commands(io)] == ["control.start", "control.update", "control.stop"] + ["input.tap"]*3
+        assert io.presses == [6, 2, 2]
+        assert result["sent"] == dict(ultimate=1, attack=2)
 
 
-@pytest.mark.parametrize("color,expected", [("red", "LK_Key_LeftShift"), ("yellow", "LK_Key_Mouse1")])
-def test_continuous_pursuit_across_duplicate_ticks_releases_before_defense(monkeypatch, color, expected):
-    from plans.silver_city.src.services import movement_transport
-
-    target = Mock(binding=SimpleNamespace(pid=123, hwnd=10))
-    target.operation.return_value = nullcontext()
-    clock, events, trace = [0.], [], []
-    keys = Mock()
-    keys.key_down.side_effect = lambda k: events.append("down " + k)
-    keys.key_up.side_effect = lambda k: events.append("up " + k)
-    monkeypatch.setattr(live, "BackgroundKeyboard", lambda *args: keys)
-    for module in (live, movement_transport):
-        monkeypatch.setattr(module, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(live, "sleep", lambda dt: clock.__setitem__(0, clock[0]+dt))
-    samples = [packet(0, 820)]
-    for i in range(1, 23):
-        # The attacker backs away 5 cm per tick, while we advance 12 cm.
-        row = packet(.02*i, 820-i*7, angle=0).replace(",none,", f",{color},")
-        row += f"|P,{i*12},0,1234,{820+i*5},0"
-        samples.append(row)
-        if i % 3 == 0:
-            samples.append(row)
-    packets = iter([*samples, "stop|outside_fight"])
-
-    def exchange(pid, cmd, **kwargs):
-        if cmd == b"STATUS\n":
-            return dict(ok=True, pid=pid, generation=1, payload=dict(id="silver_city"))
-        if cmd == READ_SOLO:
-            return dict(ok=True, result=next(packets))
-        key = cmd.decode().split()[1]
-        events.append(key)
-        return dict(ok=True, pressed=True, released=True, key=key, command="key_click")
-
-    monkeypatch.setattr(live.bridge_io, "exchange", exchange)
-    result = live.run_solo(target, SoloOptions(), log=trace.append)
-    assert result["decisions"]["approach"] > 12 and result["sent"]["approach"] == 1
-    assert events == ["down w", "up w", expected]
+@pytest.mark.parametrize("color,expected", [("red", 4), ("yellow", 3)])
+def test_continuous_pursuit_across_duplicate_ticks_releases_before_defense(io, old_entry, color, expected):
+    host, target = old_entry
+    trace = []
+    io.frames = [sample(820)]
+    io.frames[0][0]["tick"] = 0.
+    for i in range(1, 33):
+        row = warning_frame(color, 820-i*20)
+        row[0]["tick"] = .02*i
+        io.frames.extend([row, row])
+    result = live.run_solo(target, SoloOptions(), host=host, log=trace.append)
+    assert result["decisions"]["approach"] > 12 and io.stops == 1
+    names = [k for k, _ in commands(io)]
+    assert names.count("control.start") == 1 and names.count("control.update") < 32
+    assert names[-2:] == ["control.stop", "input.tap"] and io.presses == [expected]
     assert replay(trace)["changes"] == []
 
 
-def test_real_time_gap_includes_late_receipt_and_replays(monkeypatch):
-    target = Mock(binding=SimpleNamespace(pid=123, hwnd=10))
-    target.operation.return_value = nullcontext()
-    clock = [0.]
-    presses, trace = [], []
-    monkeypatch.setattr(live, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(live, "sleep", lambda dt: clock.__setitem__(0, clock[0] + dt))
+def test_real_time_gap_includes_late_receipt_and_replays(io, old_entry, monkeypatch):
+    host, target = old_entry
+    trace, presses = [], []
+    invoke = host.request
 
-    def exchange(pid, cmd, **kwargs):
-        if cmd == b"STATUS\n":
-            return dict(ok=True, pid=pid, generation=1, payload=dict(id="silver_city"))
-        if cmd == READ_SOLO:
-            return dict(ok=True, result=packet(clock[0]*2, keys="111101"))
-        assert cmd.startswith(b"KEY_CLICK")
-        key = cmd.decode().split()[1]
-        if key == "LK_Key_E":
-            presses.append(clock[0])
-            clock[0] += .125
-        return dict(ok=True, pressed=True, released=True, key=key, command="key_click")
+    def delayed(method, params, **kwargs):
+        if method == "input.tap" and params["action_id"] in (5, 6):
+            presses.append(io.now)
+            io.advance(.125)
+        if method == "data.batch" and io.now < 20.8:
+            row = sample(skill=True, ultimate=bool(presses))
+            row[0]["tick"] = (io.now-10)*1.75
+            io.frames.append(row)
+        return invoke(method, params, **kwargs)
 
-    monkeypatch.setattr(live.bridge_io, "exchange", exchange)
-    result = live.run_solo(target, SoloOptions(), duration_s=11, log=trace.append)
+    monkeypatch.setattr(host, "request", delayed)
+    result = live.run_solo(target, SoloOptions(), host=host, duration_s=13, log=trace.append)
     assert len(presses) == 3 and result["sent"]["attack"] > 0
+    assert [i for i in io.presses if i != 2] == [5, 6, 5]
     assert all(b - a >= 5.125 for a, b in zip(presses, presses[1:]))
     assert replay(trace)["changes"] == []
 
 
-def test_same_fight_guide_does_not_restart_cast_cooldown(monkeypatch):
-    target = Mock(binding=SimpleNamespace(pid=123, hwnd=10))
-    target.operation.return_value = nullcontext()
-    clock, presses = [0.], []
-    packets = iter([packet(0, keys="111101"), "stop|outside_fight",
-                    packet(.65, keys="111101"), "stop|assist_not_off"])
-    monkeypatch.setattr(live, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(live, "sleep", lambda dt: clock.__setitem__(0, clock[0] + dt))
-
-    def exchange(pid, cmd, **kwargs):
-        if cmd == b"STATUS\n":
-            return dict(ok=True, pid=pid, generation=1, payload=dict(id="silver_city"))
-        if cmd == READ_SOLO:
-            return dict(ok=True, result=next(packets))
-        key = cmd.decode().split()[1]
-        presses.append(key)
-        return dict(ok=True, pressed=True, released=True, key=key, command="key_click")
+def test_same_fight_guide_does_not_restart_cast_cooldown(io, old_entry):
+    host, target = old_entry
+    io.frames = [sample(skill=True)]
 
     def resume(deadline):
-        assert deadline == 45
-        clock[0] += .6
+        assert deadline == 55 and not io.active
+        io.advance(.6)
+        unsafe = sample()
+        unsafe[5]["game_state"]["assist_attack"] = True
+        io.frames.extend([sample(skill=True), unsafe])
         return True
 
-    monkeypatch.setattr(live.bridge_io, "exchange", exchange)
-    result = live.run_solo(target, SoloOptions(), duration_s=45, resume_guide=resume)
-    assert result["reason"] == "assist_not_off"
-    assert presses == ["LK_Key_E", "LK_Key_Mouse0"]
+    result = live.run_solo(target, SoloOptions(), host=host, duration_s=45, resume_guide=resume)
+    assert result["reason"] == "assist_not_off" and io.presses == [5, 2]
 
 
 def test_task_defaults():

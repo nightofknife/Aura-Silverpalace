@@ -1,9 +1,6 @@
 """Combat tests use artificial frames and local PC training excerpts only."""
-from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
 
 import pytest
 import yaml
@@ -13,6 +10,7 @@ from plans.silver_city.src.services.combat import live
 from plans.silver_city.src.services.combat.defense import DefenseOptions, DefensePolicy, Enemy, Frame
 from plans.silver_city.src.services.combat.query import READ, READ_SOLO, parse_frame
 from tools.silver_defense_replay import replay
+from silver_combat_support import charged, io, old_entry, warning_frame
 
 
 def frame(t, color="none", distance=170., **kw):
@@ -216,44 +214,30 @@ def test_parse_observation_and_binding_failures():
     assert b"GetIsWarning" not in READ and b"Simulate" not in READ
 
 
-def run_mock(*, observe=False, lost=False, delayed=False, swapped=False):
-    target = Mock(binding=SimpleNamespace(pid=456, hwnd=91))
-    target.operation.return_value = nullcontext()
-    now = [0.]
-    sent = []
-    frames = iter([raw(0)] + [raw(t / 1000, "yellow") for t in range(50, 701, 50)] + ["stop|menu"])
-
-    def exchange(pid, command, *, mutating, **kwargs):
-        assert pid == 456
-        if command == b"STATUS\n":
-            assert not mutating
-            return dict(ok=True, pid=pid, generation=2, payload=dict(id="silver_city"))
-        if command == READ:
-            assert not mutating
-            if delayed:
-                now[0] += .075
-            return dict(ok=True, generation=3 if swapped else 2, result=next(frames))
-        assert mutating
-        sent.append(command)
-        assert len(sent) == 1
-        return dict(ok=True, command="key_click", key="LK_Key_Mouse1", pressed=True, released=not lost)
-
-    with patch.object(live.bridge_io, "exchange", exchange), patch.object(live, "monotonic", lambda: now[0]), \
-            patch.object(live, "sleep", lambda dt: now.__setitem__(0, now[0] + dt)):
-        result = live.run_defense(target, DefenseOptions(), duration_s=3, observe_only=observe)
-    return sent, result
-
-
-def test_read_only_menu_and_no_retry_after_lost_receipt():
-    sent, result = run_mock()
-    assert sent == [b"KEY_CLICK LK_Key_Mouse1 55 450\n"]
-    assert result["sent"] == {"parry": 1} and result["reason"] == "menu"
-    sent, result = run_mock(observe=True)
-    assert not sent and result["decisions"] == {"parry": 1}
-    assert not run_mock(delayed=True)[0]
-    for option in ("lost", "swapped"):
-        with pytest.raises(TargetRuntimeError):
-            run_mock(**{option: True})
+@pytest.mark.parametrize("case", ["parry", "read_only", "delayed", "lost", "swapped"])
+def test_defense_read_only_and_no_retry_after_lost_receipt(io, old_entry, charged, case):
+    host, target = old_entry
+    io.frames = [warning_frame("none")] + [warning_frame("yellow")]*24
+    if case == "swapped":
+        io.frames[1][3]["pawn_id"] = "1100"
+    if case == "lost":
+        io.fail = "tap"
+    if case == "delayed":
+        io.sample_age_ms = 80
+        result = live.run_defense(target, DefenseOptions(), host=host, duration_s=3)
+        assert not io.presses and result["reason"] == "duration" and result["skipped"]
+        return
+    if case in ("lost", "swapped"):
+        with pytest.raises(TargetRuntimeError) as err:
+            live.run_defense(target, DefenseOptions(), host=host, duration_s=3)
+        assert io.presses == ([3] if case == "lost" else [])
+        if case == "lost":
+            assert err.value.code == "input_result_unknown"
+        return
+    result = live.run_defense(target, DefenseOptions(), host=host, observe_only=case=="read_only", duration_s=3)
+    assert result["decisions"] == {"parry": 1} and result["reason"] == "outside_fight"
+    assert io.presses == ([] if case == "read_only" else [3])
+    assert result["sent"] == ({} if case == "read_only" else {"parry": 1})
 
 
 def test_replay_distinguishes_read_only_predictions_from_receipts():

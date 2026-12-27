@@ -20,6 +20,10 @@ def _selection(data):
     return tuple(data.get(k) for k in ("selection", "selected_id", "usable", "kind", "reason"))
 
 
+def _combat(data):
+    return data["state"], data["reason"]
+
+
 def _status(pid):
     status = bridge_io.exchange(pid, b"STATUS\n", operation="status", kind="telemetry",
                                 timeout_ms=400, mutating=False)
@@ -34,6 +38,7 @@ class PcReadSource:
     topics = {
         "player": Topic(queries.PLAYER, 150, priority=0, clock_group="pose"),
         "environment": Topic(queries.ENVIRONMENT, 320, clock_group="environment"),
+        "combat": Topic(queries.COMBAT, 50, priority=0, change_key=_combat),
         "interaction": Topic(queries.INTERACTION, 150, change_key=_selection, clock_group="pose"),
         "ui": Topic(queries.UI, 250, priority=2, change_key=lambda v: v),
     }
@@ -132,6 +137,14 @@ class PcReadSource:
             wire = (reply["result"], self._query) if valid else None
             return Observation(scene, scene.get("game_s"), scene.get("map_id"), complete,
                                ",".join(issues) or None, wire)
+        if name == "combat":
+            from .combat.query import READ_SOLO, decode_observation
+            text, frame = decode_observation(reply, READ_SOLO, pid=pid, generation=generation)
+            reason = text[5:] if frame is None else None
+            data = dict(state="active" if frame is not None else "stop", reason=reason, frame=frame)
+            valid = frame is not None or reason == "outside_fight"
+            return Observation(data, frame.time_ms / 1000 if frame else game_s,
+                               frame.level if frame else level, valid, reason if not valid else None, text)
         if name == "ui":
             from .umg import _panels
             head, *rows = reply["result"].split("|")

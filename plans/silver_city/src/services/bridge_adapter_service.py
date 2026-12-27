@@ -383,19 +383,57 @@ class SilverCitySession:
 
     def navigate(self, planner, goal_cm, *, devices=(), hook_map=None, mode="observed", max_transfers=1,
                  timeout_ms=120000, record=True, on_event=None, actor=None, link_ids=None, trial=None, via_devices=None,
-                 fast_travel=True):
-        """Compare walking and unlocked pins, then navigate from live feet. Trials keep their origin."""
+                 fast_travel=True, local_avoidance=True, guide_tips=False, on_combat=None, on_arrived=None,
+                 intermediate=False, auto_combat=False, public_host_pid=None, traffic_output_dir=None):
+        """Navigate from live feet. Use fast_travel=False for a ground-only trip without devices.
+
+        Both optional callbacks run synchronously on the session owner thread.
+        on_combat(event) is called only for a released ordinary walk. Return
+        True after combat has ended and your inputs are released to request
+        a fresh ground check and resume within the original timeout. Otherwise
+        navigation_combat propagates. Leave the active planner with this trip.
+        on_arrived(receipt) runs once after final stop and floor confirmation.
+        Callback failures propagate and are never retried by the trip.
+        Set intermediate=True only for a route split with another walk to follow.
+        auto_combat=True (or SoloOptions) handles a ground encounter on this
+        session, then resumes the original goal. It excludes on_combat.
+        For the public PC host, set public_host_pid and fast_travel=False.
+        This binds ground controls, position, and traffic to the same host.
+        Public auto_combat requires input.tap and keeps the same session.
+        Optional traffic_output_dir stores diagnostic observations for replay.
+        """
         from .device_travel import DeviceTravel
         if not self._movement_enabled or not self._camera_enabled:
             self._unsupported()
         with self._lock, self.target.operation(), background_movement.stop_channel(self.target) as stop:
             self.ensure_ready()
-            guard = WindowDrive(self, stop, hz=20)
-            return DeviceTravel(self, planner, check=guard.check, devices=devices, hook_map=hook_map,
-                                mode=mode, max_transfers=max_transfers, timeout_ms=timeout_ms,
-                                record=record, on_event=on_event, actor=actor, link_ids=link_ids,
-                                check_keys=guard.check_manual_keys, fast_travel=fast_travel).run(
-                                    goal_cm, trial=trial, via_devices=via_devices)
+            if public_host_pid is None:
+                if traffic_output_dir is not None:
+                    raise ValueError("Public traffic records need a bound host.")
+                transport = nullcontext(WindowDrive(self, stop, hz=20))
+            else:
+                if (type(public_host_pid) is not int or public_host_pid <= 0 or devices or fast_travel
+                        or trial is not None or via_devices or guide_tips):
+                    raise ValueError("The public ground trip requires fast_travel=False and no device actions.")
+                from .navigation_combat import combat_options
+                from .public_navigation import PublicGroundSession
+                from .public_walk import public_drive
+                combat_options(auto_combat, on_combat)
+                transport = public_drive(self, stop, public_host_pid, 20)
+            with transport as guard:
+                if public_host_pid is not None and auto_combat:
+                    from .combat.public_attack import require_combat_actions
+                    require_combat_actions(guard.host, auto_combat)
+                owner = self if public_host_pid is None else PublicGroundSession(
+                    self, guard, traffic_output_dir=traffic_output_dir)
+                return DeviceTravel(owner, planner, check=guard.check, devices=devices, hook_map=hook_map,
+                                    mode=mode, max_transfers=max_transfers, timeout_ms=timeout_ms,
+                                    record=record, on_event=on_event, actor=actor, link_ids=link_ids,
+                                    check_keys=guard.check_manual_keys, fast_travel=fast_travel,
+                                    local_avoidance=local_avoidance, guide_tips=guide_tips,
+                                    on_combat=on_combat, on_arrived=on_arrived, intermediate=intermediate,
+                                    auto_combat=auto_combat).run(
+                                        goal_cm, trial=trial, via_devices=via_devices)
 
     def navigate_device(self, planner, kind, *, setup_id=None, direction=None, mode="observed",
                         goal_cm=None, max_walk_cm=25000, hook_map=None, timeout_ms=120000,
