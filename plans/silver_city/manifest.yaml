@@ -440,6 +440,18 @@ exports:
       type: Any
       required: false
       default: false
+  - name: unlock_fast_travel
+    module: plans.silver_city.src.actions.pin_unlock_actions
+    function: unlock_fast_travel
+    public: false
+    read_only: false
+    timeout: null
+    description: 盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或切回游戏时停止。
+    parameters:
+    - name: observe_only
+      type: Any
+      required: false
+      default: false
   - name: background_button
     module: plans.silver_city.src.actions.pointer_actions
     function: background_button
@@ -741,6 +753,12 @@ exports:
     description: 从大世界或历练目录开始，自动传送、寻路、挑战手法积累一阶并领取一次奖励。需关闭游戏内辅助战斗，精力不足时停止。
     role: user_task
     domain: 关卡导航
+  - id: unlock_fast_travel
+    title: 自动解锁传送点
+    source: tasks/unlock_fast_travel.yaml
+    description: 盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或切回游戏时停止。
+    role: user_task
+    domain: 导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-27T19:00:58Z'
+  generated_at: '2026-12-27T19:04:33Z'
