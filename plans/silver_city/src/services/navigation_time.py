@@ -77,7 +77,7 @@ class MotionScorer:
             try:
                 path = _path(walk)
                 pose = walk["pose"]
-                rolling = False
+                rolling = walk.get("rolling") is True
                 key = (path, tuple(pose), str(walk.get("device")), rolling)
                 batch.append(key)
                 if key not in self.cache:
@@ -158,6 +158,12 @@ class MotionScorer:
         self.actor.reset()
         controller = RouteFollower(path, actor=self.actor)
         controller.local_window = window
+        if rolling:
+            # The traffic worker supplies a rolling curve even on an empty
+            # street. Judge shortcuts using the same geometry before launch.
+            from .local_path import LocalPlanner
+            preview = LocalPlanner(path)
+            slot = -1
         # Height follows the sampled floor, never a global closest-point query across levels.
         progress = RouteProgress(geometry(path, start)[0])
         state = self.env.reset(
@@ -204,6 +210,11 @@ class MotionScorer:
                 elapsed, state.camera_yaw, state.character_yaw, (state.vx, state.vy), g, float(active), 0.0, shift
             )
             controller.pitch = state.camera_pitch
+            if rolling and controller.release is None and int(elapsed / 100) != slot:
+                slot = int(elapsed / 100)
+                origin = (controller.line.station, controller.line.previous) if controller.line else None
+                scene = dict(game_s=elapsed/1000, player=dict(feet_cm=feet, velocity_cm_s=(state.vx, state.vy, 0.)))
+                controller.local_window = preview.plan(scene, None, origin=origin, vehicles=[]).window
             held = traffic is not None and not traffic(controller, elapsed, feet, state)
             if held:
                 if waiting_since is None:

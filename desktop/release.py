@@ -86,6 +86,7 @@ def navigation(runtime):
         PLAN / "data/motion": ("route_xyz_v2.npz", "forward_v1.npz", "ground_v2.npz", "actor_v1.npz"),
         data / "motion/parsed": ("characters.json", "camera-assist.json", "curves.json"),
         data / "pc-evidence": ("pc-motion-evidence.json", "pc-velocity-curves.json.gz"),
+        PLAN / "data/traffic": ("sp_ow_main.npz",),
         PLAN / "data/terrain": (revision + ".json.gz",),
         DEFAULT_PC_NAVIGATION: (
             "navigation-index.json", "walk-main.detour", "navigation-anchors.json", "navigation-vaults.json",
