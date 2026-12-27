@@ -190,7 +190,8 @@ public partial class MainWindow : Window
                 bool incomplete = reason is "unfinished" or "locked" or "lost" or "reward_unavailable" or
                     "cost_changed" or "progress_unconfirmed" or "insufficient_stamina" or "insufficient_energy"
                     || command=="combat" && reason!="outside_fight";
-                Job.Text = current + "  ·  " + (type == "stopped" ? "已停止" :
+                Job.Text = current + "  ·  " + (command=="training" && reason=="weekly_limit" ? "本周奖励次数已用完" :
+                    type == "stopped" ? "已停止" :
                     !active ? "检查结束" : incomplete ? "已结束，请查看结果" : "已完成");
                 Hint.Text = message;
                 Log(current, message);

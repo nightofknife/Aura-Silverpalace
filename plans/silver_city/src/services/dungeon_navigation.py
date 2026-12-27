@@ -1,10 +1,14 @@
 """Navigate to one dungeon entrance, leaving challenge and reward decisions to the caller."""
+import win32api
+import win32con
+
 from dataclasses import asdict, dataclass
 from math import dist, isfinite
 from time import monotonic, sleep
 
 from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from ....aura_base.src.platform.contracts import TargetRuntimeError
+from .training_public import cmd, open_training
 from . import bridge_io, dungeon_query as query
 from .device_navigation import controlled, feet
 
@@ -75,13 +79,16 @@ def _spawn(stamp):
 
 
 class DungeonTrip:
-    def __init__(self, session):
+    def __init__(self, session, *, ui=None):
+        self.ui, self.guide = ui, ui or query
         self.session = session
         self.target = session.target
         self.pid, self.hwnd = self.target.binding.pid, self.target.binding.hwnd
         self.generation = self._generation()
 
     def _generation(self):
+        if self.ui:
+            return self.ui.host.epoch
         r = bridge_io.exchange(self.pid, b"STATUS\n", operation="status", kind="dungeon",
                                timeout_ms=600, mutating=False)
         if (r.get("ok") is not True or r.get("pid") != self.pid or type(r.get("generation")) is not int
@@ -90,6 +97,8 @@ class DungeonTrip:
         return r["generation"]
 
     def _check(self, *, verify=False):
+        if self.ui and win32api.GetAsyncKeyState(win32con.VK_ESCAPE) & 0x8000:
+            raise TargetRuntimeError("dungeon_interrupted", "已按 Esc 停止历练。")
         scope = current_operation_scope()
         if scope:
             scope.checkpoint()
@@ -106,6 +115,8 @@ class DungeonTrip:
 
     def _request(self, step, data, *, write=False):
         self._check(verify=write)
+        if self.ui:
+            return self.ui.request(data, write)
         r = bridge_io.exchange(self.pid, data, operation="dungeon_" + step, kind="dungeon",
                                timeout_ms=1400, mutating=write)
         result = r.get("result")
@@ -116,7 +127,9 @@ class DungeonTrip:
         return result
 
     def _wait(self, step, data, *, pending=()):
-        deadline = monotonic() + 7
+        # Post-fight banners can cover the HUD for longer than a menu transition.
+        # Only extend read-only waits, never resubmit a button on a timeout.
+        deadline = monotonic() + (25 if step in ("pending", "world") else 7)
         while True:
             value = self._request(step, data)
             if value not in ("wait", "X/root", "X/bounds", "X/disabled", *pending):
@@ -135,6 +148,11 @@ class DungeonTrip:
                                      {"step": step, "reason": value})
 
     def _open_menu(self, key):
+        if self.ui:
+            if key != "f2":
+                raise ValueError("Expected guide key")
+            self._once("guide_key", cmd("open_guide"), "released")
+            return
         # F and F2 are targeted window keys. Keep the handoff independent of
         # the desktop pointer and always release the key, including on pause.
         def cursor():
@@ -160,22 +178,22 @@ class DungeonTrip:
             sleep(.004)
 
     def _open(self):
-        page = self._wait("start", query.INSPECT)
+        page = self._wait("start", self.guide.INSPECT)
         if page == "world":
             self._open_menu("f2")
-            page = self._wait("guide", query.INSPECT, pending=("world",))
+            page = self._wait("guide", self.guide.INSPECT, pending=("world",))
         phase, identifier = page.split("|")
         owner = _number(identifier)
         if phase == "guide":
-            self._once("open", query.open_book(owner), "opened")
+            self._once("open", self.guide.open_book(owner), "opened")
         elif phase != "book":
             raise ValueError("Unexpected guide")
-        sheet, entries = parse_catalog(self._wait("catalog", query.catalog(owner)))
+        sheet, entries = parse_catalog(self._wait("catalog", self.guide.catalog(owner)))
         return owner, sheet, entries
 
     def _go(self, owner, sheet, entry):
         def card(step):
-            return query.card(owner, sheet, entry, step)
+            return self.guide.card(owner, sheet, entry, step)
 
         self._once("category", card("category"), "selected")
         ready = self._wait("card", card("ready"))
@@ -184,13 +202,25 @@ class DungeonTrip:
             ready = self._wait("card", card("ready"), pending=("scroll",))
         if ready != "ready":
             raise TargetRuntimeError("dungeon_card", "目标关卡卡片不可用。")
+        if self.ui:
+            # The virtualized list may briefly report the old card before its animation settles.
+            sleep(.25)
+            if self._wait("stable_card", card("ready")) != "ready":
+                raise TargetRuntimeError("dungeon_card", "关卡卡片位置尚未稳定。")
         self._once("go", card("go"), "going")
-        return self._wait("destination", query.destination(entry))
+        return self._wait("destination", self.guide.destination(entry))
+
+    def _sampler(self):
+        if self.ui:
+            from .public_navigation import _StandReader, _StandSampler
+
+            return _StandSampler(_StandReader(self.ui.host))
+        return self.session.motion_sampler(interaction=True, timeout_ms=500)
 
     def _land(self, expected):
         # Actor position changes several seconds before input returns. Wait for
         # three consecutive stationary, grounded samples and the ordinary HUD.
-        sampler = self.session.motion_sampler(interaction=True, timeout_ms=500)
+        sampler = self._sampler()
         previous, stable = None, 0
         for state in sampler.stream(hz=10, duration_ms=40000):
             self._check()
@@ -203,7 +233,7 @@ class DungeonTrip:
             actual = feet(state)
             stable = stable + 1 if previous is not None and dist(previous, actual) < 3 else 1
             previous = actual
-            if stable < 3 or self._request("land", query.LANDING) != "world":
+            if stable < 3 or self._request("land", self.guide.LANDING) != "world":
                 continue
             self._check(verify=True)
             xy, dz = dist(actual[:2], expected[:2]), actual[2] - expected[2]
@@ -221,7 +251,7 @@ class DungeonTrip:
             self._check(verify=True)
             return dict(status="level_select", **asdict(entry))
         destination = _spawn(stamp)
-        self._once("submit", query.destination(entry, submit=stamp), "submitted")
+        self._once("submit", self.guide.destination(entry, submit=stamp), "submitted")
         try:
             receipt = self._land(destination["expected_cm"])
         except TargetRuntimeError as exc:
@@ -234,9 +264,8 @@ def navigate_dungeon(session, target=""):
     """Accept an exact localized group name or ID. An empty target opens the catalog only."""
     if type(target) not in (str, int) or (type(target) is int and not 0 < target < 2**31):
         raise TargetRuntimeError("dungeon_invalid", "请填写关卡名称或编号。")
-    session.ensure_ready()
-    with session.target.operation():
+    with open_training(session, "navigate") as ui:
         try:
-            return DungeonTrip(session).run(str(target).strip())
+            return DungeonTrip(session, ui=ui).run(str(target).strip())
         except ValueError as exc:
             raise TargetRuntimeError("dungeon_data", "无法验证历练目录或地图目标。") from exc

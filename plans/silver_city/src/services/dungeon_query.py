@@ -39,6 +39,9 @@ for _,p in ipairs(panels) do
   or k=='UMG_DungeonLevelSelectUI_Popup_V2_C' or k=='UMG_MiddleUpPop_AdventureLevelUp_C' then return 'wait'
  elseif k=='UMG_BottomPopupPanel_C' then
   if not emptyPopup(p) then return 'X/popup' end
+ elseif k=='UMG_ExecutionMark_C' and p.layer=='CanvasPanel_LayerInScene' then
+  local v=p.widget:GetVisibility()
+  if v~=3 and v~=4 then return 'X/blocked' end
  elseif k~='UMG_Common_BottomPlayerInfo_C' and k~='UMG_Common_ToastArea_C'
   and k~='UMG_CommonUIController_C' and k~='UMG_TouchWidget_C'
   and k~='UMG_BattleDynamicUI_NumberPop_C' and k~='WBP_MainUI_WidgetBlur_C' then return 'X/blocked' end

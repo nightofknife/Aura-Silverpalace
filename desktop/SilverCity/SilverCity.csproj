@@ -11,7 +11,7 @@
     <AssemblyName>白银之城助手</AssemblyName>
     <RootNamespace>Aura.SilverCity</RootNamespace>
     <ApplicationIcon Condition="Exists('Icon.ico')">Icon.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <DebugType>none</DebugType>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <EnableSourceLink>false</EnableSourceLink>

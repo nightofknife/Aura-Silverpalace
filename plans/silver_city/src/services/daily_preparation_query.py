@@ -55,8 +55,12 @@ if rep:GetDungeonTabIDByGroupID(gid)~=tab then return 'X/category' end
 if not info or info.ID~=gid or info.State~=2 or rep:IsWorldDungeonUnlock(gid)~=true then return 'X/locked' end
 """
 
-_BEFORE = _CHECK + """
+_AVAILABLE = _CHECK + """
 if info.bPendingAward~=false then return 'X/pending' end
+if type(balance)~='number' or balance<0 then return 'X/energy' end
+"""
+
+_BEFORE = _AVAILABLE + """
 if type(balance)~='number' or balance<price then return 'X/energy' end
 """
 
@@ -98,7 +102,7 @@ return 'interact'
 """)
 
 
-_LEVELS = """
+_PANEL = """
 if not page.levels or page.hud or page.guide or page.side or page.map then return 'wait' end
 local p=page.levels
 local w=p.widget
@@ -107,6 +111,26 @@ if not a or not a.IsOpenState then return 'wait' end
 local s=a.SysRepeatableDungeonsUI
 if not s or s.CurDungeonGroupID~=gid or s.IsInDungeonFight~=false or title(w)~=name then return 'X/level' end
 if owner and owner~=a.ControllerID then return 'X/changed' end
+"""
+
+
+def highest(group):
+    """Only trust the levels belonging to this live selector and its actual unlock flags."""
+    return guide._line(_stage(group) + "local owner=nil " + guide._BASE + _AVAILABLE + _PANEL + """
+if not s.DungeonListData or #s.DungeonListData==0 then return 'wait' end
+local highest=0
+for i,t in ipairs(s.DungeonListData) do
+ if i>6 or t[2]~=i or t[1]~=gid*10+i then return 'X/level' end
+ local unlocked=s:IsDungeonUnLock(t[1])
+ if type(unlocked)~='boolean' then return 'wait' end
+ if unlocked then highest=i end
+end
+if highest==0 then return 'X/locked' end
+return 'highest|'..a.ControllerID..'|'..highest
+""")
+
+
+_LEVELS = _PANEL + """
 local tier=s.DungeonListData[difficulty]
 if not tier or tier[2]~=difficulty or tier[1]~=gid*10+difficulty
  or s:IsDungeonUnLock(tier[1])~=true then return 'X/locked' end
@@ -281,7 +305,7 @@ if type(a.bIsSelMultiple)~='boolean' or a.SingleCost~=price or sys.SingleCost~=p
  or copies==2 and (a.MultiRewardRate~=2 or sys.MultiRewardRate~=2
   or a.MultipleCost~=price*2 or sys.MultiCost~=price*2) then return 'X/cost' end
 local layer,kind,instance=p.layer,p.kind,p.name
-local paths={{'UMG_Popup_Bottom_Button','Btn_1'}}
+local paths={{'UMG_Popup_Bottom_Button',decline and 'Btn_2' or 'Btn_1'}}
 """ + umg._RESOLVE + """
 local slot=copies==2 and w.UMG_Popup_Slot_2 or w.UMG_Popup_Slot_1
 local amount=copies*price
@@ -291,7 +315,7 @@ if not slot or not state(heading,w,false) or not state(slot.Txt_Magnification,w,
  or not state(slot.Txt_Content,w,false) then return 'wait' end
 if tostring(heading:GetText())~='领取奖励' or tostring(slot.Txt_Magnification:GetText())~=tostring(copies)
  or tostring(slot.Txt_Content:GetText())~=label then return 'X/label' end
-if balance<amount then return 'X/energy' end
+if not decline and balance<amount then return 'X/energy' end
 local current=a.bIsSelMultiple and 2 or 1
 local stamp=table.concat({a.ControllerID,current,balance,amount},'|')
 """
@@ -305,7 +329,7 @@ local expected=hex('领取奖励')
 def reward(group, level, expiry, copies, *, owner=None, action=None, before=None):
     if type(copies) is not int or copies not in (1, 2):
         raise ValueError("Invalid reward quantity")
-    src = (_award(group, level, expiry) + f"local copies={copies} local owner="
+    src = (_award(group, level, expiry) + f"local decline=false local copies={copies} local owner="
            + ("nil" if owner is None else guide._id(owner)) + " " + _POPUP)
     if action is None:
         return guide._line(src + _CLAIM_BUTTON + " return 'offer|'..stamp")
@@ -321,6 +345,22 @@ if copies==current or not visible(button) then return 'X/selection' end
     return guide._line(src + " local before=" + guide._id(before)
                        + " if copies~=current or balance~=before then return 'X/changed' end "
                        + _CLAIM_BUTTON + " button.OnClicked:Broadcast() return 'submitted'")
+
+
+def decline(group, level, expiry, *, owner=None):
+    """Inspect or explicitly decline the current reward. Never use the pay button."""
+    src = (_award(group, level, expiry) + "local decline=true local copies=1 local owner="
+           + ("nil" if owner is None else guide._id(owner)) + " " + _POPUP + """
+local verifiedClearHit=true
+local wrap=find(selected.widget,paths[1])
+local label=wrap and wrap:GetWidgetFromName('Text_Info')
+local caption=label and tostring(label:GetText())
+if caption~='放弃奖励' and caption~='不领取' and caption~='放弃领取' then return 'X/decline' end
+local expected=hex(caption)
+""" + umg._BUTTON_LABEL + umg._BOUNDS_ALLOW_EMPTY_POPUP)
+    if owner is None:
+        return guide._line(src + " return 'decline|'..a.ControllerID..'|'..balance..'|'..caption")
+    return guide._line(src + " button.OnClicked:Broadcast() return 'declined'")
 
 
 def receipt(group, level, expiry):

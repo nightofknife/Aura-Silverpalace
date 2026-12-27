@@ -5,7 +5,33 @@ using System.Text.Json;
 
 namespace Aura.SilverCity;
 
-sealed record TrainingCatalog(Dictionary<string,string[]> Categories, string[] Tiers, int Price);
+sealed record TrainingRule(int Price, int Multiplier, int Limit, int Difficulty, bool AutoSkill);
+
+sealed record TrainingCatalog(Dictionary<string,string[]> Categories, string[] Tiers, int Price,
+    Dictionary<string,TrainingRule>? Rules=null)
+{
+    public const string CaseReview="重案回顾";
+
+    public TrainingRule RuleFor(string category) =>
+        Rules?.GetValueOrDefault(category) ?? new(Price,2,int.MaxValue,1,true);
+
+    public static TrainingCatalog Parse(JsonElement value)
+    {
+        var catalog=value.Deserialize<TrainingCatalog>(new JsonSerializerOptions { PropertyNameCaseInsensitive=true });
+        if (catalog is not {Price: > 0, Tiers.Length: > 0, Categories.Count: > 0}
+            || catalog.Categories.Any(pair=>pair.Value is not {Length: > 0})
+            || catalog.Rules?.Any(pair=>!catalog.Categories.ContainsKey(pair.Key)
+                || pair.Value is not {Price: > 0, Multiplier: 1, Limit: > 0, Difficulty: > 0}
+                || pair.Value.Difficulty>catalog.Tiers.Length)==true)
+            throw new IOException("后台历练关卡目录不完整，请重新解压助手。");
+        // Older workers omit rules. Never price a weekly challenge as a regular stage.
+        if (catalog.Rules?.ContainsKey(CaseReview)!=true)
+            catalog.Categories.Remove(CaseReview);
+        if (catalog.Categories.Count==0)
+            throw new IOException("缺少可用的历练关卡及奖励规则。");
+        return catalog;
+    }
+}
 
 sealed class WorkerClient : IDisposable
 {
@@ -48,12 +74,7 @@ sealed class WorkerClient : IDisposable
         var hello = await ReadAsync().WaitAsync(TimeSpan.FromSeconds(45));
         if (hello.Text("type") != "ready") throw new IOException("后台程序版本不匹配。");
         Stages = hello.GetProperty("stages").Deserialize<int[]>()!;
-        var catalog = hello.GetProperty("training").Deserialize<TrainingCatalog>(
-            new JsonSerializerOptions { PropertyNameCaseInsensitive=true });
-        if (catalog is not {Price: > 0, Tiers.Length: > 0, Categories.Count: > 0}
-            || catalog.Categories.Any(pair => pair.Value.Length==0))
-            throw new IOException("后台历练关卡目录不完整，请重新解压助手。");
-        Training = catalog;
+        Training = TrainingCatalog.Parse(hello.GetProperty("training"));
         Ready = true;
         CatalogReady?.Invoke();
     }
