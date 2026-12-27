@@ -123,8 +123,14 @@ local function observe()
   scalar("clock_s", get(function() return gs.GetTimeSeconds(ctx) end))
   scalar("level", get(function() return gs.GetCurrentLevelName(ctx,true) end))
   scalar("paused", get(function() return gs.IsGamePaused(ctx) end))
+  scalar("in_combat", get(function()
+    local state = sp.WorldStateSystem:GetCurrentWorldState()
+    local fight = UE.EWorldState.EWS_Fight
+    if state ~= nil and fight ~= nil then return state == fight end
+  end))
   local player = get(function() return gs.GetPlayerCharacter(ctx,0) end)
   if not player then return end
+  __ATB_RESOURCES__
   xyz("center",get(function() return player:K2_GetActorLocation() end))
   xyz("velocity",get(function() return player:GetVelocity() end))
   scalar("local_pawn",get(function() return gs.GetPlayerPawn(ctx,0) == player and player:IsLocallyControlled() end))
@@ -164,14 +170,209 @@ end
 pcall(observe)
 '''
 
+_RESOURCE_LUA = r'''
+  local fc = get(function() return UE.USPCharacterInfoFacade.StaticClass() end)
+  local facade = fc and get(function() return sp.GetSPGameSystem(fc) end) or nil
+  local facade_matches = facade and get(function() return facade:GetClass() == fc end) or false
+  if facade_matches then
+    local ok, valid, value = pcall(function() return facade:GetCurrentCharacterPawnID() end)
+    if ok and type(valid) == "boolean" then
+      scalar("pawn_valid", valid)
+      if valid then scalar("pawn_id", value) end
+    end
+    local hok, hvalid, hp = pcall(function() return facade:GetCharacterHealthInfo() end)
+    if hok and type(hvalid) == "boolean" then
+      scalar("health_valid", hvalid)
+      if hvalid then scalar("health", hp) end
+    end
+    local sok, svalid, st = pcall(function() return facade:GetTeamResourcesStamina() end)
+    if sok and type(svalid) == "boolean" then
+      scalar("stamina_valid", svalid)
+      if svalid then scalar("stamina", st) end
+    end
+  end
+  scalar("capsule_radius", get(function() return player.CapsuleComponent:GetScaledCapsuleRadius() end))
+  scalar("world_state", get(function() return sp.WorldStateSystem:GetCurrentWorldState() end))
+'''
+
+
+_OBJECTS_LUA = r'''
+do
+  local ox, oy, oz
+  local origin_ok = false
+  local origin = table.pack(pcall(function() return rm:GetCurrentCharacterFeetLocation() end))
+  if origin[1] and origin.n >= 4
+      and type(origin[2]) == "number" and type(origin[3]) == "number" and type(origin[4]) == "number" then
+    ox, oy, oz = origin[2], origin[3], origin[4]
+    origin_ok = true
+  end
+  local function finite_number(value)
+    return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+  end
+  local function in_window(x, y, z)
+    if not origin_ok or not finite_number(x) or not finite_number(y) or not finite_number(z) then
+      return false
+    end
+    local dx, dy, dz = x - ox, y - oy, z - oz
+    return dx * dx + dy * dy <= 2500 * 2500 and math.abs(dz) <= 1000
+  end
+
+  local item_available, item_omitted, item_failed, item_truncated = false, 0, 0, false
+  local npc_available, npc_omitted, npc_failed, npc_truncated = false, 0, 0, false
+  local enemy_available, enemy_omitted, enemy_failed, enemy_truncated = false, 0, 0, false
+
+  if origin_ok then
+    local ok_items = pcall(function()
+      local collection = mm:GetSubModule("CollectionObjectSystem")
+      local world = collection and collection.SubSystems and collection.SubSystems.WorldCollectionSystem
+      if not world or type(world.WorldCollectObjTable) ~= "table" then return end
+      item_available = true
+      local produced, scanned = 0, 0
+      for id, row in pairs(world.WorldCollectObjTable) do
+        scanned = scanned + 1
+        if scanned > 4096 then
+          item_truncated = true
+          item_omitted = item_omitted + 1
+        elseif row then
+          local x, y, z = row.PosX, row.PosY, row.PosZ
+          local template = row.TemplateID
+          local config = world.CollectionObjectTable and world.CollectionObjectTable[template]
+          local server = world.StaticServerItemMap and world.StaticServerItemMap[id]
+          local status = world.CollectionStatisticsStatus and tonumber(world.CollectionStatisticsStatus[id])
+          if config and server and row.CollectType == 0
+              and tonumber(server.cfg_id) == template and tonumber(server.block_id) == row.BlockID
+              and (status == nil or status == tonumber(server.status))
+              and in_window(x, y, z) then
+            if produced < 128 then
+              lines[#lines + 1] = "J\t" .. clean(id) .. "\t" .. clean(template) .. "\t"
+                .. string.format("%.6f\t%.6f\t%.6f", x, y, z)
+              produced = produced + 1
+            else
+              item_truncated = true
+              item_omitted = item_omitted + 1
+            end
+          end
+        end
+      end
+    end)
+    if not ok_items then item_failed = item_failed + 1 end
+
+    local ok_npcs = pcall(function()
+      local modules = mm.CurrentModule and mm.CurrentModule.SubModules
+      local api = modules and modules.FunctionalNPCModule
+      local system = api and api.SubSystems and api.SubSystems.FunctionalNPC
+      local instances = system and system.FunctionalNPCInstances
+      if type(instances) ~= "table" then return end
+      npc_available = true
+      local produced, scanned = 0, 0
+      for id, npc in pairs(instances) do
+        scanned = scanned + 1
+        if scanned > 2048 then
+          npc_truncated = true
+          npc_omitted = npc_omitted + 1
+        elseif npc and npc.ID == id
+            and npc.bIsCreatedOver == true and npc.bIsLoadedOver == true and npc.bHide == false then
+          local data = npc.InstanceData
+          local position = data and data.Position
+          if position and in_window(position.x, position.y, position.z) then
+            if produced < 64 then
+              lines[#lines + 1] = "K\t" .. clean(id) .. "\t" .. clean(data.TemplateID) .. "\t"
+                .. string.format("%.6f\t%.6f\t%.6f", position.x, position.y, position.z)
+              produced = produced + 1
+            else
+              npc_truncated = true
+              npc_omitted = npc_omitted + 1
+            end
+          end
+        end
+      end
+    end)
+    if not ok_npcs then npc_failed = npc_failed + 1 end
+
+    local state = get(function() return sp.WorldStateSystem:GetCurrentWorldState() end)
+    if UE and UE.EWorldState and state == UE.EWorldState.EWS_Fight then
+      local ok_enemies = pcall(function()
+        local system = sp.GetSPGameSystem(UE.USPBattleMonsterSystem.StaticClass())
+        if not system then return end
+        local list = system:GetAllBattleMonsterUIDs()
+        if not list then return end
+        local count = list:Length()
+        if type(count) ~= "number" or count < 0 then return end
+        enemy_available = true
+        for index = 1, count do
+          if index > 32 then
+            enemy_truncated = true
+            enemy_omitted = enemy_omitted + 1
+          else
+            local uid = list:Get(index)
+            local instance = get(function() return system:GetBattleMonsterInstanceIDByUID(uid) end)
+            local position = get(function() return system:GetMonsterCurrentLocation(uid) end)
+            if position and in_window(position.X, position.Y, position.Z) then
+              local health = get(function() return system:GetMonsterHealthPercent(uid) end)
+              local warning = get(function() return system:GetMonsterAttackWarningType(uid) end)
+              local health_text = type(health) == "number" and string.format("%.6f", health) or "-"
+              local warning_text = type(warning) == "number" and tostring(warning) or "-"
+              lines[#lines + 1] = "E\t" .. clean(uid) .. "\t" .. clean(instance) .. "\t"
+                .. string.format("%.6f\t%.6f\t%.6f", position.X, position.Y, position.Z)
+                .. "\t" .. health_text .. "\t" .. warning_text
+            elseif not position then
+              enemy_failed = enemy_failed + 1
+            end
+          end
+        end
+      end)
+      if not ok_enemies then enemy_failed = enemy_failed + 1 end
+    end
+  end
+
+  local ctx = sp.CameraSystem and sp.CameraSystem.cppCameraSystem
+  local gs = UE and UE.UGameplayStatics
+  local world = get(function() return sp.GetWorld() end)
+  local frame_value, frame_source = nil, nil
+  local engine_frame = get(function() return world and world:GetFrameCounter() end)
+  if type(engine_frame) == "number" and engine_frame >= 0 and engine_frame < 9007199254740992
+      and engine_frame % 1 == 0 then
+    frame_value, frame_source = math.floor(engine_frame), "engine"
+  else
+    local time = get(function() return gs.GetTimeSeconds(ctx) end)
+    if type(time) == "number" and time == time and math.abs(time) < math.huge then
+      frame_value, frame_source = math.floor(time * 1000000 + 0.5), "clock_us"
+    end
+  end
+  if frame_value then
+    lines[#lines + 1] = "M\tframe\t" .. string.format("%.0f", frame_value)
+    lines[#lines + 1] = "M\tframe_source\t" .. frame_source
+  end
+  local world_text = get(function() return world and tostring(world) end)
+  local unique = get(function() return world and world.GetUniqueID and world:GetUniqueID() end)
+  if type(world_text) == "string" or type(unique) == "number" or type(unique) == "string" then
+    local combined = tostring(world_text or "") .. "|" .. tostring(unique or "")
+    local hash = 7
+    for index = 1, #combined do
+      hash = (hash * 131 + string.byte(combined, index)) % 2147483647
+    end
+    lines[#lines + 1] = "M\tworld_key\t" .. hash
+  end
+
+  lines[#lines + 1] = "G\titems\t" .. (item_available and 1 or 0) .. "\t"
+    .. item_omitted .. "\t" .. item_failed .. "\t" .. (item_truncated and 1 or 0)
+  lines[#lines + 1] = "G\tnpcs\t" .. (npc_available and 1 or 0) .. "\t"
+    .. npc_omitted .. "\t" .. npc_failed .. "\t" .. (npc_truncated and 1 or 0)
+  lines[#lines + 1] = "G\tenemies\t" .. (enemy_available and 1 or 0) .. "\t"
+    .. enemy_omitted .. "\t" .. enemy_failed .. "\t" .. (enemy_truncated and 1 or 0)
+end
+'''
+
 
 def _flatten_lua(text: str) -> str:
     return text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ").strip()
 
 
-def _build_pose_lua(fields: list[str], *, motion=False, interaction=False) -> str:
-    if type(interaction) is not bool or (interaction and not motion):
+def _build_pose_lua(fields: list[str], *, motion=False, interaction=False, resources=False) -> str:
+    if type(interaction) is not bool or type(resources) is not bool or (interaction and not motion):
         raise ValueError("Interaction observations require the motion probe")
+    if interaction and resources:
+        raise ValueError("Interaction observations do not include the resource probe")
     unknown = [name for name in fields if name not in FIELD_ORDER]
     if unknown:
         raise ValueError(f"unsupported field name: {unknown[0]}")
@@ -179,6 +380,9 @@ def _build_pose_lua(fields: list[str], *, motion=False, interaction=False) -> st
     literal = "{" + ",".join(f'["{name}"]=true' for name in selected) + "}"
     source = _POSE_LUA_TEMPLATE.replace("__ATB_FIELDS__", literal)
     extra = _MOTION_LUA if motion else ""
+    if motion:
+        extra = extra.replace("__ATB_RESOURCES__", _RESOURCE_LUA) if resources else extra.replace(
+            "  __ATB_RESOURCES__\n", "")
     if interaction:
         from .interaction_query import INTERACTION_LUA
         extra += INTERACTION_LUA
@@ -202,7 +406,7 @@ def _parse_motion_lua(result: Any) -> dict[str, Any]:
                     values[name] = triple
             elif len(parts) != 3:
                 continue
-            elif name in ("paused", "grounded", "walking", "walk_selected", "falling", "swimming", "flying",
+            elif name in ("paused", "in_combat", "grounded", "walking", "walk_selected", "falling", "swimming", "flying",
                           "can_jump", "player_controlled", "local_pawn", "cursor_visible", "move_ignored", "look_ignored"):
                 if value in ("true", "false"):
                     values[name] = value == "true"
@@ -437,6 +641,11 @@ class HookInfoController:
             raise BridgeUnavailable(reason or "target_not_running", detail or "")
         script = _build_pose_lua(fields, motion=motion, interaction=interaction)
         payload = self._request(pid, f"E {self.timeout_ms} {script}")
+        return self.decode_pose(pid, fields, payload, motion=motion, interaction=interaction)
+
+    @staticmethod
+    def decode_pose(pid, fields, payload, *, motion=False, interaction=False):
+        """Use identical field validation for a direct read and a shared observation."""
         if payload.get("ok") is not True:
             return {
                 "ok": False,

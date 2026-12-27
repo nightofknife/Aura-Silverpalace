@@ -9,7 +9,9 @@ from ....aura_base.src.platform.contracts import TargetRuntimeError
 from .drive_command import HANDOFF, Drive, invalid, validate_run
 from .drive_input import DriveInputs
 from .drive_recording import DriveLog
+from .drive_schedule import ObservationSlots, next_forward_read
 from .forward_axis import SPRINT, ForwardResponse
+from .motion_sampler import check_navigation_combat
 
 
 class _SpecialHandoff(Exception):
@@ -78,7 +80,8 @@ class _Gait:
 class DriveController:
     """The policy runs on the caller, not the independent release thread."""
 
-    def __init__(self, io, *, directory=None, wait=sleep):
+    def __init__(self, io, *, directory=None, wait=sleep, observation_slots: ObservationSlots | None = None):
+        self.observation_slots = observation_slots
         self.io = io
         self.now = io.sampler.now_ms
         self.directory, self.wait = directory, wait
@@ -86,7 +89,8 @@ class DriveController:
         self.initial = None
         self.gait = _Gait()
         self.forward_axis = getattr(io, "forward_axis", False) is True
-        self.response = ForwardResponse() if self.forward_axis else None
+        continuous = (getattr(io, "service", None) or {}).get("move_mode") == "continuous_forward"
+        self.response = ForwardResponse(continuous=continuous) if self.forward_axis else None
         self.revision = self.last_jump = self.seq = -1
         self.progress = None
         self.last_clock = None
@@ -121,6 +125,8 @@ class DriveController:
                                 gait_at_start=self.initial or "unknown")
         self.log.frame(phase, state, held, prior)
         self._check()
+        if sample["generation"] == self.io.service["generation"]:
+            check_navigation_combat(state, phase)
         control = state["control"] or {}
         t = sample.get("game_time_s")
         if (self.capture_handoff and phase in ("active", "coast") and state["quality"] == "ready"
@@ -136,7 +142,17 @@ class DriveController:
                 or sample["generation"] != self.io.service["generation"]
                 or control.get("can_move") is not True or control.get("local_pawn") is not True
                 or (state["world"] or {}).get("map_id") != "SP_OW_Main"):
-            raise TargetRuntimeError("drive_state_lost", "Live motion or world control was lost.", sample)
+            detail = dict(sample)
+            if (sample.get("generation") == self.io.service["generation"] and not sample.get("error")
+                    and not sample.get("reset") and control.get("local_pawn") is True
+                    and sample.get("center_source") == "player" and state.get("world")
+                    and state["world"].get("map_id") == "SP_OW_Main"
+                    and state["world"].get("in_combat") is False):
+                if control.get("cursor_visible") is True:
+                    detail["cursor_visible"] = True
+                elif control.get("can_move") is True and sample["read_ms"] > 150:
+                    detail["delayed_observation"] = True
+            raise TargetRuntimeError("drive_state_lost", "Live motion or world control was lost.", detail)
         if sample.get("duplicate") or t == self.last_clock:
             return None
         self.last_clock = t
@@ -202,17 +218,19 @@ class DriveController:
         until = state["sample"]["ms"] + 150
         if cmd.expires_ms is not None:
             until = min(until, self.started+cmd.expires_ms)
-        decision = self.log.decide(state, cmd, walk_release=self.forward_axis and self.response.braking)
+        decision = self.log.decide(state, cmd, walk_release=self.forward_axis and self.response.braking,
+                                   requested_forward=self.response.requested_forward if self.forward_axis else None)
         self.inputs.apply(cmd, decision=decision, until_ms=until, sprint=sprint, set_gait=set_gait, jump=jump)
 
     def _control(self, policy, duration_ms, phase="active", *, landing=None):
         # The first call can repeat the game clock from the preceding idle
         # read. Do not spend the first control's duration on a duplicate.
         while True:
+            read_started = self.now()
             state = self._sample(phase)
             if state is not None:
                 break
-            self._until(self.now()+(10 if landing else self.period))
+            self._until(self.now()+(10 if landing or self.forward_axis else self.period))
         if landing is not None:
             from .device_navigation import controlled, feet
             if (not controlled(state) or self.gait.stable != self.initial
@@ -222,7 +240,11 @@ class DriveController:
                 raise TargetRuntimeError("drive_state_lost", "Landing changed before the first new decision.",
                                          state["sample"])
             self.io.check_manual_keys()
-        self.inputs = DriveInputs(self.io, self.log)
+        if getattr(self.io, "desktop_host", None) is not None:
+            from .desktop_session import DesktopDriveInputs
+            self.inputs = DesktopDriveInputs(self.io, self.log)
+        else:
+            self.inputs = DriveInputs(self.io, self.log)
         self.started = self.now()
         end = self.started + duration_ms
         self.inputs.start(end)
@@ -255,23 +277,28 @@ class DriveController:
                     self._apply(state, cmd)
                     if finishing and not self.response.braking:
                         break
-                index = max(index+1, ceil((self.now()-self.started)/self.period))
-                due = min(end, self.started+index*self.period)
-                # After a slow read, leave time for the next observation before
-                # the existing 150 ms input deadline. Never extend the lease.
-                if self.forward_axis and state is not None:
-                    limit = state["sample"]["ms"] + max(80, self.period)
-                    if due > limit:
-                        due = limit
-                        index = max(0, int((due - self.started) / self.period))
+                if self.forward_axis:
+                    # Count the read, policy and confirmed input in the same
+                    # period. A late command leaves no artificial idle time.
+                    due = min(end, next_forward_read(read_started, self.now(), self.period,
+                                                     duplicate=state is None))
+                    if self.observation_slots is not None and state is not None and due < end:
+                        self.observation_slots.offer(due - self.now())
+                else:
+                    index = max(index+1, ceil((self.now()-self.started)/self.period))
+                    due = min(end, self.started+index*self.period)
                 self._until(due)
-                if self.now() >= end:
+                read_started = self.now()
+                if read_started >= end:
                     break
                 state = self._sample(phase)
         finally:
             self.inputs.stop()
             self.ended = self.now()
-            self.inputs = None
+            # Losing a receipt closes the wire but does not prove release.
+            # Keep the owner's unresolved state for the failure record.
+            if self.inputs.released:
+                self.inputs = None
 
     def _restore(self, state):
         if state["support"]["gait"] == self.initial:
@@ -322,7 +349,10 @@ class DriveController:
                                    active_ms=round(self.ended-self.started, 3) if self.ended is not None else 0.)
         except BaseException as exc:
             released = self.inputs is None or self.inputs.released
-            if isinstance(exc, TargetRuntimeError) and exc.code in ("drive_expired", "drive_state_lost", "input_result_unknown"):
+            if isinstance(exc, TargetRuntimeError) and exc.code in (
+                    "drive_expired", "drive_state_lost", "input_result_unknown", "navigation_combat",
+                    "navigation_traffic_unavailable", "navigation_traffic_blocked", "navigation_traffic_displaced",
+                    "movement_stalled", "navigation_no_stride", "navigation_handoff_blocked", "public_host_rejected"):
                 exc.detail = {**(exc.detail or {}), "input_released": released}
             self.log.finish(exc, released=released, initial_gait=self.initial, **self._axis_report())
             raise
@@ -336,5 +366,7 @@ class DriveController:
     def _axis_report(self):
         if self.response is None:
             return {}
-        return dict(sprint_neutralizations=self.response.releases, sprint_wait_frames=self.response.frames,
+        return dict(forward_stop_retries=getattr(getattr(self.io, "axis", None), "stop_retries", 0),
+                    run_latched_frames=self.response.run_latched_frames,
+                    sprint_neutralizations=self.response.releases, sprint_wait_frames=self.response.frames,
                     walk_releases=self.response.walk_releases)

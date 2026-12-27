@@ -1,6 +1,7 @@
 """Silver Palace WGC snapshots and targeted input hosted outside the game."""
 from contextlib import contextmanager
 from dataclasses import replace
+from math import isfinite
 from threading import RLock
 from time import monotonic, sleep
 
@@ -9,7 +10,7 @@ from ....aura_base.src.platform.contracts import CaptureResult, TargetRuntimeErr
 from ....aura_base.src.platform.runtime_config import ResolvedRuntimeConfig
 from ....aura_base.src.platform.windows.capture_backends import WindowsWgcCaptureBackend
 
-from . import background_camera, background_movement
+from . import background_camera, background_movement, virtual_pointer
 from .accessible_button import invoke_button, probe_buttons
 from .background_gamepad import gamepad_controls, tap_gamepad
 from .background_keyboard import BackgroundKeyboard
@@ -24,7 +25,7 @@ from .movement_controller import Move, MovementController
 
 
 @service_info(alias="bridge_adapter", public=False, singleton=True,
-              description="白银之城窗口取帧、后台移动与镜头、后台按钮、按键和可选的手柄操作")
+              description="白银之城窗口取帧、后台移动与镜头、虚拟指针、后台按钮、按键和可选的手柄操作")
 class SilverCityBridgeAdapter:
     def open_session(self, resolved_config: ResolvedRuntimeConfig):
         config = resolved_config.target
@@ -40,11 +41,16 @@ class SilverCitySession:
         self.target = target
         self._capture = capture
         self._lock = RLock()
+        self._reads_lock = RLock()
+        self._reads = None
+        self._desktop_host = None
         self._closed = False
         self._minimized_snapshot = config.capture.windows.get("minimized_snapshot") is True
         self._viewport = None
         self._keyboard = None
         self._buttons_enabled = config.input.windows.get("accessible_buttons") is True
+        self._use_virtual_pointer = config.input.windows.get("virtual_pointer") is True
+        self._pointer_health = {"ok": False, "code": "disabled"}
         self._camera_enabled = config.input.windows.get("background_camera") is True
         self._camera_health = {"ok": False, "code": "disabled"}
         self._movement_enabled = config.input.windows.get("background_movement") is True
@@ -69,7 +75,11 @@ class SilverCitySession:
                 try:
                     self.release_all()
                 finally:
-                    self._closed = True
+                    with self._reads_lock:
+                        self._closed = True
+                        self._desktop_host = None
+                        if self._reads is not None:
+                            self._reads.close()
                     self._capture.close()
 
     def ensure_ready(self):
@@ -154,6 +164,7 @@ class SilverCitySession:
                     "keyboard": ({"ok": True, "backend": "window_message"} if self._keyboard
                                  else {"ok": False, **self._input_error.to_dict()}),
                     "buttons": self._buttons or {"ok": False, "code": "disabled"},
+                    "virtual_pointer": self._pointer_health,
                     "camera": self._camera_health,
                     "movement": self._movement_health,
                     "poco_button_guard": self._poco_guard,
@@ -176,26 +187,106 @@ class SilverCitySession:
             if self._buttons_enabled and self._buttons is None:
                 self._buttons = probe_buttons(self.target)
             buttons = bool(self._buttons and self._buttons["ok"])
+            if self._use_virtual_pointer:
+                self._pointer_health = virtual_pointer.probe_service(self.target)
             if self._camera_enabled or self._movement_enabled:
                 channel = background_camera.probe_service(self.target)
                 if self._camera_enabled:
                     self._camera_health = channel
                 if self._movement_enabled:
                     self._movement_health = channel if self._keyboard else {"ok": False, **self._input_error.to_dict()}
+            pointer = self._pointer_health["ok"]
             camera = self._camera_health["ok"]
             return {
-                "absolute_pointer": False, "relative_look": camera, "text_input": False,
+                "absolute_pointer": pointer, "atomic_drag": pointer, "relative_look": camera, "text_input": False,
                 "character_movement": self._movement_health["ok"],
                 "accessible_button": buttons, "keyboard": self._keyboard is not None,
-                "background_input": self._keyboard is not None or buttons or camera,
+                "background_input": self._keyboard is not None or buttons or pointer or camera,
             }
 
     def click(self, x=None, y=None, *, button="left", clicks=1, interval=None):
+        if self._use_virtual_pointer:
+            if type(clicks) is not int or clicks != 1:
+                raise TargetRuntimeError("input_capability_unsupported", "Only single clicks are supported.")
+            return self.pointer(virtual_pointer.PointerGesture("click", x, y, button=button))
+        return self.accessible_click(x, y, button=button, clicks=clicks)
+
+    def accessible_click(self, x, y, *, button="left", clicks=1):
         if not self._buttons_enabled or button != "left" or clicks != 1 or x is None or y is None:
             raise TargetRuntimeError("input_capability_unsupported", "Expected one left button action at (x,y).")
         with self._lock, self.target.operation():
             self.ensure_ready()
             invoke_button(self.target, x, y, poco_guard=self._poco_guard)
+
+    def move_to(self, x, y, *, duration=None):
+        if not self._use_virtual_pointer:
+            self._unsupported()
+        # A move is a single hover at the destination. Only drag has a travel time.
+        return self.pointer(virtual_pointer.PointerGesture("move", x, y))
+
+    def atomic_drag(self, start_x, start_y, end_x, end_y, *, button="left", duration=None,
+                    hold_before_release_sec=0.0):
+        if not self._use_virtual_pointer or hold_before_release_sec != 0:
+            self._unsupported()
+        if duration is None:
+            duration = .3
+        if type(duration) not in (int, float) or not isfinite(duration) or not .016 <= duration <= 10:
+            raise TargetRuntimeError("pointer_invalid", "Drag duration must be between 0.016 and 10 seconds.")
+        return self.pointer(virtual_pointer.PointerGesture(
+            "drag", start_x, start_y, end_x, end_y, button=button, duration_ms=round(duration * 1000)))
+
+    def pointer(self, gesture: virtual_pointer.PointerGesture, *, expected_size=None, background_only=True):
+        with self._lock, self.target.operation():
+            self.ensure_ready()
+            return virtual_pointer.perform(
+                self.target, lambda: self._read_frame(None), gesture,
+                expected_size=expected_size, background_only=background_only,
+            )
+
+    def read_service(self, *, desktop_pid=None):
+        """One passive data owner for cooperating modules, separate from the input lock."""
+        from .live_reads import open_reads
+        with self._reads_lock:
+            if self._closed:
+                raise TargetRuntimeError("bridge_closed", "The sampling session is closed.")
+            if self._reads is None or self._reads.closed:
+                self._reads = open_reads(self.target.binding.pid, target=self.target, closed=lambda: self._closed,
+                                         desktop_pid=desktop_pid)
+            elif desktop_pid is not None and self._reads.source.desktop_pid != desktop_pid:
+                raise TargetRuntimeError("read_host_changed", "Close the earlier read session first.")
+            return self._reads
+
+    def connect_host(self, desktop_pid):
+        """Explicitly bind both channels. Binding never starts a game or submits a control."""
+        from .desktop_session import DesktopHost
+        if type(desktop_pid) is not int or desktop_pid <= 0:
+            raise ValueError("A desktop host PID is required.")
+        with self._lock, self._reads_lock:
+            self.ensure_ready()
+            self._keys()
+            previous = self._reads
+            reads = self.read_service(desktop_pid=desktop_pid)
+            try:
+                host = DesktopHost(reads)
+                status = host.verify()
+            except BaseException:
+                if previous is not reads:
+                    reads.close()
+                    self._reads = None
+                raise
+            self._desktop_host = host
+            return status
+
+    @contextmanager
+    def desktop_controls(self):
+        """One bounded owner. A lost acknowledgement never falls back to an earlier channel."""
+        with self._lock:
+            self.ensure_ready()
+            self._keys()
+            if self._desktop_host is None or not self._movement_enabled or not self._camera_enabled:
+                raise TargetRuntimeError("desktop_input_unavailable", "Read/write host or controls unavailable.")
+            with self._desktop_host.exclusive(self.target) as writer:
+                yield writer
 
     def motion_sampler(self, *, timeout_ms=250, interaction=False):
         """Direct telemetry without capture, activation or the input operation mutex."""
@@ -203,6 +294,7 @@ class SilverCitySession:
             raise TargetRuntimeError("bridge_closed", "The capture session is closed.")
         reader = MotionReader(self.target.binding.pid, target=self.target, timeout_ms=timeout_ms,
                               closed=lambda: self._closed, interaction=interaction)
+        reader.desktop_host = self._desktop_host
         return MotionSampler(reader)
 
     def interaction_state(self, *, timeout_ms=250):
@@ -317,7 +409,13 @@ class SilverCitySession:
             self._keys()
             io = background_movement.BackgroundMovement(self, auto_release_alt=auto_release_alt,
                                                        stop_event=stop, motion_sampler=motion_sampler)
-            result = MovementController(io).run(move, include_samples=include_samples)
+            if self._desktop_host is None:
+                result = MovementController(io).run(move, include_samples=include_samples)
+            else:
+                with self._desktop_host.writer(io.pid, io.world.service["generation"]) as writer:
+                    io.bind_writer(writer)
+                    result = MovementController(io).run(move, include_samples=include_samples)
+                    result["transport"] = "desktop_v1"
             io.check()
             return {**result, "pid": io.pid, "background": True, "system_input": False,
                     "alt_released": io.world.alt_released}
@@ -340,7 +438,13 @@ class SilverCitySession:
         with self._lock, self.target.operation():
             self._keys()
             io = background_movement.BackgroundMovement(self, auto_release_alt=auto_release_alt)
-            return {"pid": io.pid, "gait": io.set_gait(gait), "verified": True,
+            if self._desktop_host is None:
+                actual = io.set_gait(gait)
+            else:
+                with self._desktop_host.writer(io.pid, io.world.service["generation"]) as writer:
+                    io.bind_writer(writer)
+                    actual = io.set_gait(gait)
+            return {"pid": io.pid, "gait": actual, "verified": True,
                     "background": True, "system_input": False}
 
     def _camera_operation(self, goal=None, *, auto_release_alt=True, **hold):
@@ -351,6 +455,11 @@ class SilverCitySession:
         with self._lock, self.target.operation():
             self.ensure_ready()
             camera = background_camera.BackgroundCamera(self, auto_release_alt=auto_release_alt)
+            if self._desktop_host is not None:
+                with self._desktop_host.writer(camera.pid, camera.service["generation"]) as writer:
+                    camera.desktop_writer = writer
+                    result = camera.execute(goal, **hold)
+                    return {**result, "transport": "desktop_v1"}
             return camera.execute(goal, **hold)
 
     def turn_camera(self, goal: Turn, *, auto_release_alt=True):
@@ -383,6 +492,14 @@ class SilverCitySession:
 
     def press_key(self, key, presses=1, interval=None):
         with self._lock, self.target.operation():
+            if self._desktop_host is not None and isinstance(key, str) and key.lower() == "f":
+                self._keys()
+                if type(presses) is not int or presses != 1:
+                    raise TargetRuntimeError("drive_invalid", "Interaction requires one fresh decision per press.")
+                with self._desktop_host.writer(self.target.binding.pid,
+                                               self._desktop_host.identity.generation) as writer:
+                    writer.tap("interact")
+                return
             self._keys().press_key(key, presses, interval)
 
     def tap_gamepad(self, button, *, allow_system_gamepad=False):
@@ -424,5 +541,5 @@ class SilverCitySession:
         raise TargetRuntimeError("input_capability_unsupported", "No system pointer or keyboard fallback.")
 
     focus = focus_with_input = test_focus_activation = _unsupported
-    move_to = move_relative = mouse_down = mouse_up = drag_to = scroll = _unsupported
+    move_relative = mouse_down = mouse_up = drag_to = scroll = _unsupported
     type_text = _unsupported
