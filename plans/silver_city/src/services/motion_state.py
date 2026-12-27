@@ -83,7 +83,8 @@ def _support(raw, age):
 def _control(raw, age):
     if not raw:
         return None
-    blocked = raw.get("paused") is True or raw.get("player_controlled") is False or raw.get("local_pawn") is False
+    combat = raw.get("in_combat") is True
+    blocked = combat or raw.get("paused") is True or raw.get("player_controlled") is False or raw.get("local_pawn") is False
     available = raw.get("paused") is False and raw.get("player_controlled") is True
     world = not blocked and available and raw.get("level") == "SP_OW_Main" and raw.get("cursor_visible") is False
 
@@ -93,7 +94,8 @@ def _control(raw, age):
         return True if world and raw.get(ignored) is False else None
 
     return {"source": "game", "age_ms": age,
-            "context": "world" if world else "unknown", "cursor_visible": raw.get("cursor_visible"),
+            "context": "combat" if combat else "world" if world else "unknown",
+            "cursor_visible": raw.get("cursor_visible"),
             "can_move": allowed("move_ignored"), "can_look": allowed("look_ignored"),
             "can_jump": False if blocked else raw.get("can_jump"), "can_sprint": None,
             "paused": raw.get("paused"), "player_controlled": raw.get("player_controlled"),
@@ -156,7 +158,7 @@ class MotionEstimator:
             raw = {}
         elif "center" not in raw:
             # Never pair body-specific flags with an unverified player object.
-            raw = {k: v for k, v in raw.items() if k in ("paused", "level", "clock_s")}
+            raw = {k: v for k, v in raw.items() if k in ("paused", "level", "clock_s", "in_combat")}
         blocked_clock = duplicate or raw.get("paused") is True
         if not invalid and not blocked_clock:
             history.append(Sample(sample_time, pose, read_ms))
@@ -180,7 +182,8 @@ class MotionEstimator:
             quiet = False
         control = _control(raw, age)
         world = ({"source": "game", "age_ms": age, "map_id": raw["level"], "instance_id": None,
-                  "surface_id": None, "floor_id": None} if raw.get("level") else None)
+                  "surface_id": None, "floor_id": None, "in_combat": raw.get("in_combat")}
+                 if raw.get("level") else None)
         quality = "invalid" if invalid else "partial"
         if (not reset and self.source == "live" and read_ms <= 150 and velocity and quiet is not None
                 and support and support["grounded"] is not None and control and control["can_move"] is not None

@@ -75,6 +75,11 @@ class AppProviderService:
         duration: float | None = None,
         hold_before_release_sec: float = 0.0,
     ):
+        if self.target_runtime.try_atomic_drag(
+            start_x, start_y, end_x, end_y, button=button, duration=duration,
+            hold_before_release_sec=hold_before_release_sec,
+        ):
+            return
         self.move_to(int(start_x), int(start_y), duration=0.0)
         self.controller.mouse_down(button)
         try:
@@ -95,6 +100,11 @@ class AppProviderService:
         duration: float | None = None,
         hold_before_release_sec: float = 0.0,
     ):
+        if await asyncio.to_thread(
+            self.target_runtime.try_atomic_drag, start_x, start_y, end_x, end_y, button=button,
+            duration=duration, hold_before_release_sec=hold_before_release_sec,
+        ):
+            return
         await self.move_to_async(int(start_x), int(start_y), duration=0.0)
         await self.controller.mouse_down_async(button)
         try:

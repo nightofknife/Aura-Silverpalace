@@ -18,7 +18,7 @@ exports:
     public: false
     singleton: true
     replace: null
-    description: 白银之城窗口取帧、后台移动与镜头、后台按钮、按键和可选的手柄操作
+    description: 白银之城窗口取帧、后台移动与镜头、虚拟指针、后台按钮、按键和可选的手柄操作
   actions:
   - name: background_camera
     module: plans.silver_city.src.actions.camera_actions
@@ -440,6 +440,70 @@ exports:
       type: Any
       required: false
       default: false
+  - name: background_button
+    module: plans.silver_city.src.actions.pointer_actions
+    function: background_button
+    public: false
+    read_only: false
+    timeout: 15
+    description: 只调用指定客户区坐标下的无障碍按钮，不切换到虚拟指针。
+    parameters:
+    - name: x
+      type: Any
+      required: true
+      default: null
+    - name: y
+      type: Any
+      required: true
+      default: null
+  - name: background_pointer
+    module: plans.silver_city.src.actions.pointer_actions
+    function: background_pointer
+    public: false
+    read_only: false
+    timeout: 30
+    description: 在游戏客户区查命中、更新虚拟位置、单击或拖动一次。返回输入回执，业务结果需另行确认。
+    parameters:
+    - name: operation
+      type: Any
+      required: true
+      default: null
+    - name: x
+      type: Any
+      required: true
+      default: null
+    - name: y
+      type: Any
+      required: true
+      default: null
+    - name: end_x
+      type: Any
+      required: false
+      default: null
+    - name: end_y
+      type: Any
+      required: false
+      default: null
+    - name: button
+      type: Any
+      required: false
+      default: left
+    - name: hold_ms
+      type: Any
+      required: false
+      default: 60
+    - name: duration_ms
+      type: Any
+      required: false
+      default: 300
+    - name: expected_width
+      type: Any
+      required: false
+      default: null
+    - name: expected_height
+      type: Any
+      required: false
+      default: null
   - name: red_vine
     module: plans.silver_city.src.actions.red_vine_actions
     function: red_vine
@@ -563,6 +627,12 @@ exports:
     description: 按镜头方向移动、跳跃、冲刺、转向或停车，确认脚底位移和停稳。游戏需使用按住 Shift 持续冲刺的设置。
     role: user_tool
     domain: 导航
+  - id: background_pointer
+    title: 后台虚拟指针
+    source: tasks/background_pointer.yaml
+    description: 按客户区像素查询命中、更新虚拟位置、单击或拖动一次。游戏需失焦且未最小化，操作后需确认画面。
+    role: user_tool
+    domain: 连接
   - id: bridge_status
     title: 查看桥接状态
     source: tasks/bridge_status.yaml
@@ -673,4 +743,4 @@ exports:
     domain: 关卡导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-27T18:54:38Z'
+  generated_at: '2026-12-27T18:58:45Z'

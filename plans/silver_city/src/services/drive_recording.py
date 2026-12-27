@@ -11,7 +11,7 @@ from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
-from .drive_look import look_profile
+from .drive_look import PITCH_DPS, YAW_DPS, look_profile
 from .forward_axis import PROFILE as AXIS_PROFILE
 
 
@@ -44,6 +44,20 @@ class DriveLog:
                            gait_control="character_walk_mode", look_response=look_profile(hz))
         if forward_axis:
             self.header.update(gait_control=AXIS_PROFILE, sprint_mode="full_axis_action")
+        if service.get("control_transport") == "desktop_v1":
+            self.header.update(gait_control="desktop_axis" if forward_axis else "desktop_gait_toggle",
+                               sprint_mode="desktop_shift", look_response=dict(
+                                   profile="desktop_look.v1", calls=1, gain=1., scale=1., measured=False))
+        if service.get("control_transport") == "public_host_v1":
+            self.header.update(gait_control="public_forward_axis",
+                               sprint_mode="host_continuous_forward"
+                               if service.get("move_mode") == "continuous_forward" else "public_shift_edge")
+            if service.get("look_mode") == "rate":
+                self.header["look_response"] = dict(profile="public_look_rate.v1", yaw_dps=YAW_DPS,
+                                                    pitch_dps=PITCH_DPS, measured=False)
+            else:
+                self.header["look_response"] = dict(profile="public_look.v2", max_calls=2 if hz == 20 else 1,
+                                                    gain=look_profile(hz)["gain"], measured=False)
         if record:
             root = Path(directory or "logs/silver_city/drive")
             root.mkdir(exist_ok=True, parents=True)
@@ -112,12 +126,13 @@ class DriveLog:
                 self._rows.append(dict(kind="frame", phase=phase, state=state, held=held, after_event=prior_events,
                                        overlaps_input=changed, usable=usable))
 
-    def decide(self, state, command, status="accepted", *, walk_release=False):
+    def decide(self, state, command, status="accepted", *, walk_release=False, requested_forward=None):
         self.decisions += 1
         self.dropped += status != "accepted"
         if self.path:
             self._add(dict(kind="decision", decision=self.decisions, based_on=state["sample"]["seq"],
                            ms=round(self.now(), 3), status=status, command=asdict(command),
+                           **({"requested_forward": requested_forward} if requested_forward is not None else {}),
                            **({"walk_release": True} if walk_release else {})))
         return self.decisions
 

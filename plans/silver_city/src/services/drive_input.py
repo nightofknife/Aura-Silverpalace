@@ -21,12 +21,17 @@ class WindowDrive:
         self.hz = hz
         self.pid = background_camera._background(self.target)
         self.forward_axis = forward_axis
-        self.axis = ForwardAxis(self.pid) if forward_axis else None
         self.stop = stop
         self.camera = session._camera_enabled
         self.keyboard = session._keys()
         self.scope = current_operation_scope()
         self.service = background_camera._status(self.pid)
+        self.desktop_host = getattr(session, "_desktop_host", None)
+        if self.desktop_host is not None:
+            self.desktop_host.check(self.pid, self.service["generation"])
+            self.service.update(control_transport="desktop_v1", desktop_pid=self.desktop_host.pid)
+        self.axis = (ForwardAxis(self.pid, generation=self.service["generation"], check_binding=self.bound)
+                     if forward_axis and self.desktop_host is None else None)
         self.sampler = session.motion_sampler(interaction=interaction)
         self.check()
 
@@ -45,10 +50,9 @@ class WindowDrive:
             raise TargetRuntimeError("motion_target_changed", "The game window changed.")
 
     def check_manual_keys(self):
+        # check() already requires a verified non-game foreground window
+        # and checks the stop signal and Esc. Do not poll other apps' typing.
         self.check()
-        keys = (win32con.VK_MENU, win32con.VK_CONTROL, win32con.VK_SHIFT, *map(ord, "WASDF"))
-        if any(win32api.GetAsyncKeyState(vk) & 0x8000 for vk in keys):
-            raise TargetRuntimeError("movement_interrupted", "Physical movement or interaction key is active.")
 
     def bound(self):
         # Releasing our own keys remains legal after user takeover. Never rebind.

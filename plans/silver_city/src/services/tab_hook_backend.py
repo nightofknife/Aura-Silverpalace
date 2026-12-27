@@ -19,7 +19,9 @@ from . import tab_controller as core
 
 PIPE_PREFIX = r"\\.\pipe\aura_tab_bridge_"
 DEFAULT_PROCESS_NAME = "SilverPalaceClient-Win64-Shipping.exe"
-DEFAULT_DLL = Path(__file__).resolve().parents[4] / "native" / "tab_hook" / "build" / "auratab.dll"
+_MAIN_ROOT = Path(__file__).resolve().parents[4]
+_TOOL_ROOT = Path(os.environ.get("AURA_TOOL_ROOT", _MAIN_ROOT.parent / "Aura_script_byzc_tool"))
+DEFAULT_DLL = _TOOL_ROOT / "native" / "tab_hook" / "build" / "auratab.dll"
 
 
 class BridgeUnavailable(RuntimeError):
@@ -61,13 +63,13 @@ class _PipeClient:
             with pipe:
                 pipe.write((line.rstrip("\n") + "\n").encode("utf-8"))
                 chunks = bytearray()
-                while True:
-                    char = pipe.read(1)
-                    if not char:
-                        break
-                    if char == b"\n":
-                        break
-                    chunks.extend(char)
+                while not chunks.endswith(b"\n"):
+                    if len(chunks) >= 65536:
+                        raise BridgeUnavailable("pipe_protocol_error", "oversize bridge response")
+                    block = pipe.read(min(16384, 65536 - len(chunks)))
+                    if not block or b"\n" in block[:-1]:
+                        raise BridgeUnavailable("pipe_protocol_error", "incomplete or multiple bridge responses")
+                    chunks.extend(block)
         except OSError as exc:
             code = "bridge_access_denied" if isinstance(exc, PermissionError) else "bridge_io_error"
             raise BridgeUnavailable(code, str(exc)) from exc

@@ -126,6 +126,7 @@ class BackgroundCamera:
         self.pid = _background(self.target)
         self.viewport = self.target.get_client_rect_screen()
         self.service = _status(self.pid)
+        self.desktop_writer = None
         self.info = HookInfoController(pid=self.pid, timeout_ms=800, request=_read_pose)
         self.alt_released = False
         self.scope = current_operation_scope()
@@ -213,7 +214,10 @@ class BackgroundCamera:
             raise TargetRuntimeError("camera_pose_invalid", "Missing camera or character pose.") from exc
 
     def look(self, pitch, yaw):
-        _look(self.pid, pitch, yaw)
+        if self.desktop_writer is None:
+            _look(self.pid, pitch, yaw)
+        else:
+            self.desktop_writer.drive(pitch=pitch, yaw=yaw)
 
     def stop(self):
         try:
@@ -221,7 +225,10 @@ class BackgroundCamera:
             self.target.ensure_alive()
             if self.target.binding.pid != self.pid:
                 raise TargetRuntimeError("camera_target_changed", "Camera process changed.")
-            _look(self.pid, 0, 0)
+            if self.desktop_writer is None:
+                _look(self.pid, 0, 0)
+            elif self.desktop_writer.stop().get("active") is not False:
+                raise TargetRuntimeError("camera_stop_unknown", "Camera release not confirmed.")
         except Exception as exc:
             raise TargetRuntimeError("camera_stop_unknown", "Could not confirm neutral look input.",
                                      {"cause": getattr(exc, "code", str(exc))}) from exc

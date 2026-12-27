@@ -14,6 +14,16 @@ from .motion_state import MotionEstimator
 from .tab_hook_backend import BridgeUnavailable
 
 
+def check_navigation_combat(state, phase):
+    """Stop world navigation on a direct fight observation, even during a device handoff."""
+    world = state.get("world") or {}
+    if world.get("map_id") == "SP_OW_Main" and world.get("in_combat") is True:
+        sample = state["sample"]
+        raise TargetRuntimeError("navigation_combat", "World navigation interrupted by combat.",
+                                 dict(phase=phase, feet_cm=(state.get("pose") or {}).get("feet_xyz_cm"),
+                                      seq=sample.get("seq"), game_time_s=sample.get("game_time_s")))
+
+
 def validate_sampling(hz, duration_ms):
     if type(hz) is not int or not 1 <= hz <= 60:
         raise TargetRuntimeError("motion_invalid", "Expected an integer sample rate of 1–60 Hz.")

@@ -47,7 +47,13 @@ def confirm_stop(session, interrupted):
     """The caller has waited for any active movement's cleanup to finish."""
     world = BackgroundCamera(session, auto_release_alt=False)
     world.check()
-    move_axes(world.pid, 0, 0)
+    host = getattr(session, "__dict__", {}).get("_desktop_host")
+    if host is None:
+        move_axes(world.pid, 0, 0)
+    else:
+        with host.writer(world.pid, world.service["generation"]) as writer:
+            if writer.stop().get("active") is not False:
+                raise TargetRuntimeError("movement_stop_unknown", "Host has not confirmed release.")
     observer = MovementController(BackgroundMovement(session, world=world))
     stopped = observer.wait_for_stop()
     return {"pid": world.pid, "interrupted": interrupted, "after": stopped.summary(),
@@ -64,6 +70,11 @@ class BackgroundMovement:
         self.axes = TimedMovement(self.world.target, self.pid, session._keys())
         self.stop_event = stop_event
         self.motion_sampler = motion_sampler
+        self.desktop_axes = None
+
+    def bind_writer(self, writer):
+        from .desktop_session import DesktopTimedAxes
+        self.desktop_axes = self.axes = DesktopTimedAxes(writer)
 
     def check(self):
         self.axes.check()
@@ -83,21 +94,34 @@ class BackgroundMovement:
         return self.world.pose(include_feet=True)
 
     def look(self, pitch, yaw):
+        if self.desktop_axes is not None:
+            return self.desktop_axes.look(pitch, yaw)
         self.world.look(pitch, yaw)
 
     def stop_look(self):
+        if self.desktop_axes is not None:
+            return self.desktop_axes.look(0., 0.)
         self.world.stop()
 
     def release_sprint(self):
         self.check()
         self.world.check_state()
-        release_sprint(self.pid)
+        if self.desktop_axes is None:
+            release_sprint(self.pid)
+        else:
+            self.desktop_axes.stop()
 
     def key_down(self, key):
         self.check()
+        if self.desktop_axes is not None:
+            if key != "space":
+                raise TargetRuntimeError("movement_invalid", "Unregistered timed action.")
+            return self.desktop_axes.pulse("jump")
         self.session.key_down(key)
 
     def key_up(self, key):
+        if self.desktop_axes is not None:
+            return  # The paired jump has already acknowledged its release.
         self.session.key_up(key)
 
     def gait(self, expected=None):
@@ -128,6 +152,9 @@ class BackgroundMovement:
         current = self.gait()
         if current != requested:
             self.check()
-            request_gait(self.pid, requested)
+            if self.desktop_axes is None:
+                request_gait(self.pid, requested)
+            else:
+                self.desktop_axes.pulse("gait")
             return self.gait(requested)
         return current

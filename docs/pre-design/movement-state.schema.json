@@ -159,6 +159,7 @@
         "source": {"enum": ["game", "combined"]},
         "age_ms": {"$ref": "#/definitions/age"},
         "map_id": {"type": "string"},
+        "in_combat": {"type": ["boolean", "null"]},
         "instance_id": {"type": ["string", "null"]},
         "surface_id": {"type": ["string", "null"]},
         "floor_id": {"type": ["string", "null"]}

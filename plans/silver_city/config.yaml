@@ -26,6 +26,9 @@ runtime:
       # Timed character movement. The game is configured to hold Shift for sprint.
       background_movement: true
       accessible_buttons: true
+      # Route generic app.click/move_to/drag to the game pointer when explicitly enabled.
+      # The dedicated background_pointer and background_button tasks choose their own routes.
+      virtual_pointer: false
       # Opt in to one visible Poco UI snapshot per candidate button. No system input.
       poco_button_guard: false
       key_hold_ms: 100

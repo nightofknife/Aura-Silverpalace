@@ -1,0 +1,36 @@
+meta:
+  role: user_tool
+  domain: 连接
+  title: 后台虚拟指针
+  description: 按客户区像素查询命中、更新虚拟位置、单击或拖动一次。游戏需失焦且未最小化，操作后需确认画面。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - {name: operation, type: string, enum: [hit, move, click, drag], default: hit}
+    - {name: x, type: number, strict_integer: true, min: 0, required: true}
+    - {name: y, type: number, strict_integer: true, min: 0, required: true}
+    - {name: end_x, type: number, strict_integer: true, min: 0, default: null, nullable: true}
+    - {name: end_y, type: number, strict_integer: true, min: 0, default: null, nullable: true}
+    - {name: button, type: string, enum: [left, right, middle], default: left}
+    - {name: hold_ms, type: number, strict_integer: true, min: 0, max: 10000, default: 60}
+    - {name: duration_ms, type: number, strict_integer: true, min: 16, max: 10000, default: 300}
+    - {name: expected_width, type: number, strict_integer: true, min: 1, default: null, nullable: true}
+    - {name: expected_height, type: number, strict_integer: true, min: 1, default: null, nullable: true}
+
+steps:
+  gesture:
+    action: background_pointer
+    params:
+      operation: "{{ inputs.operation }}"
+      x: "{{ inputs.x }}"
+      y: "{{ inputs.y }}"
+      end_x: "{{ inputs.end_x }}"
+      end_y: "{{ inputs.end_y }}"
+      button: "{{ inputs.button }}"
+      hold_ms: "{{ inputs.hold_ms }}"
+      duration_ms: "{{ inputs.duration_ms }}"
+      expected_width: "{{ inputs.expected_width }}"
+      expected_height: "{{ inputs.expected_height }}"
+
+returns:
+  pointer: "{{ nodes.gesture.output }}"

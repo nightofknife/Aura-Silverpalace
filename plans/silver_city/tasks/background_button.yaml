@@ -11,7 +11,7 @@ meta:
 
 steps:
   button:
-    action: plans/aura_base/click
+    action: background_button
     params:
       x: "{{ inputs.x }}"
       y: "{{ inputs.y }}"

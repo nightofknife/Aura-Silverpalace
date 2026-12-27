@@ -26,7 +26,7 @@ from ..platform.runtime_config import (
 )
 from ..platform.windows import WindowsDesktopAdapter
 
-_INPUT_METHODS = {"click", "move_to", "move_relative", "mouse_down", "mouse_up", "drag_to",
+_INPUT_METHODS = {"click", "move_to", "move_relative", "mouse_down", "mouse_up", "drag_to", "atomic_drag",
                   "look_delta", "look_hold", "scroll", "press_key", "key_down", "key_up",
                   "type_text", "release_all", "focus", "focus_with_input", "test_focus_activation"}
 _RELEASE_METHODS = {"mouse_up", "key_up", "release_all"}
@@ -172,6 +172,16 @@ class TargetRuntimeService:
         self._record_debug_input_event("drag_to", {"x": x, "y": y, "button": button, "duration": duration})
         return self._call_session("drag_to", x, y, button=button, duration=duration)
 
+    def try_atomic_drag(self, start_x, start_y, end_x, end_y, *, button, duration, hold_before_release_sec) -> bool:
+        """Only an absent bridge operation can fall back to separate button calls."""
+        if self._resolve_runtime_config().provider != BRIDGE_PROVIDER:
+            return False
+        result = self._call_session(
+            "atomic_drag", start_x, start_y, end_x, end_y, button=button, duration=duration,
+            hold_before_release_sec=hold_before_release_sec,
+        )
+        return result is not NotImplemented
+
     def look_delta(self, dx: int, dy: int):
         self._record_debug_input_event("look_delta", {"dx": dx, "dy": dy})
         return self._call_session("look_delta", dx, dy)
@@ -310,6 +320,8 @@ class TargetRuntimeService:
                 "Bridge mode does not activate the foreground window.",
             )
         session = self._get_or_create_session(resolved=resolved)
+        if method_name == "atomic_drag" and not callable(getattr(session, method_name, None)):
+            return NotImplemented
         if method_name in _INPUT_METHODS:
             log_event("input.target", debug_only=True, method=method_name, **self._trace_runtime)
         last_error: TargetRuntimeError | None = None

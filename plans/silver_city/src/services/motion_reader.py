@@ -60,6 +60,7 @@ class MotionReader:
         if type(interaction) is not bool:
             raise TargetRuntimeError("motion_invalid", "Expected a boolean interaction option.")
         self.interaction = interaction
+        self.desktop_host = None
         if pid is None:
             pids = find_game_pids()
             if len(pids) != 1:
@@ -105,7 +106,16 @@ class MotionReader:
         self._next_status = monotonic() + .5
 
     def read(self):
-        result = self._info.pose(list(FIELDS), motion=True, interaction=self.interaction)
+        if self.desktop_host is None:
+            result = self._info.pose(list(FIELDS), motion=True, interaction=self.interaction)
+        else:
+            reply = self.desktop_host.motion_reply(self.pid, self.generation, interaction=self.interaction,
+                                                   timeout_ms=self._timeout_ms)
+            result = self._info.decode_pose(self.pid, list(FIELDS), reply, motion=True,
+                                            interaction=self.interaction)
+        return self.unpack(result)
+
+    def unpack(self, result):
         if result.get("target_pid") != self.pid:
             raise TargetRuntimeError("motion_target_changed", "Unexpected pose source.")
         raw = result.get("motion") or {}
