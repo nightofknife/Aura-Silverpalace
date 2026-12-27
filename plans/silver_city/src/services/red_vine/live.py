@@ -1,12 +1,14 @@
 """One round at a time, using the already attached background UMG bridge."""
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from math import isfinite
 from time import monotonic, sleep
 
 from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from .....aura_base.src.platform.contracts import TargetRuntimeError
-from .. import bridge_io
-from . import live_query, navigation_query
+from ..combat.live import _host_pid
+from ..public_host import PublicHost
+from . import public_query as wire
 from .campaign_data import ROOMS
 from .score import Card, Joker, base_score, recognize
 
@@ -92,6 +94,36 @@ class Live:
         self.binding = target.binding.pid, target.binding.hwnd
         self.log = log
         self._cursor_until = 0.
+        self._host = self._mode = None
+
+    @contextmanager
+    def session(self, paid=None):
+        """Borrow the current session for nested calls, without changing its mode."""
+        if paid is not None and type(paid) is not bool:
+            raise ValueError("Invalid red vine session mode")
+        mode = "paid" if paid else "free"
+        self._check()
+        if self._host is not None:
+            if paid is not None and self._mode != mode:
+                raise _error("无法在当前会话中切换领奖模式。")
+            yield self
+            return
+        with PublicHost(self.binding[0], _host_pid()) as host:
+            info = host.info
+            if ("red_vine.read" not in info.get("read_methods", ())
+                    or "red_vine.act" not in info.get("write_methods", ())):
+                raise TargetRuntimeError("red_vine_host_outdated",
+                                         "当前 AuraHost 尚未提供红藤秘弈接口，请更新宿主。")
+            if (info.get("write_ready") is not True or info.get("control_ready") is not True
+                    or info.get("held_actions") != [] or info.get("control_active") is not False):
+                raise TargetRuntimeError("red_vine_control_busy", "宿主尚未就绪或另有控制任务。")
+            self._host, self._mode = host, mode
+            self._cursor_until = 0.
+            try:
+                yield self
+            finally:
+                self._host = self._mode = None
+                self._cursor_until = 0.
 
     def transition(self):
         self._cursor_until = monotonic() + 4.5
@@ -109,28 +141,45 @@ class Live:
         if self.target.is_foreground() or self.target.is_minimized():
             raise _error("游戏需要失焦且未最小化。")
 
-    def _request(self, source, write=False):
+    def _request(self, command, write=False):
         self._check()
-        maintain = (not write and source in (live_query.READ, navigation_query.READ)
-                    and monotonic() < self._cursor_until)
-        script = navigation_query.CURSOR + source if maintain else source
-        line = ("E 750 " + " ".join(script.splitlines()) + "\n").encode()
-        reply = bridge_io.exchange(self.binding[0], line, operation="red_vine_ui", kind="red_vine",
-                                   timeout_ms=1100, mutating=write or maintain)
+        if self._host is None:
+            raise _error("红藤秘弈宿主会话未打开。")
+        if not isinstance(command, wire.Command) or command.op not in (wire.WRITES if write else wire.READS):
+            raise ValueError("Unknown or mismatched red vine operation")
+        op = command.op
+        if op in wire.PAID and self._mode != "paid":
+            raise _error("当前会话未启用领奖。")
+        if op in wire.POLL and monotonic() < self._cursor_until:
+            op += "_transition"
+        method = "red_vine.act" if op in wire.WRITES else "red_vine.read"
+        timeout = 7. if op in ("nav_start", "nav_resume", "nav_exit", "nav_skip") else 2.
+        try:
+            reply = self._host.request(method, dict(op=op, mode=self._mode, **command.args), timeout=timeout)
+        except TargetRuntimeError as exc:
+            reason = exc.detail.get("reason")
+            # The transition poll alone can maintain cursor visibility. It
+            # never dispatches a button. If its receipt is missing, stop
+            # maintenance and only observe the page on the same connection.
+            if op in wire.CARRIERS and exc.code == "input_result_unknown":
+                self._cursor_until = 0.
+                return "wait/loading"
+            if (command.op in wire.POLL and exc.code == "public_host_rejected"
+                    and reason in ("BRIDGE_BUSY", "TIMEOUT", "RED_VINE_READ_FAILED")):
+                return "wait/loading"
+            if write and exc.code == "input_result_unknown":
+                raise MissingClickReceipt() from exc
+            raise
         self._check()
         value = reply.get("result")
-        # During a level load the game thread can miss a read deadline.
-        # Only the page polling loop may try again, never a click or a guard.
-        if (not write and source in (live_query.READ,navigation_query.READ) and reply.get("ok") is False
-                and reply.get("reason") in ("timeout", "bridge_busy")):
-            return "wait/" + reply["reason"]
-        if reply.get("ok") is not True or not isinstance(value, str):
-            if write and reply.get("reason") in ("timeout", "bridge_busy", None):
+        if reply.get("op") != op or not isinstance(value, str) or not value:
+            if write:
                 raise MissingClickReceipt()
-            raise _error("桥接响应未确认。")
-        # Only this exact play guard returns before the button event. A lost
-        # receipt, a different selection or an unknown result stays terminal.
-        if write and value == "X/preview" and "local action,index='play'," in source:
+            raise _error("宿主返回了不匹配的操作回执。")
+        if op in wire.CARRIERS and value == "wait/transition_ended":
+            self._cursor_until = 0.
+        # Only the exact play guard rejects a stale preview before dispatch.
+        if op == "hand_play" and value == "X/preview":
             return value
         if value.startswith(("stop/", "X/")) or (write and value != "sent"):
             raise _error(value[:100])
@@ -152,7 +201,7 @@ class Live:
         deadline = monotonic() + 45
         last = ""
         while monotonic() < deadline:
-            raw = self._request(live_query.READ)
+            raw = self._request(wire.TABLE)
             phase = raw.partition("|")[0]
             if phase in phases and raw == last:
                 stamp, mask = raw.rsplit("|", 1)
@@ -177,18 +226,18 @@ class Live:
         raise _error(f"界面切换超时。最后状态 {last[:80]}")
 
     def _click(self, stamp, action, mask="", **args):
-        request = live_query.click(stamp, mask, action, **args)
+        request = wire.hand(stamp, mask, action, **args)
         deadline = monotonic() + 3
         while True:
             if action != "pick":
-                self._ready(live_query.ready(stamp, mask, action, **args))
+                self._ready(wire.hand(stamp, mask, action, check=True, **args))
             reply = self._request(request, write=True)
             if reply == "sent":
                 break
             if action != "play" or reply != "X/preview" or monotonic() >= deadline:
                 raise _error("选牌预览未稳定。")
             sleep(.035)
-        if action in live_query.TRANSITIONS:
+        if request.op in wire.TRANSITIONS:
             self.transition()
 
     def _act(self, stamp, s, op, slots):
@@ -210,7 +259,7 @@ class Live:
     def _report(self, s):
         deadline = monotonic() + 5
         while monotonic() < deadline:
-            raw = self._request(live_query.REPORT)
+            raw = self._request(wire.REPORT)
             if raw != "wait":
                 total, delta, target, count, *steps = raw.split("|")
                 if int(total) > s.score and int(total) == s.score + int(delta) and int(target) == s.target:
@@ -229,7 +278,7 @@ class Live:
         After each change use a fresh frame, even after the second seal.
         return_on_win leaves every post-round panel to the caller.
         """
-        with self.target.operation():
+        with self.target.operation(), self.session():
             # Campaign transitions already returned two matching reads. Every
             # mutating call still compares the complete current stamp in Lua.
             stamp = initial_stamp or self._wait({"shop", "opponent", "run"})

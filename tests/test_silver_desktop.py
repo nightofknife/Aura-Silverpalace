@@ -9,7 +9,7 @@ import pytest
 from desktop import atlas, training, worker
 from plans.silver_city.src.services.combat.solo import SoloOptions
 from packages.aura_core.scheduler.operation_scope import OperationScope
-from plans.silver_city.src.services import coffee_controls
+from plans.silver_city.src.services.coffee_public import CoffeeUI
 
 
 @pytest.mark.parametrize("name,mode,expected", [
@@ -39,6 +39,21 @@ def test_peak_claim_needs_boolean_approval():
     with pytest.raises(ValueError):
         worker.check_input("coffee",args,1)
     assert worker.check_input("coffee",args,True)["target"]==3000
+
+
+def test_coffee_uses_public_session_without_legacy_probe():
+    window = MagicMock()
+    window.is_foreground.return_value = window.is_minimized.return_value = False
+    args = {"mode": "自动刷任务", "stage": 7, "times": 10}
+    with patch.object(worker, "probe", side_effect=AssertionError("legacy probe")), \
+            patch.object(worker.SilverCityWindow, "create", return_value=window), \
+            patch.object(worker, "runtime", side_effect=AssertionError("unrelated runtime")), \
+            patch.object(worker, "CoffeeTask") as task:
+        task.return_value.run.return_value = dict(reason="count_reached", rounds=10, claims=10, stamina_spent=200)
+        result = worker.execute(dict(command="coffee", args=args, confirmed=True))
+    assert result["stamina_spent"] == 200 and result["claims"] == 10
+    assert task.call_args.args[0].target is window
+    assert task.return_value.run.call_args.kwargs["times"] == 10
 
 
 TRAINING = dict(category="手法积累",stage="英雄的道路",difficulty=3,target=3)
@@ -119,26 +134,76 @@ def test_stop_before_start_and_in_coffee():
     with patch.object(worker,"probe",side_effect=AssertionError):
         assert worker.run_one(dict(command="coffee"),stop)[0]=="stopped"
     stop.clear()
-    with patch.object(coffee_controls,"exchange",side_effect=AssertionError):
-        with OperationScope(cancel_check=stop.is_set).activate():
-            stop.set()
-            with pytest.raises(worker.asyncio.CancelledError):
-                coffee_controls.request(None, "no request", write=True)
+    client = CoffeeUI(MagicMock())
+    with OperationScope(cancel_check=stop.is_set).activate():
+        stop.set()
+        with pytest.raises(worker.asyncio.CancelledError):
+            client.send("balance")
 
 
-def test_resume_only_skips():
+@pytest.fixture
+def vine_worker():
     game=MagicMock()
     target=MagicMock()
     target.binding.pid=32
     target.is_minimized.return_value=target.is_foreground.return_value=False
-    row={"round_id":10110}
-    game.resume_saved.return_value=[row]
-    with patch.object(worker,"probe",return_value={"connected":True,"pid":32}), \
-            patch.object(worker,"runtime"),patch.object(worker.SilverCityWindow,"create",return_value=target), \
+    with patch.object(worker,"probe",side_effect=AssertionError("legacy status")), \
+            patch.object(worker,"runtime") as preflight,patch.object(worker.SilverCityWindow,"create",return_value=target), \
             patch.object(worker,"RedVineTask",return_value=game):
-        assert worker.execute({"command":"resume"})["claims"]==0
-        game.finish.assert_called_once_with(row,0)
-        game.run.assert_not_called()
+        yield game, target, preflight
+
+
+def test_resume_only_skips(vine_worker):
+    game, target, preflight = vine_worker
+    row = {"round_id": 10106}
+    session = game.session.return_value
+    def resume():
+        session.__enter__.assert_called_once()
+        session.__exit__.assert_not_called()
+        return [{"round_id": 10105}, row]
+    game.resume_saved.side_effect = resume
+    game.finish.side_effect = lambda *_: session.__exit__.assert_not_called()
+    assert worker.execute({"command":"resume", "confirmed":True})["claims"] == 0
+    preflight.assert_called_once()
+    target.operation.assert_called_once()
+    game.session.assert_called_once_with(paid=False)
+    game.resume_saved.assert_called_once_with()
+    game.finish.assert_called_once_with(row, 0)
+    session.__exit__.assert_called_once_with(None, None, None)
+    game.run.assert_not_called()
+
+
+def test_failed_resume_closes_session_without_settling(vine_worker):
+    game, _, _ = vine_worker
+    game.resume_saved.side_effect = RuntimeError("unconfirmed")
+    with pytest.raises(RuntimeError, match="unconfirmed"):
+        worker.execute({"command":"resume"})
+    game.session.assert_called_once_with(paid=False)
+    game.session.return_value.__exit__.assert_called_once()
+    game.resume_saved.assert_called_once()
+    game.finish.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["通关模式", "单局模式", "领奖模式"])
+def test_vine_uses_task_session_without_legacy_probe(vine_worker, mode):
+    game, _, preflight = vine_worker
+    args = dict(mode=mode, stage=101, times=1, copies=2, auto_retry=True)
+    paid = mode == "领奖模式"
+    game.run.return_value = dict(reason="count_reached" if paid else "completed", rounds=1,
+                                 claims=int(paid), stamina_spent=10 if paid else 0, retries=0)
+    summary = worker.execute(dict(command="vine", args=args, confirmed=paid))
+    preflight.assert_called_once()
+    game.run.assert_called_once_with(**args)
+    game.resume_saved.assert_not_called()
+    assert summary["claims"] == int(paid) and summary["stamina_spent"] == (10 if paid else 0)
+
+
+def test_vine_rejects_payment_before_preflight(vine_worker):
+    game, _, preflight = vine_worker
+    with pytest.raises(ValueError, match="空闲行程"):
+        worker.execute(dict(command="vine", args={"mode":"领奖模式"}, confirmed=1))
+    preflight.assert_not_called()
+    game.run.assert_not_called()
 
 
 def test_chests_ambiguous_sizes_and_conflicts_stay_visible():

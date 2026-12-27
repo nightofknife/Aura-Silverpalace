@@ -14,6 +14,7 @@ def runner(monkeypatch):
     target = MagicMock()
     target.operation.side_effect = nullcontext
     client = campaign.LiveCampaign(target, Mock())
+    client.live.session = Mock(side_effect=nullcontext)
     client.live._click = Mock()
     client.live._wait = Mock()
     client.live.play_round = Mock()

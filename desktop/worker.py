@@ -124,7 +124,7 @@ def self_check():
         if "snapshot" in data or len(data["points"]) != (3997 if key == "collections" else 511):
             raise ValueError("地图数据不完整。")
     training.verify()
-    return dict(message="环境检查通过，小游戏、自动战斗、历练寻路和地图均已就绪。", model=model.version,
+    return dict(message="本地资源检查通过。各玩法将在任务开始时核对连接。", model=model.version,
                 choices=len(choices), stages=sorted(ROOMS), training=training.catalog())
 
 
@@ -167,12 +167,13 @@ def execute(req):
     if command in ("combat", "training"):
         # The bound public host verifies the target. No legacy status gate.
         return training.execute(command, config(), None, args, lambda msg: send("progress", message=msg))
-    state = probe()
+    # Both minigames validate their own public host session.
+    state = None if command in ("coffee", "vine", "resume") else probe()
     if command == "status":
         return state
-    if not state["connected"]:
+    if state is not None and not state["connected"]:
         raise RuntimeError(state["message"])
-    pid = state["pid"]
+    pid = state["pid"] if state is not None else None
     if command == "rewards":
         return daily_rewards.run_rewards(config(), **args, pid=pid,
                                          progress=lambda msg: send("progress", message=msg))
@@ -189,7 +190,7 @@ def execute(req):
     if command != "coffee":
         runtime()
     target = SilverCityWindow.create(cfg.target)
-    if target.binding.pid != pid:
+    if pid is not None and target.binding.pid != pid:
         raise RuntimeError("游戏进程已变化，请重新检查连接。")
     if target.is_minimized() or target.is_foreground():
         raise RuntimeError("请让游戏保持失焦且未最小化。")
@@ -200,7 +201,7 @@ def execute(req):
     else:
         game = RedVineTask(target, vine_event)
         if command == "resume":
-            with target.operation():
+            with target.operation(), game.session(paid=False):
                 results = game.resume_saved()
                 game.finish(results[-1], 0)
             return dict(message="已结束存档对局，跳过奖励并返回活动页。", rounds=1, claims=0)

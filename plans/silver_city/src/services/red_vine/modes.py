@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from time import monotonic, sleep
 
-from . import navigation_query as query
+from . import public_query as wire
 from .campaign_data import ROOMS
 from .live import MissingClickReceipt, _error
 from .live_campaign import LiveCampaign
@@ -54,11 +54,14 @@ class RedVineTask:
         self.game = LiveCampaign(target, log)
         self.live = self.game.live
 
+    def session(self, paid=False):
+        return self.live.session(paid=paid)
+
     def _wait(self, pages, *, previous=None, timeout=45):
         deadline = monotonic() + timeout
         last = ""
         while monotonic() < deadline:
-            raw = self.live._request(query.READ)
+            raw = self.live._request(wire.PAGE)
             if raw.partition("|")[0] in pages and raw == last and raw != previous:
                 return raw
             last = raw
@@ -66,9 +69,9 @@ class RedVineTask:
         raise _error(f"等候界面超时，最后状态为 {last[:96]}。")
 
     def _send(self, raw, action, arg=0):
-        self.live._ready(query.ready(raw, action, arg), timeout=5)
-        self.live._request(query.click(raw, action, arg), write=True)
-        if action in query.TRANSITIONS:
+        self.live._ready(wire.nav(raw, action, arg, check=True), timeout=5)
+        self.live._request(wire.nav(raw, action, arg), write=True)
+        if "nav_" + action in wire.TRANSITIONS:
             self.live.transition()
         self.live.log(dict(event="navigation", action=action, arg=arg))
 
@@ -111,6 +114,10 @@ class RedVineTask:
 
     def resume_saved(self):
         """Explicit opt-in from the activity or the selected saved difficulty."""
+        with self.live.target.operation(), self.session(paid=False):
+            return self._resume_saved()
+
+    def _resume_saved(self):
         page = self._wait({"main", "levels"}, timeout=8)
         if page.startswith("main|"):
             if not Menu.read(page).unfinished:
@@ -128,6 +135,10 @@ class RedVineTask:
         """Return to the activity. A claim must have an exact, confirmed debit."""
         if type(copies) is not int or not 0 <= copies <= 100:
             raise _error("无效的领取份数。")
+        with self.live.target.operation(), self.live.session(paid=True if copies else None):
+            return self._finish(result, copies)
+
+    def _finish(self, result, copies):
         raw = self._wait({"summary", "exit"} | OFFERS, timeout=90)
         spent = 0
         before = None
@@ -194,7 +205,7 @@ class RedVineTask:
         stats = dict(task_mode=mode, auto_retry=auto_retry, rounds=0, retries=0, claims=0,
                      copies_claimed=0, stamina_spent=0, last=None)
         retry_level = None
-        with self.live.target.operation():
+        with self.live.target.operation(), self.session(paid=mode == FARM):
             menu = Menu.read(self._wait({"main"}, timeout=8))
             while True:
                 stats.update(stamina=menu.stamina, passed=sorted(menu.passed))

@@ -76,7 +76,7 @@ def test_show_and_capture_never_wait_for_each_other(viewer, monkeypatch):
     assert labels.count("76.5%") == 11
     assert o.live.log.call_args.args[0]["frame"] == 15
     assert o.live._request.call_count == 1
-    assert "Broadcast" not in o.live._request.call_args.args[0]
+    assert o.live._request.call_args.args[0].op == "geometry"
 
 
 def test_interrupted_capture_flushes_pending_decision_once(viewer, monkeypatch):

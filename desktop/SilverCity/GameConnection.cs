@@ -27,7 +27,7 @@ internal sealed record GameConnection(string Pid, string Version, string Reason,
     public string Client => Pid.Length > 0 ? "已发现游戏  ·  PID " + Pid +
         (Version.Length > 0 ? "  ·  版本 " + Version : "") :
         Reason == "target_ambiguous" ? "检测到多个游戏客户端，请只保留一个。" : "尚未发现游戏客户端。";
-    public string Bridge => Ready ? "本机桥接已就绪，可以选择玩法。" :
+    public string Bridge => Ready ? "基础桥接已连接。各玩法启动时会单独核对接口。" :
         CanLaunch ? "请在官方启动器中启动游戏，助手会等待已有桥接响应。" :
         Reason == "bridge_not_loaded" ? "尚未检测到游戏端桥接。单独启动游戏不会安装桥接。" : Message;
 

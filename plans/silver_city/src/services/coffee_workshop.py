@@ -7,27 +7,17 @@ from packages.aura_core.scheduler.operation_scope import current_operation_scope
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from . import coffee_controls as controls
-from .background_keyboard import BackgroundKeyboard
+from .coffee_public import CoffeeUI
 from .background_window import SilverCityWindow
-from .umg import UmgClient
 
-_KEEP_VISIBLE = """
-local p=UE.UGameplayStatics.GetPlayerController(_SP.GetWorld(),0)
-if not p then return 'loading' end
-if p.bShowMouseCursor==false then p.bShowMouseCursor=true end
-return tostring(p.bShowMouseCursor)
-"""
-_NAME = "UMG_Common_Top.WBP_Common_Title.Txt_System"
-_START = "BusinessModel.Btn_Level"
-_PEAK = "EndlessMode.Btn_Challenge"
+_NAME, _START, _PEAK = controls.TITLE, controls.DAILY, controls.PEAK
 _ACTIVE = (controls.BEANS, controls.EXTRAS, controls.HEAT, controls.FROTH)
 
 
 class Workshop:
     def __init__(self, target):
         self.target = target
-        self.ui = UmgClient(target)
-        self.keys = BackgroundKeyboard(target, 45, 0)
+        self.ui = CoffeeUI(target)
         self.orders = deque(maxlen=100)
         self.submitted = 0
 
@@ -57,45 +47,24 @@ class Workshop:
         if expected_mode and expected_mode != ("peak" if peak_visible else "daily"):
             raise TargetRuntimeError("coffee_mode", "营业模式已改变。")
         self.check_window()
-        # Dispatch once. Maintain cursor visibility while waiting for the new
-        # scene, then verify the old panel actually left before selecting cards.
+        # The host keeps the cursor visible through the transition and releases
+        # every gauge key itself, including on client cancellation.
         self.ui._request(menu, (_PEAK if peak_visible else _START,), label="开始制作", click=True)
-        deadline = monotonic() + 4
-        while monotonic() < deadline:
-            self.check_window()
-            if controls.request(self.target, _KEEP_VISIBLE, write=True) not in ("true", "loading"):
-                raise TargetRuntimeError("coffee_cursor_unknown", "无法确认光标状态。")
-            sleep(.01)
+
+    def _gauge(self, op, view):
+        self.check_window()
+        result = self.ui.send(op, view)
+        if result == "wait":
+            return False
+        if result != "dispatched":
+            raise TargetRuntimeError("coffee_gauge", "未确认咖啡制作按键，停止操作。")
+        return True
 
     def heat(self, view):
-        if controls.on_panel(self.target, view, controls.QTE) != "heat":
-            return False
-        deadline = monotonic() + 2
-        self.check_window()
-        self.keys.key_down("space")
-        try:
-            while monotonic() < deadline:
-                self.check_window()
-                widgets = self.ui.read(view, "Image_Cursor", "Image_Bar_QTE_1")
-                if not all(w and w.visible and w.bounds[3] > 0 for w in widgets):
-                    raise TargetRuntimeError("coffee_heat_missing", "未读到火候刻度。")
-                cursor, goal = (w.bounds[1] + w.bounds[3] / 2 for w in widgets)
-                if cursor <= goal + widgets[1].bounds[3] * .7:
-                    return True
-            raise TargetRuntimeError("coffee_heat_timeout", "火候操作超时。")
-        finally:
-            self.keys.key_up("space")
+        return self._gauge("heat", view)
 
     def froth(self, view):
-        state = controls.on_panel(self.target, view, controls.QTE)
-        if state == "wait":
-            return
-        kind, cursor, goal, half, score = state.split("/")
-        if kind != "froth" or not 0 <= float(score) < 1:
-            raise TargetRuntimeError("coffee_froth", "打发状态异常。")
-        if abs(float(cursor) - float(goal)) <= float(half) * .65:
-            self.check_window()
-            self.keys.press_key("space")
+        if self._gauge("froth", view):
             sleep(.16)
 
     def end_peak(self, goal):
@@ -103,13 +72,16 @@ class Workshop:
         # Allow the last order's feedback and any input mask to clear.
         sleep(1.5)
         self.check_window()
-        kinds = {p.kind for p in self.ui.panels()}
+        panels = self.ui.panels()
+        kinds = {p.kind for p in panels}
         if controls.RESULT in kinds or controls.FAILED in kinds:
             return
         if not {controls.MAIN, controls.BEANS} <= kinds or controls.PAUSE in kinds or any(
                 "Popup" in k for k in kinds):
             raise TargetRuntimeError("coffee_exit_screen", "当前页面不允许退出经营。")
-        self.keys.press_key("esc")
+        beans = [p for p in panels if p.kind == controls.BEANS]
+        if len(beans) != 1 or self.ui.send("pause_peak", beans[0], **goal.params()) != "dispatched":
+            raise TargetRuntimeError("coffee_exit_screen", "未确认暂停经营，不重发。")
         expected = controls.PAUSE
         deadline = monotonic() + 12
         while monotonic() < deadline:
@@ -130,7 +102,7 @@ class Workshop:
                 continue
             sleep(.4)
             self.check_window()
-            status = controls.leave_peak(self.target, candidates[0], goal)
+            status = controls.leave_peak(self.ui, candidates[0], goal)
             if status == "wait":
                 continue
             if status != "dispatched":
@@ -143,7 +115,7 @@ class Workshop:
         self.check_window()
         if view not in self.ui.panels():
             raise TargetRuntimeError("coffee_result_changed", "结算页面已改变。")
-        values = controls.request(self.target, controls.SCORE)
+        values = self.ui.send("score")
         stage, score, total, matched, stars, elapsed, reached, mode = map(int, values.split("/"))
         if mode not in (1, 2):
             raise TargetRuntimeError("coffee_mode", "未知营业模式。")
@@ -181,8 +153,7 @@ class Workshop:
             is_daily = daily and daily.text == "开始制作"
             is_peak = peak and peak.text == "峰值营业"
             if not switched and ((mode == "peak" and is_daily) or (mode == "daily" and is_peak)):
-                script = controls.RESTORE_PEAK if mode == "peak" else controls.RESTORE_DAILY
-                status = controls.on_panel(self.target, menu, script, write=True)
+                status = self.ui.send("to_peak" if mode == "peak" else "to_daily", menu)
                 if status == "wait":
                     continue
                 if status != "dispatched":
@@ -209,7 +180,7 @@ class Workshop:
         peak = report["mode"] == "peak"
         continued = False
         paid = 0
-        before = int(controls.request(self.target, controls.STAMINA))
+        before = int(self.ui.send("balance"))
         deadline = monotonic() + 16
         while monotonic() < deadline:
             sleep(.2)
@@ -238,18 +209,18 @@ class Workshop:
                 paid = int(match[1])
                 if expected_cost is not None and paid != expected_cost:
                     raise TargetRuntimeError("coffee_cost", "结算消耗与所选关卡不符，未领取。")
-                if controls.claim_reward(self.target, view, report, paid, before) != "dispatched":
+                if controls.claim_reward(self.ui, view, report, paid, before) != "dispatched":
                     raise TargetRuntimeError("coffee_claim_unknown", "领取状态未知，不重发。")
                 continue
             if (peak and not continued and not label and not offered
                     and tip and tip.text == "点击空白处继续"):
-                if controls.continue_peak(self.target, view, report["score"], report["matched"]) != "dispatched":
+                if controls.continue_peak(self.ui, view, report["score"], report["matched"]) != "dispatched":
                     raise TargetRuntimeError("coffee_continue_unknown", "未确认结算翻页，不重发。")
                 continued = True
         else:
             raise TargetRuntimeError("coffee_settle_timeout", "结算操作超时，停止操作，不重发。")
 
-        after = int(controls.request(self.target, controls.STAMINA))
+        after = int(self.ui.send("balance"))
         if paid and before - after != paid:
             raise TargetRuntimeError("coffee_claim_unknown", "空闲行程变动与领取消耗不符，不重发。")
         self._return_to_menu(view, label, report["mode"])
@@ -265,10 +236,10 @@ class Workshop:
         with self.target.operation():
             self.orders.clear()
             self.submitted = 0
-            try:
-                return self._play(start, goal, end_at_goal, settlement, stage, cost)
-            finally:
-                self.keys.release_all()
+            if self.ui.host is None:
+                with self.ui.session(settlement == "领取"):
+                    return self._play(start, goal, end_at_goal, settlement, stage, cost)
+            return self._play(start, goal, end_at_goal, settlement, stage, cost)
 
     def _play(self, start, goal, end_at_goal, settlement, stage, cost):
         self.check_window()
@@ -292,11 +263,27 @@ class Workshop:
         deadline = monotonic() + 18
         ticket = None
         sent = None
+        handoff_panel = None
         draining = False
+        loading = menu is not None
+        first_cards = loading
         while monotonic() < end:
             self.check_window()
-            panels = self.ui.panels()
+            try:
+                panels = self.ui.panels()
+            except TargetRuntimeError as exc:
+                # The first map load can outlast the host's cursor guard.
+                # Poll only a missing UI root, never repeat an input.
+                transient = (exc.code == "umg_root" or
+                             (exc.code == "public_host_rejected" and
+                              exc.detail.get("reason") == "COFFEE_READ_FAILED"))
+                if not (loading and transient and monotonic() < deadline):
+                    raise
+                sleep(.1)
+                continue
             kinds = {p.kind for p in panels}
+            if controls.MAIN in kinds and controls.MENU not in kinds:
+                loading = False
             result = next((p for p in panels if p.kind in (controls.RESULT, controls.FAILED)), None)
             if result and controls.MAIN in kinds:
                 report = self.finish(result)
@@ -341,10 +328,23 @@ class Workshop:
             else:
                 if view.kind == controls.EXTRAS and not ticket:
                     raise TargetRuntimeError("coffee_partial", "配料阶段缺少已确认的订单。")
+                if first_cards and view.kind == controls.BEANS:
+                    # On a cold start, cards are mounted before their click
+                    # handlers are bound. Give them one entrance animation.
+                    first_cards = False
+                    sleep(.3)
+                    self.check_window()
                 if handoff:
-                    selected = controls.select(self.target, view, goal=goal, previous=self.orders[-1][0])
+                    # The first rendered frame can still bind the previous
+                    # order's cup buttons. Give the new cards time to bind,
+                    # without waiting for the entire outgoing animation.
+                    if handoff_panel != view:
+                        handoff_panel = view
+                        sleep(.13)
+                        self.check_window()
+                    selected = controls.select(self.ui, view, goal=goal, previous=self.orders[-1][0])
                 else:
-                    selected = controls.select(self.target, view, ticket[0] if ticket else 0, goal)
+                    selected = controls.select(self.ui, view, ticket[0] if ticket else 0, goal)
                 if selected == "limit":
                     if end_at_goal:
                         self.end_peak(goal)
@@ -355,6 +355,7 @@ class Workshop:
                     sent = view.kind
                     deadline = monotonic() + 16
                     if view.kind == controls.BEANS:
+                        handoff_panel = None
                         ticket = selected
                     else:
                         if selected != ticket:

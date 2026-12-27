@@ -13,8 +13,10 @@ from plans.silver_city.src.services import coffee_controls as cc
 def task(monkeypatch):
     game = Mock()
     game.target.operation.side_effect = nullcontext
-    monkeypatch.setattr(cc, "request", Mock(return_value="188"))
-    monkeypatch.setattr(cc, "on_panel", Mock(return_value="111/111/111/111/111/111/111"))
+    game.ui.session.side_effect = lambda paid: nullcontext()
+    game.balance.return_value = "188"
+    game.targets.return_value = "111/111/111/111/111/111/111"
+    game.ui.send.side_effect = lambda op, *args: getattr(game, op)()
     t = modes.CoffeeTask(game)
     t._choose = Mock(return_value=6)
     return t
@@ -29,10 +31,11 @@ def test_all_stars_no_input(task):
     assert out["reason"] == "all_stars" and out["rounds"] == 0
     task.game.run.assert_not_called()
     task._choose.assert_not_called()
+    task.game.ui.session.assert_called_once_with(False)
 
 
 def test_rechecks_newly_unlocked_stages_and_never_claims(task):
-    cc.on_panel.side_effect = [
+    task.game.targets.side_effect = [
         "111/101/locked/locked/locked/locked/locked",
         "111/101/locked/locked/locked/locked/locked",
         "111/111/000/locked/locked/locked/locked",
@@ -52,11 +55,12 @@ def test_rechecks_newly_unlocked_stages_and_never_claims(task):
     (0, [5], 0, "insufficient_stamina"),
 ])
 def test_farm_budget_and_count(task, times, balance, expected, reason):
-    cc.request.side_effect = balance
+    task.game.balance.side_effect = balance
     task.game.run.return_value = report(fee=6)
     out = task.run("自动刷任务", stage=3, times=times, settlement="退出")
     assert out["reason"] == reason and out["claims"] == expected and out["stamina_spent"] == expected * 6
     assert task.game.run.call_count == expected
+    task.game.ui.session.assert_called_once_with(True)
     for c in task.game.run.call_args_list:
         assert c.kwargs["stage"] == 3 and c.kwargs["settlement"] == "领取" and c.kwargs["cost"] == 6
 
@@ -74,7 +78,7 @@ def test_missing_reward_stops_infinite_farm(task):
 
 
 def test_locked_level_not_started(task):
-    cc.on_panel.return_value = "111/111/111/111/111/111/locked"
+    task.game.targets.return_value = "111/111/111/111/111/111/locked"
     assert task.run("自动刷任务", stage=7)["reason"] == "locked"
     task.game.run.assert_not_called()
     task._choose.assert_not_called()
@@ -108,3 +112,28 @@ def test_cancel_stops_before_next_round(task):
     with pytest.raises(InterruptedError):
         task.run("自动刷任务", stage=3, times=0)
     task.game.run.assert_called_once()
+
+
+def test_red_price_at_zero_balance_returns_insufficient_stamina(monkeypatch, task):
+    game = task.game
+    monkeypatch.setattr(modes, "sleep", lambda _: None)
+    monkeypatch.setattr(cc, "choose_daily", Mock(return_value="理论与实践"))
+    game.ui.read.return_value = [
+        Mock(text="理论与实践"),
+        Mock(text='<img id="Icon_Stamina_IntelCenter"/><_H_Red36_A>20</>'),
+    ]
+    game.balance.return_value = "0"
+    result = modes.CoffeeTask(game).run("自动刷任务", stage=7, times=0)
+    assert result["reason"] == "insufficient_stamina" and result["cost"] == 20
+    assert result["balance"] == 0 and result["rounds"] == 0
+    game.run.assert_not_called()
+
+
+def test_ten_paid_rounds_never_continue_until_empty(task):
+    task.game.balance.return_value = "300"
+    task._choose.return_value = 20
+    task.game.run.return_value = report(fee=20)
+    result = task.run("自动刷任务", stage=7, times=10)
+    assert result["reason"] == "count_reached"
+    assert result["rounds"] == result["claims"] == task.game.run.call_count == 10
+    assert result["stamina_spent"] == 200

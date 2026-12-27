@@ -6,10 +6,9 @@ from .campaign import Campaign
 from .campaign_data import Offer, PLANET_TARGET, ROOMS
 from .env import Observation
 from .live import _error, _snapshot
-from . import live_market_query as query, live_query, market
+from . import market, public_query as wire
 from .joint import JointPolicy
 from .score import Card, Joker
-from ..virtual_pointer import PointerGesture, probe_service
 
 
 @dataclass
@@ -79,7 +78,7 @@ class LiveMarket:
         deadline = monotonic() + 3
         sent = False
         while monotonic() < deadline:
-            value = self.live._request(live_query.SCALE)
+            value = self.live._request(wire.SCALE)
             if value in ('1', '2'):
                 current = int(value)
                 if self.initial_speed is None:
@@ -89,7 +88,7 @@ class LiveMarket:
                         self.initial_speed = None
                     return
                 if not sent:
-                    self.live._request(live_query.speed(stamp, current), write=True)
+                    self.live._request(wire.speed(stamp, current), write=True)
                     sent = True
                     continue
             elif not value.startswith("wait/"):
@@ -145,7 +144,7 @@ class LiveMarket:
         deadline = monotonic() + timeout
         previous = None
         while monotonic() < deadline:
-            raw = self.live._request(query.READ)
+            raw = self.live._request(wire.MARKET)
             if not raw.startswith('wait') and raw == previous:
                 f = decode(raw)
                 if f.campaign.round_id != rid:
@@ -161,8 +160,8 @@ class LiveMarket:
         # A purchased item is visible in inventory before its button has
         # finished moving into the slot. Poll bounds before opening it.
         if op in ('joker', 'seal', 'sell', 'sell_seal', 'use'):
-            self.live._ready(query.ready(f.raw, op, slot, price))
-        self.live._request(query.click(f.raw, op, slot, price), write=True)
+            self.live._ready(wire.shop(f.raw, op, slot, price, check=True))
+        self.live._request(wire.shop(f.raw, op, slot, price), write=True)
 
     def _buy(self, f, slot):
         c = f.campaign
@@ -250,17 +249,10 @@ class LiveMarket:
         if lo == hi or not 0 <= lo < hi < len(f.campaign.jokers):
             raise _error("无效的调序位置。")
         self.live._check()
-        status = probe_service(self.live.target)
-        if status.get("ok"):
-            move = self._drag
-        elif status.get("code") == "pointer_incompatible":
-            move = self._panel_move
-        else:
-            raise _error("无法确认虚拟指针状态。")
         for j in range(hi, lo, -1):
-            f = move(f, j, j-1)
+            f = self._panel_move(f, j, j-1)
         for j in range(lo+1, hi):
-            f = move(f, j, j+1)
+            f = self._panel_move(f, j, j+1)
         return f
 
     def _panel_move(self, f, src, dst):
@@ -270,65 +262,18 @@ class LiveMarket:
             return f
         expected = before.copy()
         expected[src], expected[dst] = expected[dst], expected[src]
-        self.live._ready(query.panel_move(f.raw, src, dst))
-        self.live._request(query.panel_move(f.raw, src, dst, send=True), write=True)
+        self.live._ready(wire.move(f.raw, src, dst))
+        self.live._request(wire.move(f.raw, src, dst, send=True), write=True)
         def confirmed(updated):
             new = updated.campaign
             return (updated.stamp == f.stamp and new.offers == c.offers and new.money == c.money
                     and new.consumables == c.consumables and new.refresh_cost == c.refresh_cost
                     and list(zip(new.jokers, new.eternal, strict=True)) == expected)
         after = self.read(c.round_id, accept=confirmed, timeout=5)
-        self.live._ready(query.panel_move(after.raw, src, dst))
+        self.live._ready(wire.move(after.raw, src, dst))
         self.live.log(dict(event="drag", backend="card_panel", rid=c.round_id, src=src, dst=dst,
                            before=[j.id for j in c.jokers], after=[j.id for j in after.campaign.jokers]))
         return after
-
-    def _drag(self, f, src, dst):
-        c = f.campaign
-        target = self.live.target
-        expected = list(zip(c.jokers, c.eternal))
-        expected[src], expected[dst] = expected[dst], expected[src]
-        if expected[src] == expected[dst]:
-            return f
-        def points():
-            raw = self.live._request(query.positions(f.raw))
-            if raw.startswith("wait/"):
-                return None
-            rows = raw.split(';')
-            coords = []
-            for i, row in enumerate(rows):
-                number, jid, x, y, w, h = map(float, row.split(','))
-                if number != i+1 or jid != c.jokers[i].id or w < 4 or h < 4:
-                    raise _error("知情者位置不匹配。")
-                coords.append((round(x+w*.35),round(y+h*(.18 if i == min(src,dst) else .78))))
-            if len(coords) != len(expected) or coords[src] == coords[dst]:
-                raise _error("无法确认调序起点或终点。")
-            return coords[src], coords[dst]
-        deadline = monotonic() + 3
-        previous = None
-        while monotonic() < deadline:
-            current = points()
-            if current is not None and current == previous:
-                start, end = current
-                break
-            previous = current
-            sleep(.045)
-        else:
-            raise _error("调序位置仍在移动。")
-        pid = target.binding.pid
-        for point in (start,end):
-            self.live._check()
-            reply = PointerGesture('hit', *point).send(pid)
-            if not reply.get('ok') or not reply.get('path_count') or reply.get('modal_count'):
-                raise _error("知情者按钮被遮挡。")
-        if (start,end) != points():
-            raise _error("调序位置仍在移动。")
-        self.live._check()
-        result = PointerGesture('drag', *start, *end, duration_ms=860).send(pid)
-        self.live.log(dict(event="drag", src=src, dst=dst, handled=result.get("up_handled")))
-        return self.read(c.round_id, accept=lambda u:
-                         u.campaign.money == c.money and u.campaign.offers == c.offers and
-                         list(zip(u.campaign.jokers, u.campaign.eternal)) == expected, timeout=4)
 
     def _observation(self, s, frame):
         return Observation(**vars(s), deck_counts=frame.counts, exposed=self.exposed,

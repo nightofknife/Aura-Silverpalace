@@ -24,7 +24,7 @@ SUPPORTED_SCHEMAS = ("2026-12-27.22", "2026-12-27.23", "2026-12-27.24", "2026-12
                      "2026-12-27.26", "2026-12-27.27", "2026-12-27.28", "2026-12-27.29", "2026-12-27.30",
                      "2026-12-28.31", SCHEMA_VERSION)
 _WRITES = frozenset(("control.start", "control.update", "control.stop", "input.tap", "training.act",
-                     "ui.activate"))
+                     "coffee.act", "red_vine.act", "ui.activate"))
 
 
 def _invalid_number(_):
@@ -125,9 +125,12 @@ class PublicHost:
             raise TargetRuntimeError("public_host_closed", "The host connection is closed.")
         write = method in _WRITES
         if not write and method not in ("session.open", "session.status", "session.close", "data.batch",
-                                         "training.read"):
+                                         "training.read", "coffee.read", "red_vine.read"):
             raise ValueError("Unsupported host method.")
-        if not isfinite(timeout) or not 0 < timeout <= 2:
+        maximum = 7 if method == "coffee.act" and params.get("op") in ("start_daily", "start_peak", "heat") else 2
+        if method == "red_vine.act" and params.get("op") in ("nav_start", "nav_resume", "nav_exit", "nav_skip"):
+            maximum = 7
+        if not isfinite(timeout) or not 0 < timeout <= maximum:
             raise ValueError("Invalid host timeout.")
         rid = uuid4().hex
         msg = dict(v=1, id=rid, client_id="silver-walker", method=method, params=params)

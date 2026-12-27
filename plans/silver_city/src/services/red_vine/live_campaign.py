@@ -28,7 +28,7 @@ class LiveCampaign:
     def play(self, *, expected_level=None, continuing=False):
         live = self.live
         results = []
-        with live.target.operation():
+        with live.target.operation(), live.session():
             stamp = live._wait({'shop','opponent','run'})
             level, first = divmod(int(stamp.split('|')[2]),100)
             if expected_level is not None and (level != expected_level or (not continuing and first != 1)):
