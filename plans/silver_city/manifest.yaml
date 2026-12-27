@@ -232,6 +232,46 @@ exports:
       type: Any
       required: false
       default: null
+  - name: collect_materials
+    module: plans.silver_city.src.actions.material_actions
+    function: collect_materials
+    public: false
+    read_only: false
+    timeout: null
+    description: 采集主世界勾选的材料。数量为本次最低新增量，0 表示清采。
+    parameters:
+    - name: mistletoe
+      type: Any
+      required: false
+      default: false
+    - name: mistletoe_count
+      type: Any
+      required: false
+      default: 0
+    - name: sand
+      type: Any
+      required: false
+      default: false
+    - name: sand_count
+      type: Any
+      required: false
+      default: 0
+    - name: core
+      type: Any
+      required: false
+      default: false
+    - name: core_count
+      type: Any
+      required: false
+      default: 0
+    - name: snail
+      type: Any
+      required: false
+      default: false
+    - name: snail_count
+      type: Any
+      required: false
+      default: 0
   - name: silver_motion_state
     module: plans.silver_city.src.actions.motion_actions
     function: silver_motion_state
@@ -657,6 +697,12 @@ exports:
     description: 从咖啡工坊选关页启动。自动打关补齐三星，自动刷任务领取指定关卡奖励，峰值营业按分数或单量冲刺。游戏需失焦且未最小化。
     role: user_task
     domain: 小游戏
+  - id: collect_materials
+    title: 收集材料
+    source: tasks/collect_materials.yaml
+    description: 采集主世界勾选的材料。数量为本次最低新增量，0 表示清采。允许多捡，途中遇敌自动战斗。按 Esc 停止。
+    role: user_task
+    domain: 导航
   - id: continuous_movement
     title: 连续后台移动与训练采样
     source: tasks/continuous_movement.yaml
@@ -761,4 +807,4 @@ exports:
     domain: 导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-27T19:04:33Z'
+  generated_at: '2026-12-27T19:04:55Z'

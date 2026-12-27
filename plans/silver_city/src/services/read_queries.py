@@ -30,6 +30,12 @@ _PREFIX = (
 _SUFFIX = b"return table.concat(r)\n"
 
 
+@lru_cache(maxsize=1)
+def material_points():
+    from .material_collection import catalog
+    return tuple(catalog())
+
+
 def registered(number, extended=True):
     """Static reads only. IDs belong to this build and are never user-provided Lua."""
     if type(number) is not int or not PLAYER <= number <= UI or type(extended) is not bool:
@@ -47,6 +53,9 @@ def _registered(number, extended):
     if number == COMBAT:
         from .combat.query import READ_SOLO
         return READ_SOLO
+    if number == MATERIALS:
+        from .material_collection import query
+        return query(material_points())
     if number == UI:
         from .umg_query import command
         return command()

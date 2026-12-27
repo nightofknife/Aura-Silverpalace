@@ -1,0 +1,62 @@
+meta:
+  role: user_task
+  domain: 导航
+  title: 收集材料
+  description: 采集主世界勾选的材料。数量为本次最低新增量，0 表示清采。允许多捡，途中遇敌自动战斗。按 Esc 停止。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: mistletoe
+      title: 金枝槲寄生
+      type: boolean
+      default: false
+    - name: mistletoe_count
+      title: 金枝槲寄生最低新增量（0 清采）
+      type: number
+      strict_integer: true
+      min: 0
+      default: 0
+    - name: sand
+      title: 可回收白砂
+      type: boolean
+      default: false
+    - name: sand_count
+      title: 可回收白砂最低新增量（0 清采）
+      type: number
+      strict_integer: true
+      min: 0
+      default: 0
+    - name: core
+      title: 短效电激核心
+      type: boolean
+      default: false
+    - name: core_count
+      title: 短效电激核心最低新增量（0 清采）
+      type: number
+      strict_integer: true
+      min: 0
+      default: 0
+    - name: snail
+      title: 小罐螺
+      type: boolean
+      default: false
+    - name: snail_count
+      title: 小罐螺最低新增量（0 清采）
+      type: number
+      strict_integer: true
+      min: 0
+      default: 0
+steps:
+  gather:
+    action: collect_materials
+    params:
+      mistletoe: "{{ inputs.mistletoe }}"
+      mistletoe_count: "{{ inputs.mistletoe_count }}"
+      sand: "{{ inputs.sand }}"
+      sand_count: "{{ inputs.sand_count }}"
+      core: "{{ inputs.core }}"
+      core_count: "{{ inputs.core_count }}"
+      snail: "{{ inputs.snail }}"
+      snail_count: "{{ inputs.snail_count }}"
+returns:
+  progress: "{{ nodes.gather.output }}"
