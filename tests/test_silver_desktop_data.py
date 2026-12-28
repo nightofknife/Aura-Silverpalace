@@ -16,6 +16,8 @@ def test_desktop_navigation_inputs(tmp_path):
     inputs = {directory / name for directory, names in navigation_sources().items() for name in names}
     assert PLAN / "data/traffic/sp_ow_main.npz" in inputs
     assert PLAN / "data/terrain" / (revision + ".json.gz") in inputs
+    assert PLAN / "data/collection-atlas" / f"materials-{revision}.npz" in inputs
+    assert PLAN / "data/collection-atlas/coordinates.json" in inputs
     for name in ("walk-main.detour", "navigation-vaults.json"):
         inputs.remove(nav / name)
         copy_navigation_file(nav / name, tmp_path / name)

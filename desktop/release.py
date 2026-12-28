@@ -25,6 +25,17 @@ BUILD = ROOT/"dist/silver_city/desktop"
 VERSION = ElementTree.parse(APP/"SilverCity.csproj").findtext("./PropertyGroup/Version")
 NAME = f"白银之城助手-{VERSION}-win64"
 DEST = BUILD/NAME
+HOST_NAME = "AuraHost.exe"
+
+
+def host_source(path=None):
+    """Select only the supplied redistributable. Never search for or execute a host."""
+    source = Path(path or os.environ.get("AURA_HOST_EXE") or BUILD/"host"/HOST_NAME)
+    if source.name.casefold() != HOST_NAME.casefold():
+        raise ValueError(f"请指定 {HOST_NAME}，收到的是 {source.name}。")
+    if not source.is_file() or not source.stat().st_size:
+        raise FileNotFoundError(f"缺少配套宿主 {source}，请用 --host 指定 {HOST_NAME} 的路径。")
+    return source
 
 
 def maps():
@@ -106,6 +117,7 @@ def navigation_sources():
         data / "pc-evidence": ("pc-motion-evidence.json", "pc-velocity-curves.json.gz"),
         PLAN / "data/traffic": ("sp_ow_main.npz",),
         PLAN / "data/terrain": (revision + ".json.gz",),
+        PLAN / "data/collection-atlas": ("coordinates.json", f"materials-{revision}.npz"),
         DEFAULT_PC_NAVIGATION: (
             "navigation-index.json", "walk-main.detour", "navigation-anchors.json", "navigation-vaults.json",
             "navigation-rapid-ascents.json", "navigation-rapid-descents.json", "movement-links.json",
@@ -117,6 +129,10 @@ def navigation_sources():
 def engine():
     if (DEST/"运行库").exists():
         raise FileExistsError("请保留已有构建并选用新的空目录。")
+    # PyInstaller only logs a missing hidden import. Fail here before
+    # producing a worker that cannot open a bridge session.
+    from plans.aura_base.src.platform.windows.wgc_session import PersistentWgcSession
+    PersistentWgcSession(hwnd=0).close()
     with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
         work = Path(tmp)
         binary = compile_source(SOURCE/"learn.cpp", work/"sim.dll", shared=True, portable=True)
@@ -132,7 +148,7 @@ def engine():
                "--exclude-module", "export_chest_atlas", "--exclude-module", "tkinter",
                "--exclude-module", "PySide6", "--exclude-module", "PyQt6"]
         for name in ("config.yaml", "tasks/coffee_workshop.yaml", "tasks/red_vine.yaml", "tasks/daily_rewards.yaml",
-                     "src/services/red_vine/red_vine_joint.npz"):
+                     "tasks/collect_materials.yaml", "src/services/red_vine/red_vine_joint.npz"):
             f = PLAN/name
             cmd += ["--add-data", str(f)+os.pathsep+f.parent.relative_to(ROOT).as_posix()]
         subprocess.run([*cmd, str(ROOT/"desktop/worker.py")], check=True, cwd=ROOT)
@@ -199,29 +215,57 @@ def verify():
     assert json.loads(proc.stdout)["choices"] > 0
 
 
-def pack():
+def pack(host=None):
+    source = host_source(host)
     verify()
     shutil.copyfile(ROOT/"LICENSE", DEST/"LICENSE.txt")
     (DEST/"使用说明.txt").write_text((ROOT/"desktop/使用说明.txt").read_text("utf8"), encoding="utf-8-sig")
     path = BUILD/(NAME+".zip")
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        for child in sorted(DEST.rglob("*")):
-            if child.is_file():
+    # Publish only after the combined archive passes the integrity check.
+    with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
+        archive = Path(tmp)/path.name
+        staged = Path(tmp)/HOST_NAME
+        shutil.copyfile(source, staged)
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+            for child in sorted(DEST.rglob("*")):
+                if not child.is_file() or child == DEST/HOST_NAME:
+                    continue
                 parts = child.relative_to(DEST).parts
-                if parts[0] not in {"运行库", "地图", "白银之城助手.exe", "LICENSE.txt", "使用说明.txt",
-                                    "THIRD-PARTY-NOTICES.txt"} or child.suffix in (".log",".jsonl",".pak",".utoc",".ucas"):
+                if (parts[0] not in {"运行库", "地图", "白银之城助手.exe", "LICENSE.txt", "使用说明.txt",
+                                     "THIRD-PARTY-NOTICES.txt"}
+                        or child.suffix.lower() in (".log",".jsonl",".pak",".utoc",".ucas")
+                        or child.name.casefold() == HOST_NAME.casefold()):
                     raise ValueError(f"Unexpected release content: {child}")
                 z.write(child, child.relative_to(BUILD))
-    with zipfile.ZipFile(path) as z:
-        assert z.testzip() is None
+            z.write(staged, f"{NAME}/{HOST_NAME}")
+        with zipfile.ZipFile(archive) as z:
+            for item in ("白银之城助手.exe", HOST_NAME, "运行库/SilverWorker.exe"):
+                if not z.getinfo(f"{NAME}/{item}").file_size:
+                    raise ValueError(f"程序文件为空：{item}")
+            bad = z.testzip()
+            if bad is not None:
+                raise ValueError(f"压缩包校验失败：{bad}")
+        if source.resolve() != (DEST/HOST_NAME).resolve():
+            staged.replace(DEST/HOST_NAME)
+        archive.replace(path)
     print(path, path.stat().st_size)
+    return path
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--host", type=Path, help="配套 AuraHost.exe 文件路径，也可设置 AURA_HOST_EXE")
     parser.add_argument("steps", nargs="*", default=["maps", "engine", "gui", "pack"])
     args = parser.parse_args()
+    if "pack" in args.steps:
+        try:
+            args.host = host_source(args.host)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     DEST.mkdir(parents=True, exist_ok=True)
     for step in args.steps:
         print("Building", step, flush=True)
-        {"maps": maps, "engine": engine, "gui": gui, "pack": pack}[step]()
+        if step == "pack":
+            pack(args.host)
+        else:
+            {"maps": maps, "engine": engine, "gui": gui}[step]()

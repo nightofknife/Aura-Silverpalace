@@ -9,6 +9,78 @@ namespace Aura.SilverCity;
 
 public partial class MainWindow
 {
+    // Exercise the same controls and response handler as a live pass, without
+    // dispatching a materials request or touching a game window.
+    void VerifyMaterials()
+    {
+        static void Require(bool ok,string reason)
+        {
+            if (!ok) throw new InvalidOperationException("材料采集验证失败，"+reason);
+        }
+        Navigate("materials");
+        var defaults=ReadParameters();
+        Require(defaults.Count==8 && materialRows.Length==4 &&
+            materialRows.All(r=>defaults[r.Key] is false && defaults[r.Key+"_count"] is 0 && !r.Count.IsEnabled) &&
+            !materialStart.IsEnabled && !materialCheck.IsEnabled && !materialRefill.IsEnabled,"默认选项不符");
+        var flower=materialRows.Single(r=>r.Key=="mistletoe");
+        var sand=materialRows.Single(r=>r.Key=="sand");
+        var core=materialRows.Single(r=>r.Key=="core");
+        var snail=materialRows.Single(r=>r.Key=="snail");
+        flower.Choice.IsChecked=true;
+        foreach (var invalid in new[]{"","-1","1.5","abc","2147483648"})
+        {
+            flower.Count.Text=invalid;
+            SetBusy(true,false);
+            SetBusy(false,false);
+            Require(!materialStart.IsEnabled && !materialCheck.IsEnabled,"无效目标允许开始");
+        }
+        flower.Count.Text="4";
+        core.Choice.IsChecked=sand.Choice.IsChecked=snail.Choice.IsChecked=true;
+        core.Count.Text="6";
+        snail.Count.Text="1";
+        var args=ReadParameters();
+        Require(materialRows.All(r=>args[r.Key] is true) && args["mistletoe_count"] is 4 &&
+            args["core_count"] is 6 && args["sand_count"] is 0 && args["snail_count"] is 1 &&
+            materialCheck.IsEnabled && materialStart.IsEnabled,"多选和数量混用失败");
+        materialPreview=true;
+        foreach (var row in materialRows) row.Begin();
+        ShowMaterials(JsonSerializer.SerializeToElement(new {type="result",preview=true,message="仅检查，未执行采集",
+            materials=new {mistletoe=new {target=4,initial=10,current=10,gained=0,available=17,shortage=4,complete=false}}}));
+        Require(flower.Available.Text=="17" && flower.Gain.Text=="—" && !materialRefill.IsEnabled,"只检查被当作入包");
+        materialPreview=false;
+        foreach (var row in materialRows) row.Begin();
+        SetBusy(true,true);
+        Require(!materialForm!.IsEnabled && Stop.IsEnabled && !actions.Any(b=>b.IsEnabled),"运行时表单未锁定");
+        Navigate("log");
+        worker.Progress!("materials",JsonSerializer.SerializeToElement(new {type="progress",message="正在核对背包",
+            materials=new {core=new {target=6,initial=3,current=4,gained=1,available=23,shortage=5,complete=false}}}));
+        Navigate("materials");
+        Require(core.Gain.Text=="+1 / 6" && !materialStart.IsEnabled && !materialRefill.IsEnabled,"切页遗漏进度");
+        ShowMaterials(JsonSerializer.SerializeToElement(new {type="stopped",message="已停止",materials=new {}}));
+        SetBusy(false,false);
+        Require(materialRefill.IsEnabled && core.Refill==5 && flower.Refill==null && sand.Refill==null,
+                "停止时未沿用最后确认的缺口，或把未知进度当作清采");
+        foreach (var row in materialRows) row.Begin();
+        SetBusy(true,true);
+        ShowMaterials(JsonSerializer.SerializeToElement(new {type="error",message="采集未达标，请核对剩余目标。",
+            materials=new {
+                mistletoe=new {target=4,initial=10,current=15,gained=5,available=12,shortage=0,complete=true},
+                sand=new {target=0,initial=2,current=5,gained=3,available=4,shortage=0,complete=false},
+                core=new {target=6,initial=3,current=7,gained=4,available=20,shortage=2,complete=false},
+                snail=new {target=1,initial=0,current=1,gained=1,available=0,shortage=0,complete=true}
+            }}));
+        SetBusy(false,false);
+        Navigate("home");
+        Navigate("materials");
+        Require(flower.Gain.Text=="+5 / 4" && materialRefill.IsEnabled && core.Refill==2 &&
+            materialStatus.Text.Contains("未达标"),"切页后结果或最新缺口丢失");
+        FillMaterialShortages();
+        Require(!busy && !running && materialStart.IsEnabled && !flower.Selected && !snail.Selected &&
+            flower.Amount==4 && snail.Amount==1 && sand.Selected && sand.Amount==0 && core.Selected &&
+            core.Amount==2 && materialGainLabel.Text=="上次新增","补采未保留清采或误选已完成项");
+        Hint.Text=materialStatus.Text;
+    }
+
     // Runs only on an explicit diagnostic launch. No game requests or input.
     async Task VerifyInterface()
     {
@@ -42,6 +114,17 @@ public partial class MainWindow
                     if(id is "coffee" or "vine")selectedMode[id=="coffee"]=i;
                     if(id=="combat")currentFight=i==2;
                     Navigate(id);
+                    if (id=="materials")
+                    {
+                        var parameters=ReadParameters();
+                        await SavePage("materials-default");
+                        VerifyMaterials();
+                        modes.Add(new {id,i,parameters,refill=ReadParameters()});
+                        double width=Width;
+                        Width=MinWidth;
+                        await SavePage("materials-compact");
+                        Width=width;
+                    }
                     if (id=="rewards")
                     {
                         var parameters=ReadParameters();

@@ -24,7 +24,7 @@ public partial class MainWindow
         foreach (var (key,title,note) in new[] {
             ("daily","日常活跃奖励","先领取城中漫游已完成事项的活跃度，再领取达标的奖励。"),
             ("battle_pass","通行证奖励","先收取侦探行令纪事经验，再领已解锁的等级奖励。不会购买等级。"),
-            ("property_income","房产投资收益","城市地产会一并收取房产证券和情报收益。领取后冷却 5 分钟。")})
+            ("property_income","房产投资收益","收取房产证券和情报收益（冷却 5 分钟），另领到期派遣收益并按原阵容续派。")})
         {
             var box=new CheckBox {Content=title,IsChecked=rewardOptions.GetValueOrDefault(key,true)};
             box.Click+=(_,_)=>rewardOptions[key]=box.IsChecked==true;

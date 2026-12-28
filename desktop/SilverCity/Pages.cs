@@ -68,17 +68,17 @@ public partial class MainWindow
     }
     void BuildNav()
     {
-        void Section(string label) => Nav.Children.Add(Space(Txt(label,12,"#91B4AE"),17,14,0,6));
+        void Section(string label) => Nav.Children.Add(Space(Txt(label,12,"#91B4AE"),14,14,0,6));
         void Item(string k,string title,string glyph,bool bottom=false)
         {
             var label = Txt(title,14,"#D4E8E4");
             var icon = Glyph(glyph,16,"#B3D4CB");
             var b = Click(Row(icon,Space(label,left:13)),()=>Navigate(k));
-            b.Height=42; b.BorderThickness=new Thickness(0);
+            b.Height=39; b.BorderThickness=new Thickness(0);
             b.Padding=new Thickness(14,0,7,0);
             b.HorizontalContentAlignment=HorizontalAlignment.Left;
             menu[k]=b; navLabels[k]=label;
-            (bottom ? BottomNav : Nav).Children.Add(Space(b,bottom:3));
+            (bottom ? BottomNav : Nav).Children.Add(Space(b,bottom:2));
         }
         Item("home","首页","\uE80F");
         Item("connection","游戏连接","\uE839");
@@ -87,6 +87,7 @@ public partial class MainWindow
         Item("vine","红藤秘弈","\uE8C8");
         Section("大世界");
         Item("rewards","日常奖励收取","\uE734");
+        Item("materials","收集材料","\uE7B8");
         Item("combat","自动战斗","\uEA18");
         Item("maps","探索地图","\uE707");
         Item("pose","角色信息","\uE77B");
@@ -119,6 +120,7 @@ public partial class MainWindow
             case "vine": Game(false);break;
             case "combat": CombatPage();break;
             case "rewards": RewardsPage();break;
+            case "materials": MaterialsPage();break;
             case "maps": Maps();break;
             case "pose": Pose();break;
             case "log": Logs();break;
@@ -143,7 +145,7 @@ public partial class MainWindow
     }
     void Home()
     {
-        PageTitle("白银之城助手","在大世界收取奖励、开始历练，或自动前往咖啡工坊和红藤秘弈。");
+        PageTitle("白银之城助手","在大世界收取奖励、采集材料、开始历练，或自动前往咖啡工坊和红藤秘弈。");
         linkNote=Txt(linkMessage,13,ink);
         var connect=Pair(Space(linkNote,0,2,12),Row(
             Click("游戏连接",()=>Navigate("connection")),
@@ -157,16 +159,20 @@ public partial class MainWindow
             var detail=Space(Txt(summary,12,muted),3);
             var b = Click(Pair(Row(icon,Space(Col(Txt(title,15,ink,true),detail),left:11)),Glyph("\uE76C",12,muted)),()=>Navigate(route));
             b.Padding=new Thickness(13,13,13,13); b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-            b.SizeChanged+=(_,_)=>detail.Visibility=b.ActualWidth>=226?Visibility.Visible:Visibility.Collapsed;
+            b.SizeChanged+=(_,_)=>{
+                detail.Visibility=b.ActualWidth>=236?Visibility.Visible:Visibility.Collapsed;
+                icon.Visibility=b.ActualWidth>=205?Visibility.Visible:Visibility.Collapsed;
+            };
             b.ToolTip=summary;
             return b;
         }
-        var quick=new System.Windows.Controls.Primitives.UniformGrid {Rows=2,Columns=2};
+        var quick=new System.Windows.Controls.Primitives.UniformGrid {Rows=1,Columns=3};
         quick.Children.Add(Space(Quick("\uE734","日常奖励收取","日常、通行证与房产收益","rewards"),right:8,bottom:12));
+        quick.Children.Add(Space(Quick("\uE7B8","收集材料","按目标采集可再生材料","materials"),left:4,right:4,bottom:12));
         quick.Children.Add(Space(Quick("\uEA18","自动战斗","历练领奖与单场战斗","combat"),left:8,bottom:12));
-        quick.Children.Add(Space(Quick("\uE707","探索地图","收集点、宝箱与角色进度","maps"),right:8,bottom:12));
-        quick.Children.Add(Space(Quick("\uE81D","角色信息","坐标、朝向与镜头姿态","pose"),left:8,bottom:12));
         Add(quick);
+        Add(Two(Quick("\uE707","探索地图","收集点、宝箱与角色进度","maps"),
+                Quick("\uE81D","角色信息","坐标、朝向与镜头姿态","pose")));
         recent=Txt(lastMessage,12,muted);
         recent.TextTrimming=TextTrimming.CharacterEllipsis;recent.TextWrapping=TextWrapping.NoWrap;
         var toLog=Click("查看日志",()=>Navigate("log"));
