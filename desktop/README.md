@@ -6,7 +6,7 @@ Windows x64 的便携版由 WPF 主程序和一个私有的 Python 后台进程�
 
 ## 便携包与常驻宿主
 
-从 V0.3 之后的版本起，只需下载一个 Windows ZIP。完整解压后，`白银之城助手.exe` 和 `AuraHost.exe` 位于同一目录，仍分别运行。V0.3 发行页保留本体 ZIP 和宿主 EXE 两个附件。
+从 V0.4 起，只需下载一个 Windows ZIP。完整解压后，`白银之城助手.exe` 和 `AuraHost.exe` 位于同一目录，仍分别运行。V0.3 发行页保留本体 ZIP 和宿主 EXE 两个附件。
 
 桌面版内置 Python、.NET、Node.js 和红藤原生推理库。首页的基础桥接状态及离线环境检查不能证明每个玩法的接口均可用。咖啡工坊和红藤秘弈在启动时分别检查宿主能力。红藤续局只使用不领奖的会话。详见[咖啡工坊](../docs/coffee-workshop.md)和[红藤秘弈](../docs/red-vine.md)。
 
@@ -39,7 +39,7 @@ Windows x64 的便携版由 WPF 主程序和一个私有的 Python 后台进程�
 
 ## 构建
 
-构建使用 Python 3.13 x64、.NET 9 SDK、Visual C++ x64、Windows SDK 和 Node.js 22 x64。请从包含打包数据的 `main` 构建。原始 `V0.3` 标签的源码缺少下列数据，已发布的 Windows 便携包包含这些文件。
+构建使用 Python 3.13 x64、.NET 9 SDK、Visual C++ x64、Windows SDK 和 Node.js 22 x64。要复现本次发行，请检出 `V0.4` 标签。原始 `V0.3` 标签的源码缺少下列数据，已发布的 Windows 便携包包含这些文件。
 
 仓库的 [data 目录](../plans/silver_city/data) 已包含 PC V9 寻路网格、与网格修订号匹配的地形、`traffic/sp_ow_main.npz` 和移动配置与模型。源码寻路可直接读取 `walk-main.detour.gz` 和 `navigation-vaults.json.gz`，打包时会自动解压到运行库。若同目录有本地导出的未压缩文件，会优先使用。无需下载高清地图或复制开发目录。
 
