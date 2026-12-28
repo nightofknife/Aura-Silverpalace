@@ -1,0 +1,5 @@
+# Mesh revisions include the original anchor bytes. Keep exports byte-exact on Windows.
+extracted/pc-1.0.0.28/**/*.json -text whitespace=cr-at-eol
+extracted/pc-1.0.0.28/**/*.gz binary
+terrain/*.gz binary
+traffic/*.npz binary

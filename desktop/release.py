@@ -1,5 +1,6 @@
 """Run from the repository root with python -m desktop.release in an isolated venv."""
 import argparse
+import gzip
 import importlib.metadata as metadata
 import json
 import os
@@ -44,6 +45,15 @@ def maps():
         (folder/(name+".html")).write_text(rendered, encoding="utf8")
 
 
+def copy_navigation_file(source: Path, target: Path):
+    """Keep the installed file layout identical for exports and compressed checkouts."""
+    if source.name in {"walk-main.detour", "navigation-vaults.json"} and not source.exists():
+        with gzip.open(source.with_name(source.name + ".gz"), "rb") as src, target.open("wb") as dst:
+            shutil.copyfileobj(src, dst, 1024 * 1024)
+    else:
+        shutil.copyfile(source, target)
+
+
 def navigation(runtime):
     """Ship the same offline planner used by DailyRun, isolated from PATH and npm."""
     node = shutil.which("node.exe")
@@ -75,6 +85,14 @@ def navigation(runtime):
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([str(modules / "@esbuild/win32-x64/esbuild.exe"), worker, "--bundle", "--format=esm",
                     "--platform=node", "--target=node22", f"--outfile={output}"], cwd=viewer, check=True)
+    for directory, files in navigation_sources().items():
+        target = bundle / directory.relative_to(ROOT)
+        target.mkdir(parents=True, exist_ok=True)
+        for name in files:
+            copy_navigation_file(directory / name, target / name)
+
+
+def navigation_sources():
     data = PLAN / "data/extracted/pc-1.0.0.28"
     # The drop layer is matched to the full navigation revision. Package
     # only the active mesh's layer; never substitute a previous version.
@@ -82,7 +100,7 @@ def navigation(runtime):
     revision = index["mesh_revision"]
     if len(revision) != 64 or any(c not in "0123456789abcdef" for c in revision):
         raise ValueError("导航地图修订标识无效。")
-    sources = {
+    return {
         PLAN / "data/motion": ("route_xyz_v2.npz", "forward_v1.npz", "ground_v2.npz", "actor_v1.npz"),
         data / "motion/parsed": ("characters.json", "camera-assist.json", "curves.json"),
         data / "pc-evidence": ("pc-motion-evidence.json", "pc-velocity-curves.json.gz"),
@@ -94,11 +112,6 @@ def navigation(runtime):
             "navigation-spline-hooks.json", "navigation-fixed-hooks.json", "navigation-fixed-hooks-type2.json",
             "navigation-gaps.json", "hook-map.json"),
     }
-    for directory, files in sources.items():
-        target = bundle / directory.relative_to(ROOT)
-        target.mkdir(parents=True, exist_ok=True)
-        for name in files:
-            shutil.copyfile(directory / name, target / name)
 
 
 def engine():

@@ -1,0 +1,793 @@
+{
+  "Curve_InputAssist_Ground_PitchTargetMapping": {
+    "keys": [
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": -60.0,
+        "value": -60.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": -40.0,
+        "value": -30.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": -3.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 40.0,
+        "value": 30.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 60.0,
+        "value": 35.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "Curve_InputAssist_Ground_PitchPlayerMultiplier": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": -120.0,
+        "value": -1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 10.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": -90.0,
+        "value": 0.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 10.00555419921875,
+        "leave_tangent": 0.0,
+        "leave_weight": 10.00555419921875
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": -60.0,
+        "value": 1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 10.000222206115723,
+        "leave_tangent": 0.0,
+        "leave_weight": 40.00088882446289
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 60.0,
+        "value": 1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 40.00088882446289,
+        "leave_tangent": 0.0,
+        "leave_weight": 10.000222206115723
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 90.0,
+        "value": 0.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 10.00555419921875,
+        "leave_tangent": 0.0,
+        "leave_weight": 10.00555419921875
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 120.0,
+        "value": -1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 10.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "Curve_InputAssist_Ground_PitchResetSpeedMapping": {
+    "keys": [
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 0.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 120.0,
+        "value": 0.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 150.0,
+        "value": 10.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 10.092547416687012,
+        "leave_tangent": 0.0,
+        "leave_weight": 100.92546844482422
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 450.0,
+        "value": 30.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 100.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 700.0,
+        "value": 60.0,
+        "arrive_tangent": 0.2571428716182709,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.2571428716182709,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 800.0,
+        "value": 120.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "Curve_InputAssist_Ground_PitchDifferenceMultiplier": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": -10.0,
+        "value": 1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 38.33432388305664,
+        "leave_tangent": 0.0,
+        "leave_weight": 6.666839122772217
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 0.05000000074505806,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 10.0,
+        "value": 1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 6.666839122772217,
+        "leave_tangent": 0.0,
+        "leave_weight": 38.33432388305664
+      }
+    ]
+  },
+  "Curve_InputAssist_Ground_YawTargetMapping": {
+    "keys": [
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 0.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "Curve_InputAssist_Ground_YawResetSpeedMapping": {
+    "keys": [
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 0.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 0,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 120.0,
+        "value": 0.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 150.0,
+        "value": 20.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 10.092547416687012,
+        "leave_tangent": 0.0,
+        "leave_weight": 100.92546844482422
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 450.0,
+        "value": 90.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 100.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 700.0,
+        "value": 180.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "Curve_InputAssist_Ground_YawDifferenceMultiplier": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": -136.0,
+        "value": 0.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": -135.0,
+        "value": 1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.3333457112312317,
+        "leave_tangent": 0.0,
+        "leave_weight": 38.33475875854492
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": -20.0,
+        "value": 1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 38.33432388305664,
+        "leave_tangent": 0.0,
+        "leave_weight": 6.666839122772217
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 0.009999999776482582,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 20.0,
+        "value": 1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 6.666839122772217,
+        "leave_tangent": 0.0,
+        "leave_weight": 38.33432388305664
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 135.0,
+        "value": 1.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 38.33475875854492,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.3333457112312317
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 136.0,
+        "value": 0.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Walk_Munin": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 200.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 800.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Run_Munin": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 150.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 45.0,
+        "value": 200.0,
+        "arrive_tangent": 3.5753393173217773,
+        "arrive_weight": 0.0,
+        "leave_tangent": 3.5753393173217773,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 1300.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Sprint_Munin": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 150.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 45.0,
+        "value": 200.0,
+        "arrive_tangent": 4.28092622756958,
+        "arrive_weight": 0.0,
+        "leave_tangent": 4.28092622756958,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 1500.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Walk_Common": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 200.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 800.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Run_Common": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 150.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 45.0,
+        "value": 200.0,
+        "arrive_tangent": 2.791207790374756,
+        "arrive_weight": 0.0,
+        "leave_tangent": 2.791207790374756,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 1300.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Sprint_Common": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 150.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 45.0,
+        "value": 200.0,
+        "arrive_tangent": 4.097435474395752,
+        "arrive_weight": 0.0,
+        "leave_tangent": 4.097435474395752,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 1500.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Walk_Lisa": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 200.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 800.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Run_Lisa": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 250.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 45.0,
+        "value": 300.0,
+        "arrive_tangent": 3.5753393173217773,
+        "arrive_weight": 0.0,
+        "leave_tangent": 3.5753393173217773,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 0,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 1300.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Sprint_Lisa": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 200.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 45.0,
+        "value": 250.0,
+        "arrive_tangent": 4.28092622756958,
+        "arrive_weight": 0.0,
+        "leave_tangent": 4.28092622756958,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 1500.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Walk_Guna": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 200.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 800.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Run_Guna": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 250.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 45.0,
+        "value": 350.0,
+        "arrive_tangent": 4.89459753036499,
+        "arrive_weight": 0.0,
+        "leave_tangent": 4.89459753036499,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 1300.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  },
+  "CF_N_RotYawRate_Sprint_Guna": {
+    "keys": [
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 0.0,
+        "value": 200.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 0.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 60.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 45.29999923706055,
+        "value": 250.0,
+        "arrive_tangent": 3.2993454933166504,
+        "arrive_weight": 0.0,
+        "leave_tangent": 3.2993454933166504,
+        "leave_weight": 0.0
+      },
+      {
+        "interp_mode": 2,
+        "tangent_mode": 1,
+        "tangent_weight_mode": 0,
+        "time": 180.0,
+        "value": 1500.0,
+        "arrive_tangent": 0.0,
+        "arrive_weight": 60.0,
+        "leave_tangent": 0.0,
+        "leave_weight": 0.0
+      }
+    ]
+  }
+}

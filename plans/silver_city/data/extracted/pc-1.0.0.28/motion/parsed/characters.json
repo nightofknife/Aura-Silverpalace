@@ -1,0 +1,800 @@
+[
+  {
+    "id": 1001,
+    "internal_name": "Munin",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 150.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Munin"
+        },
+        "Run": {
+          "MaxSpeed": 450.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Munin"
+        },
+        "Sprint": {
+          "MaxSpeed": 701.0032348632812,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Munin"
+        }
+      }
+    }
+  },
+  {
+    "id": 1002,
+    "internal_name": "Hugin",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 150.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 470.3581237792969,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 700.1249389648438,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1003,
+    "internal_name": "Firtho",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 150.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 450.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 699.4368286132812,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1004,
+    "internal_name": "Alf",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 109.99714660644531,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 453.42755126953125,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 699.9937133789062,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1005,
+    "internal_name": "Grimm",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 150.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 450.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 699.9374389648438,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1006,
+    "internal_name": "Lorin",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 137.5,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 450.0000305175781,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 787.4999389648438,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1007,
+    "internal_name": "Argos",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 149.99998474121094,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 470.3581237792969,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 700.1249389648438,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1008,
+    "internal_name": "Bentham",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 145.51470947265625,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 450.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 699.4368286132812,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1009,
+    "internal_name": "Lisa",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 166.66665649414062,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Lisa"
+        },
+        "Run": {
+          "MaxSpeed": 441.4166259765625,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Lisa"
+        },
+        "Sprint": {
+          "MaxSpeed": 724.0399780273438,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Lisa"
+        }
+      }
+    }
+  },
+  {
+    "id": 1010,
+    "internal_name": "Skink",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 128.57521057128906,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 450.0000305175781,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 787.4999389648438,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1011,
+    "internal_name": "Cordelia",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 112.45581817626953,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 441.9512023925781,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 694.7368774414062,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1013,
+    "internal_name": "Susan",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 150.0004119873047,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 450.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 701.0032348632812,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1014,
+    "internal_name": "Faessy",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 111.0810775756836,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 450.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 701.0032348632812,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1016,
+    "internal_name": "Guna",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 109.99716186523438,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Guna"
+        },
+        "Run": {
+          "MaxSpeed": 453.42437744140625,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Guna"
+        },
+        "Sprint": {
+          "MaxSpeed": 699.9937744140625,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Guna"
+        }
+      }
+    }
+  },
+  {
+    "id": 1501,
+    "internal_name": "Ashley",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 150.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 450.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 699.4368286132812,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1502,
+    "internal_name": "Gratia",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 150.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 477.9696960449219,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 703.1249389648438,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1503,
+    "internal_name": "Rex",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 150.00003051757812,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 470.3581237792969,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 700.1248779296875,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1504,
+    "internal_name": "Rosy",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 129.72975158691406,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 463.6363220214844,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 661.1412353515625,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1505,
+    "internal_name": "Cynthia",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 124.99888610839844,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 454.705810546875,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 724.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1507,
+    "internal_name": "Morgane",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 249.5454559326172,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 600.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 900.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  },
+  {
+    "id": 1509,
+    "internal_name": "Tinsley",
+    "camera_assist": [
+      "camera_0"
+    ],
+    "move": {
+      "NormalMoveParamMap": {
+        "Walk": {
+          "MaxSpeed": 90.14314270019531,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Walk_Common"
+        },
+        "Run": {
+          "MaxSpeed": 453.0,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 12.0,
+          "RotationYawRate": 500.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Run_Common"
+        },
+        "Sprint": {
+          "MaxSpeed": 694.7368774414062,
+          "MaxAcceleration": 2048.0,
+          "BrakingDeceleration": 2048.0,
+          "Friction": 8.0,
+          "RotationYawRate": 600.0,
+          "bStaticRotRate": false,
+          "RotYawRateCurve": "CF_N_RotYawRate_Sprint_Common"
+        }
+      }
+    }
+  }
+]

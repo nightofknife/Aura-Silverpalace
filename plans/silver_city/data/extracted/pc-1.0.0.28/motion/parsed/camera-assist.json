@@ -1,0 +1,93 @@
+{
+  "camera_0": [
+    {
+      "CameraViewStateEnum": [
+        "ECameraViewStateForInputAssist::Locomotion",
+        "ECameraViewStateForInputAssist::Falling"
+      ],
+      "ParametersCollection": {
+        "DisablePlayerInput": false,
+        "PitchResetEnabled": true,
+        "PitchParameterCollection": {
+          "ActivePitchResetOnInitialise": false,
+          "PitchResetStickThreshold": 1.0,
+          "PitchResetStickInactiveTimeThreshold": 8.0,
+          "TargetPitchInterpolationSpeed": 4.0,
+          "PitchResetMode": "ECameraPitchResetMode::Slope",
+          "TargetPitch_SlopeMappingCurve": "Curve_InputAssist_Ground_PitchTargetMapping",
+          "PlayerVelocityPitch_RelativeYawMultiplierCurve": "Curve_InputAssist_Ground_PitchPlayerMultiplier",
+          "TargetPitch_PlayerSpeedMappingCurve": null,
+          "PitchResetSpeed_PlayerSpeedMappingCurve": "Curve_InputAssist_Ground_PitchResetSpeedMapping",
+          "PitchResetSpeedIncreaseInterpolationSpeed": 0.5,
+          "PitchResetSpeedDecreaseInterpolationSpeed": 4.0,
+          "PitchDifference_FollowSpeedMultiplierCurve": "Curve_InputAssist_Ground_PitchDifferenceMultiplier",
+          "PitchChangeInterpolationSpeed": 0.0,
+          "PitchChangeInterpolationCompletionThreshold": 0.0,
+          "ComputePitchDifference_Threshold": 0.009999999776482582,
+          "ComputeCurrentPitchChange_Threshold": 0.009999999776482582
+        },
+        "YawResetEnabled": true,
+        "YawParameterCollection": {
+          "UsePitchResetActivationParameters": true,
+          "ActiveYawResetOnInitialise": false,
+          "YawResetStickThreshold": 1.0,
+          "YawResetStickInactiveTimeThreshold": 8.0,
+          "TargetYawInterpolationSpeed": 0.0,
+          "TargetYaw_RelativeYawMappingCurve": "Curve_InputAssist_Ground_YawTargetMapping",
+          "YawResetSpeed_PlayerSpeedMappingCurve": "Curve_InputAssist_Ground_YawResetSpeedMapping",
+          "YawResetSpeedIncreaseInterpolationSpeed": 0.5,
+          "YawResetSpeedDecreaseInterpolationSpeed": 4.0,
+          "YawDifference_FollowSpeedMultiplier": "Curve_InputAssist_Ground_YawDifferenceMultiplier",
+          "YawChangeInterpolationSpeed": 4.0,
+          "YawChangeInterpolationCompletionThreshold": 0.800000011920929,
+          "ComputeYawDifference_Threshold": 0.009999999776482582,
+          "ComputeCurrentYawChange_Threshold": 0.009999999776482582
+        }
+      }
+    },
+    {
+      "CameraViewStateEnum": [
+        "ECameraViewStateForInputAssist::Sprint"
+      ],
+      "ParametersCollection": {
+        "DisablePlayerInput": false,
+        "PitchResetEnabled": true,
+        "PitchParameterCollection": {
+          "ActivePitchResetOnInitialise": true,
+          "PitchResetStickThreshold": 0.10000000149011612,
+          "PitchResetStickInactiveTimeThreshold": 2.0,
+          "TargetPitchInterpolationSpeed": 4.0,
+          "PitchResetMode": "ECameraPitchResetMode::Slope",
+          "TargetPitch_SlopeMappingCurve": "Curve_InputAssist_Ground_PitchTargetMapping",
+          "PlayerVelocityPitch_RelativeYawMultiplierCurve": "Curve_InputAssist_Ground_PitchPlayerMultiplier",
+          "TargetPitch_PlayerSpeedMappingCurve": null,
+          "PitchResetSpeed_PlayerSpeedMappingCurve": "Curve_InputAssist_Ground_PitchResetSpeedMapping",
+          "PitchResetSpeedIncreaseInterpolationSpeed": 1.0,
+          "PitchResetSpeedDecreaseInterpolationSpeed": 4.0,
+          "PitchDifference_FollowSpeedMultiplierCurve": "Curve_InputAssist_Ground_PitchDifferenceMultiplier",
+          "PitchChangeInterpolationSpeed": 0.0,
+          "PitchChangeInterpolationCompletionThreshold": 0.0,
+          "ComputePitchDifference_Threshold": 0.009999999776482582,
+          "ComputeCurrentPitchChange_Threshold": 0.009999999776482582
+        },
+        "YawResetEnabled": true,
+        "YawParameterCollection": {
+          "UsePitchResetActivationParameters": true,
+          "ActiveYawResetOnInitialise": true,
+          "YawResetStickThreshold": 0.10000000149011612,
+          "YawResetStickInactiveTimeThreshold": 2.0,
+          "TargetYawInterpolationSpeed": 0.0,
+          "TargetYaw_RelativeYawMappingCurve": "Curve_InputAssist_Ground_YawTargetMapping",
+          "YawResetSpeed_PlayerSpeedMappingCurve": "Curve_InputAssist_Ground_YawResetSpeedMapping",
+          "YawResetSpeedIncreaseInterpolationSpeed": 2.0,
+          "YawResetSpeedDecreaseInterpolationSpeed": 4.0,
+          "YawDifference_FollowSpeedMultiplier": "Curve_InputAssist_Ground_YawDifferenceMultiplier",
+          "YawChangeInterpolationSpeed": 4.0,
+          "YawChangeInterpolationCompletionThreshold": 0.800000011920929,
+          "ComputeYawDifference_Threshold": 0.009999999776482582,
+          "ComputeCurrentYawChange_Threshold": 0.009999999776482582
+        }
+      }
+    }
+  ]
+}

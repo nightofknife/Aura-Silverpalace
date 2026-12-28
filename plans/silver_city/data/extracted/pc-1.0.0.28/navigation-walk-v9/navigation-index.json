@@ -1,0 +1,800 @@
+{
+  "map_id": "SP_OW_Main",
+  "map_version": "1.0.0.28",
+  "mesh_revision": "fc6be2b23725b20325d03282836c43d7ac537f0a3db3606aed85ffe3e66d9d61",
+  "coverage_complete": false,
+  "evidence": "reconstructed_collision",
+  "default_route_style": "stable",
+  "stable_path_revision": 3,
+  "step_contact_count": 18,
+  "step_barriers": {
+    "sha256": "5fc5088f5ef214b3d34024c03dce5b5716e30062419e017acd284690694af150",
+    "segments": 17,
+    "added_triangles": 34,
+    "binary_sha256": "ad4ea57f8011ab30b1c839fe07121f1a2ca93e7a9ea250de6ad76d32949e38e3",
+    "base_detour_sha256": "26eaff46557abf270bd87ec8cac94ea7fc1f7efbac0b9acaa8993dfcddcf06d7",
+    "stage_sha256": "368f80991dc7bb4c1c9918b8b19cef8a1a72b8d1527f7a7491bf4770848c9a1a"
+  },
+  "support_surfaces": {
+    "sha256": "b01e01ec9981e48b114f1409fa3816c9a8f52cdf052b82c5833cd257fa68bab2",
+    "triangles": 2,
+    "instances": [
+      {
+        "key": "5YLHH1HKYZAJT9QB49SUSHKS9/127430",
+        "placement": 535828,
+        "measured_hits": 42,
+        "samples": 49,
+        "triangles": 2
+      }
+    ],
+    "binary_sha256": "ad2a4f3558f4a2afdfb7b12ba3712525b919435e9d442c66c66cdb06d0c4e9c4"
+  },
+  "plane_supports": {
+    "sha256": "dd56617f308d31c7955e42597e3d2050df8f051ebbdcaefa0a952763e15d1fe1",
+    "evidence": "static PC collision, not field measurements",
+    "scanned_cells": 667,
+    "counts": {
+      "static_candidate": 1403,
+      "batch_candidate": 2002,
+      "inclined_or_skewed": 875,
+      "already_surveyed": 1
+    },
+    "rejected": {
+      "outside_strip_width": 1339,
+      "unverified_adjacent_floor": 1694,
+      "no_confirmed_strip_gap": 230
+    },
+    "instances": 142,
+    "triangles": 284,
+    "selection_sha256": "6e7a4065d79fdfcb6028e204b0d8018ad9ba9a477cf74aec70c69210449b5b5e",
+    "binary_sha256": "6f492e989de0bc2c646d84ef154713e72216eadbb1f912d70035b320ccdf4384",
+    "combined_sha256": "dc41f940934616df058b99756b802f4b37455d997fef18c0f3d7bd5fdbf729ce"
+  },
+  "prop_reserves": {
+    "sha256": "69a9d08a33d1c67fdc0f5b877564ce067b5fa4f2749c894cb890676efb16bcc1",
+    "source_mesh_revision": "873a09c07548cff0120d3bb4e91b8be541e407b6da53323032953aece1118441",
+    "binary_sha256": "4684f1b812d51526e0a256f9c45f9ef9027c1573415469a527d58bf37631f8f6",
+    "triangles": 48,
+    "placements": 4,
+    "parts": [
+      {
+        "placement": 124535,
+        "solid_index": 228743,
+        "support": 3950524,
+        "ground_cm": 35167.91687011719,
+        "height_cm": 56.606167482715364,
+        "expanded_cm": 7.000000000000001,
+        "triangles": 12
+      },
+      {
+        "placement": 491368,
+        "solid_index": 862300,
+        "support": 3950522,
+        "ground_cm": 35167.91687011719,
+        "height_cm": 54.000000000002046,
+        "expanded_cm": 7.000000000000001,
+        "triangles": 12
+      },
+      {
+        "placement": 491379,
+        "solid_index": 862320,
+        "support": 3950522,
+        "ground_cm": 35167.91687011719,
+        "height_cm": 54.000000000002046,
+        "expanded_cm": 7.000000000000001,
+        "triangles": 12
+      },
+      {
+        "placement": 1001411090002,
+        "solid_index": 13710,
+        "support": 5002136,
+        "ground_cm": 34963.22937011719,
+        "height_cm": 54.000000000002046,
+        "expanded_cm": 7.000000000000001,
+        "triangles": 4
+      },
+      {
+        "placement": 1001411090002,
+        "solid_index": 13711,
+        "support": 5002136,
+        "ground_cm": 34963.22937011719,
+        "height_cm": 54.000000000002046,
+        "expanded_cm": 7.000000000000001,
+        "triangles": 4
+      },
+      {
+        "placement": 1001411090002,
+        "solid_index": 13712,
+        "support": 5002136,
+        "ground_cm": 34963.22937011719,
+        "height_cm": 54.000000000002046,
+        "expanded_cm": 7.000000000000001,
+        "triangles": 4
+      }
+    ]
+  },
+  "map_packages": 16884,
+  "scan_errors": 0,
+  "partition_cells": {
+    "Near": {
+      "no_decoded_placement": 1637,
+      "has_placement": 1054
+    },
+    "MainGrid": {
+      "has_placement": 3195,
+      "no_decoded_placement": 2776
+    },
+    "Middle": {
+      "has_placement": 1378,
+      "no_decoded_placement": 2119
+    },
+    "ProbeGINight": {
+      "no_decoded_placement": 1486
+    },
+    "ProbeGI": {
+      "no_decoded_placement": 1486
+    },
+    "HLOD0_64m_399m": {
+      "no_decoded_placement": 1083
+    },
+    "ProjectionMask": {
+      "no_decoded_placement": 270
+    },
+    "SewerEntrance": {
+      "no_decoded_placement": 59,
+      "has_placement": 42
+    },
+    "FoliageLarge": {
+      "has_placement": 51
+    },
+    "AndLogicOperator": {
+      "has_placement": 90,
+      "no_decoded_placement": 5
+    },
+    "HLOD1_256m_599m": {
+      "no_decoded_placement": 98
+    },
+    "ProbeGIUnderground": {
+      "no_decoded_placement": 52
+    }
+  },
+  "terrain_exports": {
+    "PCGLandscapeCache": 32
+  },
+  "unavailable_files": 0,
+  "unreadable_indexes": 0,
+  "missing_pak_inputs": 0,
+  "unreadable_paks": 0,
+  "missing_mesh_packages": 0,
+  "unresolved_collision_payloads": 2360,
+  "component_parse_issues": 0,
+  "regular_missing_mesh_references": 0,
+  "regular_without_decoded_shapes": 3624,
+  "destructibles": {
+    "state": "intact_assumed",
+    "worlds": 16,
+    "partitions": 80,
+    "groups": 603,
+    "singles": 360,
+    "instances": 6752,
+    "included": 6419,
+    "excluded": 333,
+    "outside_world": 123,
+    "templates": 17,
+    "sha256": "a1314e0f80cf56e31adcb617854a4856aef7346886676fe84d044652fdda3bfe"
+  },
+  "fastgeo_components": 180104,
+  "fastgeo_counts": {
+    "batch_records": 149671,
+    "instance_transforms": 1637190,
+    "ConvexElems": 1003271,
+    "BoxElems": 197662,
+    "ChaosTriangleMesh": 17297,
+    "instanced_fastgeo_components": 96002,
+    "instanced_placements": 620503,
+    "SphylElems": 20320,
+    "rejected_placements": 3,
+    "empty_containers": 10,
+    "unverified_header_markers": 2,
+    "SphereElems": 31,
+    "pawn_nonblocking": 27044,
+    "no_query": 49020,
+    "recovered": 180104,
+    "no_valid_triangle_or_convex_payload": 24174,
+    "nonblocking_profile": 3
+  },
+  "tile_audit": {
+    "columns": 59,
+    "rows": 72,
+    "with_input": 2018,
+    "with_walk": 1893,
+    "max_input_faces": 72918,
+    "max_polys": 1413,
+    "tile_width_m": 50.40000021457672,
+    "border_cells": 9,
+    "warnings": 596,
+    "vertical": {
+      "mode": "tile",
+      "global_cells": 19166,
+      "limit": 8190,
+      "max_cells": 8073,
+      "split": [],
+      "empty_bands": 0
+    },
+    "incremental": {
+      "parent_detour_sha256": "07407fee826ae35eb8626cf6cd5a7d074b31301c3873fd18e1d72d0faf28dca9",
+      "added_sha256": "dc41f940934616df058b99756b802f4b37455d997fef18c0f3d7bd5fdbf729ce",
+      "triangles": 332,
+      "rebuilt": [
+        [
+          32,
+          8
+        ],
+        [
+          31,
+          10
+        ],
+        [
+          27,
+          14
+        ],
+        [
+          28,
+          18
+        ],
+        [
+          32,
+          18
+        ],
+        [
+          33,
+          18
+        ],
+        [
+          23,
+          19
+        ],
+        [
+          29,
+          19
+        ],
+        [
+          32,
+          19
+        ],
+        [
+          33,
+          19
+        ],
+        [
+          34,
+          19
+        ],
+        [
+          35,
+          19
+        ],
+        [
+          36,
+          19
+        ],
+        [
+          38,
+          19
+        ],
+        [
+          39,
+          19
+        ],
+        [
+          23,
+          20
+        ],
+        [
+          25,
+          20
+        ],
+        [
+          29,
+          20
+        ],
+        [
+          33,
+          20
+        ],
+        [
+          34,
+          20
+        ],
+        [
+          35,
+          20
+        ],
+        [
+          38,
+          20
+        ],
+        [
+          40,
+          20
+        ],
+        [
+          31,
+          21
+        ],
+        [
+          37,
+          21
+        ],
+        [
+          38,
+          21
+        ],
+        [
+          25,
+          22
+        ],
+        [
+          30,
+          22
+        ],
+        [
+          39,
+          22
+        ],
+        [
+          40,
+          22
+        ],
+        [
+          28,
+          23
+        ],
+        [
+          29,
+          23
+        ],
+        [
+          36,
+          23
+        ],
+        [
+          38,
+          23
+        ],
+        [
+          41,
+          23
+        ],
+        [
+          35,
+          24
+        ],
+        [
+          36,
+          24
+        ],
+        [
+          41,
+          24
+        ],
+        [
+          42,
+          24
+        ],
+        [
+          26,
+          25
+        ],
+        [
+          41,
+          25
+        ],
+        [
+          36,
+          26
+        ],
+        [
+          37,
+          26
+        ],
+        [
+          38,
+          26
+        ],
+        [
+          39,
+          26
+        ],
+        [
+          44,
+          26
+        ],
+        [
+          37,
+          27
+        ],
+        [
+          38,
+          27
+        ],
+        [
+          31,
+          28
+        ],
+        [
+          32,
+          28
+        ],
+        [
+          37,
+          28
+        ],
+        [
+          38,
+          28
+        ],
+        [
+          39,
+          28
+        ],
+        [
+          40,
+          28
+        ],
+        [
+          42,
+          28
+        ],
+        [
+          34,
+          29
+        ],
+        [
+          35,
+          29
+        ],
+        [
+          36,
+          29
+        ],
+        [
+          37,
+          29
+        ],
+        [
+          39,
+          29
+        ],
+        [
+          40,
+          29
+        ],
+        [
+          42,
+          29
+        ],
+        [
+          22,
+          30
+        ],
+        [
+          33,
+          30
+        ],
+        [
+          39,
+          30
+        ],
+        [
+          40,
+          30
+        ],
+        [
+          29,
+          31
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          32,
+          31
+        ],
+        [
+          46,
+          31
+        ],
+        [
+          17,
+          32
+        ],
+        [
+          22,
+          32
+        ],
+        [
+          29,
+          32
+        ],
+        [
+          31,
+          32
+        ],
+        [
+          42,
+          32
+        ],
+        [
+          43,
+          32
+        ],
+        [
+          47,
+          32
+        ],
+        [
+          20,
+          33
+        ],
+        [
+          22,
+          33
+        ],
+        [
+          29,
+          33
+        ],
+        [
+          51,
+          33
+        ],
+        [
+          25,
+          34
+        ],
+        [
+          31,
+          34
+        ],
+        [
+          34,
+          34
+        ],
+        [
+          40,
+          34
+        ],
+        [
+          18,
+          35
+        ],
+        [
+          19,
+          35
+        ],
+        [
+          20,
+          35
+        ],
+        [
+          31,
+          35
+        ],
+        [
+          19,
+          36
+        ],
+        [
+          20,
+          36
+        ],
+        [
+          23,
+          36
+        ],
+        [
+          25,
+          36
+        ],
+        [
+          47,
+          36
+        ],
+        [
+          24,
+          37
+        ],
+        [
+          25,
+          37
+        ],
+        [
+          27,
+          37
+        ],
+        [
+          35,
+          37
+        ],
+        [
+          39,
+          37
+        ],
+        [
+          40,
+          37
+        ],
+        [
+          45,
+          37
+        ],
+        [
+          27,
+          38
+        ],
+        [
+          32,
+          38
+        ],
+        [
+          33,
+          38
+        ],
+        [
+          34,
+          38
+        ],
+        [
+          39,
+          38
+        ],
+        [
+          51,
+          38
+        ],
+        [
+          23,
+          39
+        ],
+        [
+          24,
+          39
+        ],
+        [
+          25,
+          39
+        ],
+        [
+          26,
+          39
+        ],
+        [
+          27,
+          39
+        ],
+        [
+          31,
+          39
+        ],
+        [
+          32,
+          39
+        ],
+        [
+          33,
+          39
+        ],
+        [
+          34,
+          39
+        ],
+        [
+          35,
+          39
+        ],
+        [
+          42,
+          39
+        ],
+        [
+          44,
+          39
+        ],
+        [
+          45,
+          39
+        ],
+        [
+          46,
+          39
+        ],
+        [
+          30,
+          40
+        ],
+        [
+          31,
+          40
+        ],
+        [
+          34,
+          40
+        ],
+        [
+          40,
+          40
+        ],
+        [
+          42,
+          40
+        ],
+        [
+          44,
+          40
+        ],
+        [
+          45,
+          40
+        ],
+        [
+          49,
+          40
+        ],
+        [
+          53,
+          40
+        ],
+        [
+          29,
+          41
+        ],
+        [
+          32,
+          41
+        ],
+        [
+          40,
+          41
+        ],
+        [
+          45,
+          41
+        ],
+        [
+          51,
+          41
+        ]
+      ],
+      "reused": 1758,
+      "padding_m": 0.632000002682209,
+      "diagnostics_scope": "Warnings, vertical bands and border adjustments refer to the rebuilt tiles."
+    },
+    "densest": {
+      "x": 24,
+      "y": 40,
+      "polys": 1413
+    },
+    "maxTiles": 2048,
+    "maxPolys": 2048,
+    "borders": {
+      "adjusted": 2718,
+      "maximum_change_cm": 0.01220703125
+    }
+  },
+  "collision_triangles": 21798639,
+  "walk_triangles": 2860343,
+  "agent": {
+    "height_m": 1.92,
+    "radius_m": 0.42000000000000004,
+    "max_step_m": 0.44999999999999996,
+    "slope_degrees": 44
+  },
+  "configured_links": 470,
+  "anchored_links": 407,
+  "geometric_links": 202,
+  "anchored_geometric_links": 0,
+  "other_candidates": 841,
+  "live_verified_links": 0
+}
