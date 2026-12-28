@@ -1,0 +1,31 @@
+meta:
+  role: user_task
+  domain: 角色
+  title: 养成规划
+  description: 仅 execute 使用库存养成。设置古董币预算后可购买缺料，补币另需空闲行程预算。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: mode
+      title: 模式（inspect 查询、plan 计算、save 保存、preview 预览、execute 实际消耗）
+      type: string
+      default: inspect
+      enum: [inspect, plan, save, preview, execute]
+    - name: goals
+      title: 角色ID=目标等级，空格分隔，优先级从高到低。留空使用已保存计划
+      type: string
+      default: ""
+    - {name: max_coins, title: 本次购买古董币上限（0 禁用）, type: number, strict_integer: true, min: 0, default: 0}
+    - {name: max_stamina, title: 补币空闲行程上限（0 不开局）, type: number, strict_integer: true, min: 0, default: 0}
+    - {name: coin_source, title: 补币来源（自动、咖啡或红藤）, type: string, enum: [auto, coffee, red_vine], default: auto}
+steps:
+  growth:
+    action: growth_plan
+    params:
+      mode: "{{ inputs.mode }}"
+      goals: "{{ inputs.goals }}"
+      max_coins: "{{ inputs.max_coins }}"
+      max_stamina: "{{ inputs.max_stamina }}"
+      coin_source: "{{ inputs.coin_source }}"
+returns:
+  progress: "{{ nodes.growth.output }}"

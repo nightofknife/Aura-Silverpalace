@@ -34,6 +34,16 @@ def test_all_stars_no_input(task):
     task.game.ui.session.assert_called_once_with(False)
 
 
+def test_coin_farm_price_cap_and_failed_round(task):
+    assert task.run("自动刷任务", single_cost=4)["reason"] == "cost_changed"
+    task.game.run.assert_not_called()
+    task._choose.return_value = 4
+    task.game.run.return_value = report(passed=False)
+    result = task.run("自动刷任务", single_cost=4)
+    assert result["reason"] == "reward_unavailable" and result["rounds"] == 1
+    assert task.game.run.call_count == 1
+
+
 def test_rechecks_newly_unlocked_stages_and_never_claims(task):
     task.game.targets.side_effect = [
         "111/101/locked/locked/locked/locked/locked",

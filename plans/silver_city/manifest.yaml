@@ -164,6 +164,26 @@ exports:
       type: Any
       required: false
       default: false
+  - name: convert_materials
+    module: plans.silver_city.src.actions.convert_materials_actions
+    function: convert_materials
+    public: false
+    read_only: false
+    timeout: null
+    description: 从大世界进入材料转化，按新增数量预览或消耗标准聚合原液。
+    parameters:
+    - name: targets
+      type: Any
+      required: false
+      default: ''
+    - name: preview
+      type: Any
+      required: false
+      default: true
+    - name: budget
+      type: Any
+      required: false
+      default: ''
   - name: dungeon_navigation
     module: plans.silver_city.src.actions.dungeon_actions
     function: dungeon_navigation
@@ -212,6 +232,34 @@ exports:
       type: Any
       required: false
       default: false
+  - name: growth_plan
+    module: plans.silver_city.src.actions.growth_actions
+    function: growth_plan
+    public: false
+    read_only: false
+    timeout: 3600
+    description: 读取角色与仓库，按优先级规划或使用现有材料升级和突破。
+    parameters:
+    - name: mode
+      type: Any
+      required: false
+      default: inspect
+    - name: goals
+      type: Any
+      required: false
+      default: ''
+    - name: max_coins
+      type: Any
+      required: false
+      default: 0
+    - name: max_stamina
+      type: Any
+      required: false
+      default: 0
+    - name: coin_source
+      type: Any
+      required: false
+      default: auto
   - name: silver_info_status
     module: plans.silver_city.src.actions.info_actions
     function: silver_info_status
@@ -584,6 +632,54 @@ exports:
       type: Any
       required: false
       default: false
+  - name: growth_resources
+    module: plans.silver_city.src.actions.resource_actions
+    function: growth_resources
+    public: false
+    read_only: false
+    timeout: 3600
+    description: 按物品新增量调用日常奖励、采集或材料历练，默认只预览。
+    parameters:
+    - name: source
+      type: Any
+      required: false
+      default: daily_rewards
+    - name: targets
+      type: Any
+      required: false
+      default: ''
+    - name: target_xp
+      type: Any
+      required: false
+      default: 0
+    - name: preview
+      type: Any
+      required: false
+      default: true
+    - name: max_energy
+      type: Any
+      required: false
+      default: 0
+    - name: reserve_energy
+      type: Any
+      required: false
+      default: 0
+    - name: difficulty
+      type: Any
+      required: false
+      default: 0
+    - name: daily
+      type: Any
+      required: false
+      default: true
+    - name: battle_pass
+      type: Any
+      required: false
+      default: true
+    - name: property_income
+      type: Any
+      required: false
+      default: true
   - name: daily_rewards
     module: plans.silver_city.src.actions.reward_actions
     function: daily_rewards
@@ -608,6 +704,54 @@ exports:
       type: Any
       required: false
       default: false
+  - name: shop_exchange
+    module: plans.silver_city.src.actions.shop_exchange_actions
+    function: shop_exchange
+    public: false
+    read_only: false
+    timeout: 3600
+    description: 预览或用指定预算内的古董币兑换目标物品。
+    parameters:
+    - name: targets
+      type: Any
+      required: false
+      default: ''
+    - name: preview
+      type: Any
+      required: false
+      default: true
+    - name: budget
+      type: Any
+      required: false
+      default: ''
+    - name: max_stamina
+      type: Any
+      required: false
+      default: 0
+    - name: coin_source
+      type: Any
+      required: false
+      default: auto
+  - name: synthesize_materials
+    module: plans.silver_city.src.actions.synthesize_materials_actions
+    function: synthesize_materials
+    public: false
+    read_only: false
+    timeout: 3600
+    description: 按本次净新增量逐级合成材料，默认只预览。
+    parameters:
+    - name: targets
+      type: Any
+      required: false
+      default: ''
+    - name: preview
+      type: Any
+      required: false
+      default: true
+    - name: budget
+      type: Any
+      required: false
+      default: ''
   - name: silver_tab_status
     module: plans.silver_city.src.actions.tab_actions
     function: silver_tab_status
@@ -709,6 +853,12 @@ exports:
     description: 连续执行方向、步态和视角操作，记录实际位移、速度和输入事件，结束后核对停稳。
     role: user_tool
     domain: 导航
+  - id: convert_materials
+    title: 材料转化
+    source: tasks/convert_materials.yaml
+    description: 从大世界进入合成页，将标准聚合原液按 1 比 1 转化为精馏原液。关闭预览会实际消耗材料。
+    role: user_task
+    domain: 角色
   - id: daily_preparation
     title: 日常筹备
     source: tasks/daily_preparation.yaml
@@ -739,6 +889,18 @@ exports:
     description: 默认用 W、步态和双轴镜头沿可走的路线移动，途中自动回线。只判定终点到达，另报停稳位置及可选的终点视角。
     role: user_tool
     domain: 导航
+  - id: growth_plan
+    title: 养成规划
+    source: tasks/growth_plan.yaml
+    description: 仅 execute 使用库存养成。设置古董币预算后可购买缺料，补币另需空闲行程预算。
+    role: user_task
+    domain: 角色
+  - id: growth_resources
+    title: 养成资源获取
+    source: tasks/growth_resources.yaml
+    description: 从大世界领取免费奖励、采集或挑战材料副本。默认只预览，实际历练须设置精力预算。
+    role: user_task
+    domain: 角色
   - id: potential_exploration
     title: 潜质探索
     source: tasks/potential_exploration.yaml
@@ -751,6 +913,12 @@ exports:
     description: 从红藤秘弈活动页开始，可开启自动续打直到打满当前关卡。只有领奖模式消耗空闲行程。游戏需失焦且未最小化。
     role: user_task
     domain: 小游戏
+  - id: shop_exchange
+    title: 内幕交换
+    source: tasks/shop_exchange.yaml
+    description: 从大世界进入内幕交换，按物品 ID 和最低新增量整份兑换。默认只预览。关闭预览时必须指定古董币预算。
+    role: user_task
+    domain: 角色
   - id: silver_info_pose
     title: 角色信息 - 坐标与镜头
     source: tasks/silver_info_pose.yaml
@@ -793,6 +961,12 @@ exports:
     description: 仅限已确认同层、无遮挡的短直路。输入目标脚底 XYZ 厘米。后台执行后检查 position_ok，未包含地图选路或动态避障。
     role: user_tool
     domain: 导航
+  - id: synthesize_materials
+    title: 材料合成
+    source: tasks/synthesize_materials.yaml
+    description: 从大世界进入合成页，按本次净新增量逐级合成同系列材料。仅关闭预览才消耗库存。
+    role: user_task
+    domain: 角色
   - id: technique_training
     title: 手法积累
     source: tasks/technique_training.yaml
@@ -807,4 +981,4 @@ exports:
     domain: 导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-27T19:04:55Z'
+  generated_at: '2026-12-28T05:48:24Z'

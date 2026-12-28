@@ -27,17 +27,18 @@ from .movement_controller import Move, MovementController
 @service_info(alias="bridge_adapter", public=False, singleton=True,
               description="白银之城窗口取帧、后台移动与镜头、虚拟指针、后台按钮、按键和可选的手柄操作")
 class SilverCityBridgeAdapter:
-    def open_session(self, resolved_config: ResolvedRuntimeConfig):
+    def open_session(self, resolved_config: ResolvedRuntimeConfig, *, route_keys=None):
         config = resolved_config.target
         if config.visibility_recovery.enabled or not config.require_visible:
             raise TargetRuntimeError("bridge_target_invalid", "A visible window without recovery is required.")
         target = SilverCityWindow.create(config)
         capture = WindowsWgcCaptureBackend(target, resolved_config.capture.provider_options("windows"))
-        return SilverCitySession(target, capture, resolved_config)
+        return SilverCitySession(target, capture, resolved_config, route_keys=route_keys)
 
 
 class SilverCitySession:
-    def __init__(self, target: SilverCityWindow, capture: WindowsWgcCaptureBackend, config: ResolvedRuntimeConfig):
+    def __init__(self, target: SilverCityWindow, capture: WindowsWgcCaptureBackend, config: ResolvedRuntimeConfig,
+                 *, route_keys=None):
         self.target = target
         self._capture = capture
         self._lock = RLock()
@@ -59,7 +60,9 @@ class SilverCitySession:
         self._poco_guard = config.input.windows.get("poco_button_guard") is True
         self._buttons = None
         self._input_error = TargetRuntimeError("bridge_read_only", "Background keyboard is disabled.")
-        if config.input.windows.get("background_keyboard") is True:
+        if route_keys is not None:
+            self._keyboard = route_keys
+        elif config.input.windows.get("background_keyboard") is True:
             try:
                 self._keyboard = BackgroundKeyboard(
                     target, config.input.windows.get("key_hold_ms", 100), config.input.key_interval_ms

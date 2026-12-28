@@ -1,0 +1,33 @@
+meta:
+  role: user_task
+  domain: 角色
+  title: 内幕交换
+  description: 从大世界进入内幕交换，按物品 ID 和最低新增量整份兑换。默认只预览。关闭预览时必须指定古董币预算。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: targets
+      type: string
+      title: '目标物品 ID 和本次最低新增量，例如 {"11201002":2,"1":10001}'
+      default: ""
+    - name: budget
+      type: string
+      title: '古董币总预算，例如 {"21100008":1600}，仅预览可留空'
+      default: ""
+    - name: preview
+      type: boolean
+      title: 只预览
+      default: true
+    - {name: max_stamina, title: 补币空闲行程上限（0 不开局）, type: number, strict_integer: true, min: 0, default: 0}
+    - {name: coin_source, title: 补币来源（自动、咖啡或红藤）, type: string, enum: [auto, coffee, red_vine], default: auto}
+steps:
+  exchange:
+    action: shop_exchange
+    params:
+      targets: "{{ inputs.targets }}"
+      budget: "{{ inputs.budget }}"
+      preview: "{{ inputs.preview }}"
+      max_stamina: "{{ inputs.max_stamina }}"
+      coin_source: "{{ inputs.coin_source }}"
+returns:
+  progress: "{{ nodes.exchange.output }}"

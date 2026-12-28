@@ -91,7 +91,12 @@ def _model(group):
 
 
 def inspect(group):
-    return guide._line(_model(group) + " return snapshot() or 'X/model'")
+    cold = """
+local d=modules.BigMonthCard and modules.BigMonthCard.SubSystems.Data
+if d and d.BigMonthCardPeriodInfo and d.BigMonthCardPeriodInfo.period_id
+ and type(d.BigMonthCardInfo)=='table' and not next(d.BigMonthCardInfo) then return 'unloaded' end
+""" if group == "battle_pass" else ""
+    return guide._line(_model(group) + cold + " return snapshot() or 'X/model'")
 
 
 # Resolve the current binding instead of assuming a particular letter for BattlePass.
@@ -163,10 +168,31 @@ end
 if items then
  if page=='world' or page=='menu' or page=='guide'
   or items.z<selected.z or (items.z==selected.z and items.rank<=selected.rank) then return 'X/popup' end
- return 'items'
+ selected,w,page=items,items.widget,'items'
 end
 """
 PAGE = guide._line(_PAGE + " return page")
+
+
+def close(page):
+    """Only close the matched page through its own close control."""
+    if page not in (*GROUPS, "events", "items", "menu", "guide"):
+        raise ValueError("Unknown reward page")
+    return guide._line(_PAGE + umg._OBTAIN_EXIT + f" if page~='{page}' then return 'X/page' end " + """
+local button
+if page=='items' then
+ button=obtainExit(w)
+else
+ local name=page=='menu' and 'UMG_Common_Top_OnlyClose' or 'UMG_Common_Top'
+ local top=selected.widget:GetWidgetFromName(name)
+ local group=top and top:GetWidgetFromName(page=='menu' and 'UMG_Common_Btn_CloseGroup' or 'WBP_Common_Btn_CloseGroup')
+ button=group and group.Btn_ClickArea
+end
+if not button or not button:IsVisible() or not button:GetIsEnabled() or button:GetVisibility()~=0
+ or not button:IsA(UE.UButton:StaticClass()) then return 'X/close' end
+button.OnClicked:Broadcast()
+return 'sent'
+""")
 OPEN_DAILY = guide._line(_PAGE + """
 if page~='guide' then return 'X/changed' end
 local mod=_SP.ModuleManager.CurrentModule.SubModules.DetectiveGuide
