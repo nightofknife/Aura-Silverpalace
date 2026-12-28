@@ -2,7 +2,7 @@ meta:
   role: user_task
   domain: 导航
   title: 收集材料
-  description: 采集主世界勾选的材料。数量为本次最低新增量，0 表示清采。允许多捡，途中遇敌自动战斗。按 Esc 停止。
+  description: 多选主世界可再生材料。每种填本次最低新增量，填 0 遍历可达点。允许多捡，按背包增量核对。遇敌自动战斗，按 Esc 停止。
   entry_point: true
   concurrency: exclusive
   inputs:
@@ -46,6 +46,10 @@ meta:
       strict_integer: true
       min: 0
       default: 0
+    - name: preview
+      title: 只检查背包和可采点，不移动或拾取
+      type: boolean
+      default: false
 steps:
   gather:
     action: collect_materials
@@ -58,5 +62,6 @@ steps:
       core_count: "{{ inputs.core_count }}"
       snail: "{{ inputs.snail }}"
       snail_count: "{{ inputs.snail_count }}"
+      preview: "{{ inputs.preview }}"
 returns:
   progress: "{{ nodes.gather.output }}"

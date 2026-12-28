@@ -4,13 +4,27 @@
 
 Windows x64 的便携版由 WPF 主程序和一个私有的 Python 后台进程组成。入口在 [MainWindow.xaml](SilverCity/MainWindow.xaml)，界面用 [WorkerClient](SilverCity/WorkerClient.cs) 通过标准输入输出传递每行一条的 JSON 消息。[后台入口](worker.py)只接受列出的操作，直接复用咖啡、红藤、战斗和历练服务。项目已有的本机桥接是实机功能的前提。
 
-## V0.3 与常驻宿主
+## 便携包与常驻宿主
 
-助手本体和常驻宿主独立分发。桌面版内置 Python、.NET、Node.js 和红藤原生推理库。首页的基础桥接状态及离线环境检查不能证明每个玩法的接口均可用。咖啡工坊和红藤秘弈在启动时分别检查宿主能力。红藤续局只使用不领奖的会话。详见[咖啡工坊](../docs/coffee-workshop.md)和[红藤秘弈](../docs/red-vine.md)。
+从 V0.4 起，只需下载一个 Windows ZIP。完整解压后，`白银之城助手.exe` 和 `AuraHost.exe` 位于同一目录，仍分别运行。V0.3 发行页保留本体 ZIP 和宿主 EXE 两个附件。
+
+桌面版内置 Python、.NET、Node.js 和红藤原生推理库。首页的基础桥接状态及离线环境检查不能证明每个玩法的接口均可用。咖啡工坊和红藤秘弈在启动时分别检查宿主能力。红藤续局只使用不领奖的会话。详见[咖啡工坊](../docs/coffee-workshop.md)和[红藤秘弈](../docs/red-vine.md)。
+
+## 收集材料
+
+从首页或「大世界 → 收集材料」进入。可同时勾选金枝槲寄生、可回收白砂、短效电激核心和小罐螺。正整数表示本次至少新增的数量，填 0 会尝试采完当前主世界该材料的可达点位。可以混用。游戏沿途自动拾取的额外数量会计入对应的已选材料。
+
+- 「只检查」读取已选材料的背包数量和点位状态。可采点数表示当前可采的实例总数，是否能到达需要另行寻路。
+- 「开始采集」需要已连接当前角色的 AuraHost 和本机世界桥接。保持角色在大世界自由活动，游戏窗口失焦且未最小化。优先走近拾取。只有高出脚底超过角色身高 1.2 倍的目标才考虑左键抓取，小罐螺只走近。
+- 按 Esc、点「停止任务」或切回游戏都会中断。页面保留最后一次确认的进度。「填入补采缺口」会取消勾选已达标项，填入其余材料尚缺的数量，未清完的清采项仍填 0。核对后手动开始下一轮，背包基线会重新读取。
+
+参见 [Aura 任务](../plans/silver_city/tasks/collect_materials.yaml)和[点位和索引说明](../plans/silver_city/data/collection-atlas/README.md)。本任务只处理地图上的可再生材料，野怪掉落由其他任务处理。
 
 ## 日常奖励收取
 
-从首页或「大世界 → 日常奖励收取」选择「只检查」或「领取所选奖励」。角色需在大世界自由活动，游戏窗口需失焦且未最小化。每次只执行一轮，按城市地产、日常活跃、侦探行令的顺序处理选中项。地产同时收取房产证券和情报收益，领取后冷却 5 分钟。
+从首页或「大世界 → 日常奖励收取」进入。「只检查」读取当前可领状态。「领取所选奖励」按地产、日常、通行证的顺序处理勾选项，每次点击后复查状态。城市地产会同时收取房产证券和情报收益，冷却期间仍会检查到期派遣，领取后按原阵容续派。详见[领取范围和实机记录](../docs/daily-rewards.md)。
+
+角色需在大世界自由活动，游戏窗口需失焦且未最小化。每次只执行一轮，按城市地产、日常活跃、侦探行令的顺序处理选中项。地产领取后冷却 5 分钟。
 
 [Aura 任务](../plans/silver_city/tasks/daily_rewards.yaml)默认勾选三类并尝试实际领取。只查看状态时请传入 `preview=true`。助手不代做任务、不购买等级。遇到未知弹窗或无法确认的回执时停止，请先核对游戏内记录。
 
@@ -25,9 +39,11 @@ Windows x64 的便携版由 WPF 主程序和一个私有的 Python 后台进程�
 
 ## 构建
 
-构建使用 Python 3.13 x64、.NET 9 SDK、Visual C++ x64、Windows SDK 和 Node.js 22 x64。请从包含打包数据的 `main` 构建。原始 `V0.3` 标签的源码缺少下列数据，已发布的 Windows 便携包包含这些文件。
+构建使用 Python 3.13 x64、.NET 9 SDK、Visual C++ x64、Windows SDK 和 Node.js 22 x64。要复现本次发行，请检出 `V0.4` 标签。原始 `V0.3` 标签的源码缺少下列数据，已发布的 Windows 便携包包含这些文件。
 
 仓库的 [data 目录](../plans/silver_city/data) 已包含 PC V9 寻路网格、与网格修订号匹配的地形、`traffic/sp_ow_main.npz` 和移动配置与模型。源码寻路可直接读取 `walk-main.detour.gz` 和 `navigation-vaults.json.gz`，打包时会自动解压到运行库。若同目录有本地导出的未压缩文件，会优先使用。无需下载高清地图或复制开发目录。
+
+将本次发布配套的 `AuraHost.exe` 放在 `dist/silver_city/desktop/host/` 下，或用 `--host` 指定文件路径。也可以设置环境变量 `AURA_HOST_EXE`。打包时优先使用命令行参数，其次是环境变量，最后才查找上述目录。宿主不进入源码仓库。缺少宿主时会在构建前停止，单独构建 `maps`、`engine` 或 `gui` 不需要宿主。
 
 先在 `plans/silver_city/map-viewer` 执行 `npm ci`，再在仓库根目录执行以下命令。
 
@@ -52,4 +68,4 @@ uv pip install --python $py -r requirements/desktop-windows.txt
 
 运行 `python -m pytest -p no:cacheprovider -q tests/test_silver_desktop.py tests/test_silver_daily_preparation.py` 检查参数、消耗确认、取消、连打及地图更新。执行模拟游戏页面和付费结算流程的测试需要 lupa。
 
-打包时会检查两个成品 EXE 的权限清单。使用管理员终端打包时还会运行后台自检。也可以在管理员终端进入解压目录，运行 `.\运行库\SilverWorker.exe --self-check` 检查模型推理、任务配置和地图。给主程序传 `--verify-interface <独立输出目录>` 可离线渲染各页并核对默认表单，不连接游戏。实机检查另行使用首页右上角的连接按钮。
+打包时会检查助手和 SilverWorker 的管理员权限清单，原样复制宿主，并校验 ZIP 完整性。使用管理员终端打包时还会运行后台自检。也可以在管理员终端进入解压目录，运行 `.\运行库\SilverWorker.exe --self-check` 检查模型推理、任务配置和地图。给主程序传 `--verify-interface <独立输出目录>` 可离线渲染各页并核对默认表单，不连接游戏。实机检查另行使用首页右上角的连接按钮。

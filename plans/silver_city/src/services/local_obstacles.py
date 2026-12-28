@@ -165,9 +165,17 @@ def contact_detail(bodies, scene, component_id, path):
         item = next(c for c in scene["components"] if c["component_id"] == component_id)
         occupied = ((item.get("motion") or {}).get("state") == "stationary"
                     and abs(item["origin_cm"][2] - end[2]) <= 45)
-    return dict(actor_class=body.actor_class, component_id=component_id, extent_cm=body.extent,
-                center_cm=body.poses[0][:3], gap_cm=body.current_gap(player), end_gap_cm=gap,
-                occupied_goal=occupied)
+    detail = dict(actor_class=body.actor_class, component_id=component_id, extent_cm=body.extent,
+                  center_cm=body.poses[0][:3], gap_cm=body.current_gap(player), end_gap_cm=gap,
+                  occupied_goal=occupied)
+    # Expose a world-aligned exclusion margin only for a stationary box.
+    # A following trip may use it to reject another endpoint inside this box.
+    if (body.kind == "object" and body.source == "public_world_aabb" and not body.speed
+            and not body.rounding and not body.poses[0][3] and gap is not None and gap < TRACKING_MARGIN_CM
+            and any(c["component_id"] == component_id and (c.get("motion") or {}).get("state") == "stationary"
+                    for c in scene["components"])):
+        detail["stationary_box_pad_cm"] = player["radius_cm"] + TRACKING_MARGIN_CM
+    return detail
 
 
 class NearbyObstacles:

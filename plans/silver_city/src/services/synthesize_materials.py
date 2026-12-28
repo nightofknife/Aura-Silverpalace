@@ -8,11 +8,24 @@ import re
 from time import monotonic, sleep
 
 from .growth.reader import Reader, check
+from .growth.skills import BASE_BOOKS, SKILL_BOOKS
 
 
-MATERIALS = {14000000 + tier * 10000 + kind for tier in range(2, 6) for kind in range(1, 6)}
-PRODUCTS = {item for item in MATERIALS if item >= 14030000}
+MONSTER_MATERIALS = {14000000 + tier * 10000 + kind for tier in range(2, 6) for kind in range(1, 6)}
+MATERIALS = MONSTER_MATERIALS | SKILL_BOOKS
+PRODUCTS = {item for item in MONSTER_MATERIALS if item >= 14030000} | (SKILL_BOOKS - BASE_BOOKS)
 DEFAULT_DIR = Path(__file__).resolve().parents[2] / "data/cache/synthesize_materials"
+
+
+def recipe_id(product):
+    check(product in PRODUCTS, "未知合成目标")
+    if product in SKILL_BOOKS:
+        return 22 + (product // 1000 - 11401)*3 + product % 1000 - 2
+    return 40 + (product % 10000 - 1)*3 + product // 10000 - 1403
+
+
+def ingredient(product):
+    return product - (1 if product in SKILL_BOOKS else 10000)
 
 
 def _validate(mapping, *, budget=False):
@@ -39,7 +52,7 @@ class Recipe:
 
     @property
     def source(self):
-        return self.product - 10000
+        return ingredient(self.product)
 
     def cost(self, n):
         return {self.source: self.units * n, **({1: self.fee * n} if self.fee else {})}
@@ -148,7 +161,7 @@ def _run(ui, targets, preview, budget, *, directory=DEFAULT_DIR):
     return report
 
 
-def run_synthesize_materials(config, targets, *, preview=True, budget=None):
+def run_synthesize_materials(config, targets, *, preview=True, budget=None, reader=None):
     targets = _validate(targets)
     budget = _validate(budget, budget=True) if budget is not None else None
     check(type(preview) is bool, "预览开关必须为布尔值")
@@ -157,8 +170,8 @@ def run_synthesize_materials(config, targets, *, preview=True, budget=None):
         from .background_window import SilverCityWindow
         from .synthesize_materials_query import ComposeUI
 
-        target = SilverCityWindow.create(config.target)
+        target = reader.target if reader is not None else SilverCityWindow.create(config.target)
         with target.operation():
-            return _run(ComposeUI(Reader(target)), targets, preview, budget)
+            return _run(ComposeUI(reader if reader is not None else Reader(target)), targets, preview, budget)
     except (ValueError, RuntimeError, OSError) as exc:
         return {**_result(targets), "reason": str(exc)}

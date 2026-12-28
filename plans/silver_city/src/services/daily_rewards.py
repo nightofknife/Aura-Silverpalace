@@ -3,7 +3,7 @@ from time import monotonic, sleep
 
 from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from ....aura_base.src.platform.contracts import TargetRuntimeError
-from . import bridge_io, dungeon_query, reward_query as query
+from . import bridge_io, dungeon_query, house_dispatch, reward_query as query
 from .background_window import SilverCityWindow
 from .growth.reader import Reader
 from .world_menu import Shortcut, WorldMenu
@@ -92,6 +92,8 @@ def describe(group, report, preview):
         return f"房产 {before['amount']}，情报 {before['intel']}"
     if preview:
         return f"{before['level']} 级，可领 {len(before['events'])} 项纪事、{len(before['slots'])} 份奖励"
+    if group == "property_income":
+        receipts = [r for r in receipts if r["action"] == group]
     if not receipts:
         return "暂无可领"
     if group == "daily":
@@ -237,6 +239,35 @@ class RewardTask:
                 raise TargetRuntimeError("input_result_unknown", "领取后状态未确认，已停止，请核对游戏。")
             sleep(.15)
 
+    def collect_dispatch(self, report):
+        raw, rows = house_dispatch.read(self)
+        original = house_dispatch.finished(report["dispatch"]["before"])
+        if rows is None or house_dispatch.finished(rows) != original:
+            raise TargetRuntimeError("rewards_changed", "派遣已变化，请重新检查。")
+        for action in ("dispatch_claim", "dispatch_repeat"):
+            self.wait(house_dispatch.button(action, raw, original), {"ready"})
+            self.request(house_dispatch.button(action, raw, original, click=True), write=True)
+            end = monotonic() + 6
+            while True:
+                raw, rows = house_dispatch.read(self)
+                report["dispatch"]["after"] = rows
+                if rows is not None:
+                    if action == "dispatch_claim" and not original.keys() & rows.keys():
+                        break
+                    if action == "dispatch_repeat" and house_dispatch.renewed(original, rows):
+                        break
+                if monotonic() >= end:
+                    raise TargetRuntimeError("input_result_unknown", "派遣操作结果未确认，请核对游戏。")
+                sleep(.15)
+            report["receipts"].append(dict(action=action, houses=sorted(original)))
+            self.progress(f"派遣已{'领取' if action == 'dispatch_claim' else '续派'} {len(original)} 处")
+            sleep(.35)
+            if self.wait(query.PAGE, {"items", "property_income"}) == "items":
+                self.request(query.close("items"), write=True)
+                self.wait(query.PAGE, {"property_income"})
+            if house_dispatch.finished(rows):
+                raise TargetRuntimeError("rewards_changed", "派遣状态已变化，请核对游戏。")
+
     def collect(self, group, raw, report, *, page=None):
         if page is None:
             page = self.open(group, raw)
@@ -268,6 +299,8 @@ class RewardTask:
                 self.wait(query.PAGE, {page})
             if group == "property_income":
                 break  # Passive income accrues even while closing the panel.
+        if report.get("dispatch", {}).get("due"):
+            self.collect_dispatch(report)
         self.wait(query.PAGE, {page})
         self.request(query.close(page), write=True, transition="menu" if group == "property_income" else "world")
         if group == "property_income" and self.wait(query.PAGE, {"menu", "world"}) == "menu":
@@ -299,13 +332,28 @@ class RewardTask:
                         page = self.open(group, raw)
                         raw, state = self.read(group)
                     report["before"] = report["after"] = state
-                    if not preview and (state["pending"] or page):
+                    due = 0
+                    if group == "property_income":
+                        _, rows = house_dispatch.read(self)
+                        due = len(house_dispatch.finished(rows or {}))
+                        report["dispatch"] = dict(before=rows, after=rows, due=due)
+                    if not preview and (state["pending"] or page or due):
                         self.collect(group, raw, report, page=page)
                     info = report["summary"] = ("通行证尚未加载，当前可领数量未知" if state.get("unloaded")
                                                 else describe(group, report, preview))
+                    if group == "property_income":
+                        if rows is None:
+                            info += "，派遣状态未知"
+                        elif preview or not due:
+                            info += f"，派遣到期 {due} 处"
+                        else:
+                            info += f"，已领取并按原阵容续派 {due} 处"
+                        report["summary"] = info
                     messages.append(f"{name} {info}")
                 except TargetRuntimeError as exc:
                     report["summary"] = "状态未确认" if preview else f"已确认 {len(report['receipts'])} 次，任务中断"
+                    if report["receipts"] and report["receipts"][-1]["action"] == "dispatch_claim":
+                        report["summary"] = "派遣收益已领取，续派未确认，请核对原阵容"
                     exc.detail.update(daily_rewards=result, group=group)
                     raise
             self.verify()

@@ -1,0 +1,91 @@
+name: Windows desktop bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      host_release:
+        description: Existing release containing the approved AuraHost.exe
+        required: true
+        default: V0.3
+        type: string
+      host_digest:
+        description: Expected SHA-256 of the approved host release asset
+        required: true
+        default: 46b9b3f83f922f5e0181cdc72276bf5230e0c3e861cbd8aba65d4a3d47a53f7e
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.20.0'
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Install build dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install -r requirements/desktop-windows.txt
+          npm ci --prefix plans/silver_city/map-viewer --no-fund --no-audit
+          dotnet restore desktop/SilverCity/SilverCity.csproj -r win-x64
+
+      - name: Retrieve approved host attachment
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST_TAG: ${{ inputs.host_release }}
+          HOST_DIGEST: ${{ inputs.host_digest }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:HOST_TAG -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' -or $env:HOST_DIGEST -notmatch '^[a-fA-F0-9]{64}$') {
+            throw 'Invalid release tag or digest'
+          }
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:HOST_TAG" | ConvertFrom-Json
+          $assets = @($release.assets | Where-Object { $_.name -ceq 'AuraHost.exe' -and $_.state -eq 'uploaded' })
+          if ($assets.Count -ne 1 -or $assets[0].digest -ne "sha256:$env:HOST_DIGEST") {
+            throw 'Missing or unexpected host release asset'
+          }
+          gh release download $env:HOST_TAG -R $env:GITHUB_REPOSITORY -p AuraHost.exe -D $env:RUNNER_TEMP
+          $file = Join-Path $env:RUNNER_TEMP 'AuraHost.exe'
+          if ((Get-Item -LiteralPath $file).Length -ne $assets[0].size) { throw 'Incomplete host download' }
+          "AURA_HOST_EXE=$file" >> $env:GITHUB_ENV
+
+      - name: Build Windows x64 and verify package
+        id: build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          .\.venv\Scripts\python.exe -m desktop.release
+          .\.venv\Scripts\python.exe -m desktop.check_bundle
+
+      - name: Upload the exact release ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.build.outputs.bundle }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

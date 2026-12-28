@@ -133,6 +133,14 @@ class DeviceTravelTests(TestCase):
         self.nav.update.return_value = dict(status="airborne", pending_link=FORECAST["link_id"])
         self.trip = DeviceTravel(self.game, self.nav, check=lambda: None, devices=["SMRapidAscent"])
 
+    def test_combat_preempts_a_selected_device_and_never_presses_f(self):
+        self.game.live["world"]["in_combat"] = True
+        with self.assertRaises(TargetRuntimeError) as error:
+            self.trip.transfer(self.route, self.action)
+        self.assertEqual(error.exception.code, "navigation_combat")
+        self.assertFalse(self.game.sent or self.game.turns)
+        self.nav.update.assert_not_called()
+
     def test_already_selected_skips_camera_and_waits_for_ground_plus_free_control(self):
         self.game.live["pose"]["yaw"] = -142.
         self.game.final_change = lambda s:s["pose"].update(yaw=100.)

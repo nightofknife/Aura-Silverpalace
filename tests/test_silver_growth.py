@@ -111,14 +111,15 @@ def test_parser_and_bridge_validation():
 
 def test_store_scope_and_preview(sample, tmp_path, monkeypatch):
     state, cat = sample
-    reader = SimpleNamespace(snapshot=lambda: state, catalog=cat)
+    reader = SimpleNamespace(snapshot=lambda: state, catalog=cat, uid="98", request=Mock(return_value="world"))
     ui = Mock()
     monkeypatch.setattr(service, "CharacterUI", lambda r: ui)
     service.run(reader, "save", [(42, 3), (41, 2)], directory=tmp_path)
     result = service.run(reader, "preview", [], directory=tmp_path)
     assert result["previewed"]["before"]["id"] == 42
     ui.enter.assert_called_once()
-    ui.leave.assert_called_once()
+    ui.leave.assert_called_once_with(to_world=True)
+    assert result["returned_to_world"]
     ui.back.assert_called_once()
     ui.action.assert_not_called()
     reader.snapshot = lambda: replace(state, account="another")
@@ -130,7 +131,7 @@ def test_store_scope_and_preview(sample, tmp_path, monkeypatch):
 def test_resume_and_replan(sample, tmp_path, monkeypatch, goals, n):
     state, cat = sample
     state = replace(state, world=2, stock={**state.stock, 1: 1000, 10: 50, 13: 4})
-    reader = SimpleNamespace(catalog=cat)
+    reader = SimpleNamespace(catalog=cat, uid="98", request=Mock(return_value="world"))
     def commit(before, step, op):
         nonlocal state
         assert op == "confirm" and state == before
@@ -144,7 +145,7 @@ def test_resume_and_replan(sample, tmp_path, monkeypatch, goals, n):
     assert len(result["completed"]) == n and ui.finish.call_count == n
     assert all(state.roles[k].level == target for k, target in goals)
     result = service.run(reader, "execute", [], directory=tmp_path)
-    assert result["completed"] == [] and ui.finish.call_count == n
+    assert result["completed"] == [] and ui.finish.call_count == n and result["returned_to_world"]
     ui.enter.assert_called_once()
     ui.leave.assert_called_once()
 

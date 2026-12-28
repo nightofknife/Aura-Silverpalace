@@ -76,9 +76,10 @@ def reward_prompt(prompt):
 class ReviewPage(DungeonTrip):
     """One binding for one scene. Never carry widget IDs through a map change."""
 
-    def __init__(self, session, ui):
+    def __init__(self, session, ui, *, reserve_energy=0):
         super().__init__(session, ui=ui)
         self.host = ui.host
+        self.required_energy = case.COST + reserve_energy
         # The .30 host publishes review_session as a read-only practice query.
         self.reader = TrainingUI(self.host, "practice")
 
@@ -163,13 +164,13 @@ class ReviewPage(DungeonTrip):
             sleep(.4)
         current = self.selection()
         require(current.tier == tier and tier in current.unlocked and current.remaining == selected.remaining
-                and current.remaining > 0 and current.balance >= case.COST, "进入前难度、次数或精力已变化。")
+                and current.remaining > 0 and current.balance >= self.required_energy, "进入前难度、次数或精力已变化。")
         self.idle()
         self._once("review_enter", cmd("review_enter", group=case.PAID_GROUP, tier=tier,
                                        owner=current.owner), "entered")
         team = self.panel(TEAM, 14)
         sleep(.5)
-        require(self.balance() >= case.COST, "精力不足，未开始战斗。")
+        require(self.balance() >= self.required_energy, "精力不足，未开始战斗。")
         self.activate(team, ["Btn_StartFight"], "开始战斗", WORLD)
 
     def marker(self):
@@ -253,7 +254,7 @@ class ReviewPage(DungeonTrip):
                 and one["rect_px"][2] > 0 and two.get("visible") is False and two["rect_px"][2] == 0,
                 "未确认本场仅有单份 60 精力奖励，未领取。")
         before = self.balance()
-        require(before >= case.COST and self.panel(OFFER, 0) == popup, "精力不足或奖励界面已改变。")
+        require(before >= self.required_energy and self.panel(OFFER, 0) == popup, "精力不足或奖励界面已改变。")
         result.update(energy_before_claim=before, multiplier=1)
         # Never retry an uncertain spend, even if the same page is still visible.
         try:

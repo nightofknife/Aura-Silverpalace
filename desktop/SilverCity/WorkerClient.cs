@@ -40,7 +40,7 @@ sealed class WorkerClient : IDisposable
     bool stopRequested;
     bool dispatched;
     static readonly Encoding Utf8 = new UTF8Encoding(false);
-    public Action<string>? Progress;
+    public Action<string,JsonElement>? Progress;
     public int[] Stages { get; private set; } = [];
     public TrainingCatalog? Training { get; private set; }
     public Action? CatalogReady;
@@ -92,7 +92,7 @@ sealed class WorkerClient : IDisposable
             {
                 var response = await ReadAsync();
                 if (response.Text("type") != "progress") return response;
-                Progress?.Invoke(response.Text("message"));
+                Progress?.Invoke(command,response);
             }
         }
         catch

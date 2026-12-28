@@ -22,7 +22,7 @@ def _mapping(value):
 
 
 @action_info(name="convert_materials", public=False, timeout=None,
-             description="从大世界进入材料转化，按新增数量预览或消耗标准聚合原液。")
+             description="按新增数量预览或转化标准聚合原液、故事的脉络。")
 @requires_services(config="core/config")
 def convert_materials(config, targets="", preview=True, budget=""):
     return run_convert_materials(resolve_runtime_config(config), _mapping(targets), preview=preview,

@@ -603,10 +603,9 @@ def run_daily(session, stage="实战锻炼", multiplier=1, *, category="日常�
 def run_training(session, *, category, stage, difficulty, target, options=None, progress=None, node="node",
                  reserve_energy=0):
     if category == review.CATEGORY:
-        if reserve_energy:
-            _fail("energy", "重案回顾不支持养成精力预算。")
         from .case_review import run_review
-        return run_review(session, stage, difficulty, target, options=options, progress=progress)
+        return run_review(session, stage, difficulty, target, options=options, progress=progress,
+                          reserve_energy=reserve_energy)
     group = training_group(category, stage)
     with open_training(session, "paid") as ui:
         run = DailyRun(session, group, difficulty=difficulty, options=options, progress=progress, ui=ui,

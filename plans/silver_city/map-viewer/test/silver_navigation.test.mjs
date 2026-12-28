@@ -52,6 +52,18 @@ test('Unreal cm and Recast metres round trip, floor selection and height gap', (
   assert.equal(mesh.locate(between, { z: 350 }).status, 'surface_ambiguous');
 });
 
+test('ground destinations default to 40 cm vertically and preserve explicit or device tolerances', () => {
+  const nav = new NavigationPlanner(mesh);
+  const crossing = nav.plan(up);
+  assert.equal(crossing.target.tolerance_z_cm, 40);
+  assert.equal(crossing.target.radius_xy_cm, 35);
+  assert.equal(crossing.segments[0].end.tolerance_z_cm, 20);
+  assert.equal(crossing.segments[1].end.tolerance_z_cm, 20);
+  const exact = nav.plan({ feet_cm: street, goal_cm: pad, tolerance_z_cm: 12 });
+  assert.equal(exact.target.tolerance_z_cm, 12);
+  assert.equal(exact.segments[0].end.tolerance_z_cm, 12);
+});
+
 test('directed links, cooldown at predicted arrival, explicit state and capabilities', () => {
   const nav = new NavigationPlanner(mesh);
   const route = nav.plan({ ...up, link_states: { ascent: { ...verified, ready_in_ms: 10000 } } });

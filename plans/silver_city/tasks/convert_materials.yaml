@@ -2,7 +2,7 @@ meta:
   role: user_task
   domain: 角色
   title: 材料转化
-  description: 从大世界进入合成页，将标准聚合原液按 1 比 1 转化为精馏原液。关闭预览会实际消耗材料。
+  description: 将标准聚合原液转为精馏原液，或将故事的脉络转为职业本能。均为 1 比 1，关闭预览会消耗材料。
   entry_point: true
   concurrency: exclusive
   inputs:
@@ -15,7 +15,7 @@ meta:
       type: boolean
       default: true
     - name: budget
-      title: '标准聚合原液预算，例如 {"14300001":2}，留空按目标所需数量'
+      title: '原料预算，例如 {"14300001":2,"14300002":3}，留空按目标所需数量'
       type: string
       default: ""
 steps:

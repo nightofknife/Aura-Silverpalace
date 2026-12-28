@@ -2,16 +2,19 @@
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from functools import cached_property
-import json
+from itertools import chain
 from math import atan2, cos, dist, isfinite, sin, tau
-from pathlib import Path
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from .device_navigation import MODES, controlled, feet
 from .fast_travel import FastTravelOptions
 from .interaction_map import HookMap
 from .material_grab import MAX_RANGE_CM, SNAIL, high_target
+from .material_index import components
+from .material_movement import _require_stop
+from .material_preview import preflight
 from .material_sight import Scene
+from .material_stances import BlockedStance
 from .motion_sampler import check_navigation_combat
 
 
@@ -109,20 +112,10 @@ def _hook_index(nav):
         if not all(index.meta[k] == nav.info[k] for k in ("map_id", "map_version", "mesh_revision")):
             raise TargetRuntimeError("material_hook_map", "钩索索引与步行地图版本不一致。")
         return index
-    if (nav._data / "navigation-fixed-hooks-type2.json").is_file():
-        # A legacy index carrying the same mesh revision may omit new hook types.
-        return None
-    directory = Path(__file__).resolve().parents[4] / "dist/silver_city"
-    for name in ("fixed-hook-20261219/hook-map-v7-fixed.json", "pc-interaction-20261218/hook-map-v7.json"):
-        path = directory / name
-        if path.is_file():
-            index = HookMap(path)
-            if all(index.meta[k] == nav.info[k] for k in ("map_id", "map_version", "mesh_revision")):
-                return index
     return None
 
 
-def contact_approaches(nav, point, start, check, *, height, avoid=None):
+def contact_approaches(nav, point, start, check, *, height, avoid=None, blocked=None):
     """Walk near the object, including when the character is already in grab range."""
     x, y, z = point.xyz
     desired = (x, y, z-height/2)
@@ -133,6 +126,8 @@ def contact_approaches(nav, point, start, check, *, height, avoid=None):
     goals = [Approach(tuple(hit["feet_cm"]), hit["region"], False)
              for hit in column.get("candidates", ()) if column.get("status") == "ok"]
     goals.extend(positions(nav, point, start, remote=False, resolve_layers=True, height=height))
+    if blocked and not high_target(point, blocked.feet[2] + 25, height):
+        goals.extend(Approach(pos, region, False) for pos, region in blocked.nearby(nav, height, check))
     ranked = []
     seen = set()
     for goal in goals:
@@ -140,7 +135,8 @@ def contact_approaches(nav, point, start, check, *, height, avoid=None):
         pos = goal.feet
         gap = dist(pos, desired)
         if (gap > CONTACT_SEARCH_CM or pos in seen or high_target(point, pos[2], height)
-                or (avoid is not None and dist(pos, avoid) < 45)):
+                or (avoid is not None and dist(pos, avoid) < 45)
+                or (blocked and blocked.margin(pos, height) <= 0)):
             continue
         seen.add(pos)
         hit = nav.locate(pos)
@@ -148,30 +144,36 @@ def contact_approaches(nav, point, start, check, *, height, avoid=None):
             continue
         # A point just inside the mesh is preferable to the exact rim when
         # it still puts the character within about a metre of the pickup.
-        edge = any(nav.locate((pos[0]+dx, pos[1]+dy, pos[2])).get("status") != "ok"
-                   for dx, dy in ((18, 0), (-18, 0), (0, 18), (0, -18)))
-        cost = gap + (22 if edge and gap < 100 else 0)
+        edge = any(nav.locate((pos[0]+dx, pos[1]+dy, pos[2])).get("region") != goal.region
+                   for dx, dy in ((35, 0), (-35, 0), (0, 35), (0, -35)))
+        cost = gap + (30 if edge and gap < 100 else 0)
+        if blocked:
+            cost += max(0, 30-blocked.margin(pos, height))
         ranked.append(((cost, dist(start, pos)), goal))
     if not ranked:
         return [], "no_contact_stance"
     return [g for _, g in sorted(ranked, key=lambda row: row[0])], None
 
 
-def visible_approaches(nav, point, start, grade_at, check, *, height, avoid=None, refine=False):
+def visible_approaches(nav, point, start, grade_at, check, *, height, avoid=None, refine=False, blocked=None):
     """Check both sides of each obstacle before deduplicating any walk regions."""
     choices = []
     seen = set()
-    if (avoid is None and high_target(point, start[2], height)
+    if (avoid is None and (not blocked or blocked.margin(start, height) > 0)
+            and high_target(point, start[2], height)
             and in_reach((*start[:2], start[2]+height/2), point.xyz)):
         grade = grade_at(start)
         if grade:
             current = nav.locate(start)
             if current.get("status") == "ok":
                 # The current stance wins ties, but a wider view wins over it.
-                choices.append(((-grade, 0), Approach(tuple(start), current["region"], True)))
+                choices.append(((0, -grade, 0), Approach(tuple(start), current["region"], True)))
                 seen.add(tuple(start))
-    for goal in positions(nav, point, start, remote=True, resolve_layers=True, height=height,
-                          refine=refine, check=check):
+    fan = positions(nav, point, start, remote=True, resolve_layers=True, height=height, refine=refine, check=check)
+    if blocked and not refine:
+        sides = (Approach(pos, region, True) for pos, region in blocked.nearby(nav, height, check))
+        fan = chain(sides, fan)
+    for goal in fan:
         check()
         feet = goal.feet
         if feet in seen or (avoid is not None and dist(feet, avoid) < 150):
@@ -181,25 +183,35 @@ def visible_approaches(nav, point, start, grade_at, check, *, height, avoid=None
         seen.add(feet)
         if dist(start, feet) <= 35:
             continue
+        if blocked:
+            center = (*feet[:2], feet[2]+height/2)
+            if (blocked.margin(feet, height) <= 0 or not in_reach(center, point.xyz)
+                    or dist(center, point.xyz) > MAX_RANGE_CM-25):
+                continue
         grade = grade_at(feet)
         if not grade:
             continue
         radius = dist(feet[:2], point.xyz[:2])
         score = dist(start, feet) + abs(radius-450)*.6 + max(0, 300-radius)*2
-        choices.append(((-grade, score), goal))
+        # A narrow window beside a box can close again within braking
+        # tolerance. Prefer a placement with a usable view across that window.
+        fragile = blocked is not None and (blocked.margin(feet, height) < 25 or any(
+            not grade_at((feet[0]+dx, feet[1]+dy, feet[2]))
+            for dx, dy in ((25, 0), (-25, 0), (0, 25), (0, -25))))
+        choices.append(((int(fragile), -grade, score), goal))
     if not choices:
         # Only a high object with sampled but obstructed sight lines needs
         # the tighter fan. Do not spend a second pass on low pickups.
         if seen and not refine:
             return visible_approaches(nav, point, start, grade_at, check,
-                                      height=height, avoid=avoid, refine=True)
+                                      height=height, avoid=avoid, refine=True, blocked=blocked)
         return [], "no_visible_stance" if seen else "no_surface"
     return [goal for _, goal in sorted(choices, key=lambda row: row[0])], None
 
 
-def with_alternatives(trip, candidates):
+def with_alternatives(trip, candidates, *, before_travel=False):
     """Keep distinct sight-checked walking goals in the same local region."""
-    if trip.links:
+    if trip.links and not before_travel:
         return trip
     goals = [trip.goal.feet]
     for option in candidates:
@@ -224,12 +236,6 @@ class Access:
         self.cache = {}
         self.devices = devices
         self.observed = set()
-        path = nav._data / "navigation-regions.json"
-        if not path.is_file():
-            return
-        data = json.loads(path.read_bytes())
-        if data["mesh_revision"] != nav.info["mesh_revision"] or len(data["regions"]) != nav.info["regions"]:
-            return
         links = []
         for kind in devices:
             catalog = getattr(nav, MODES[kind])()
@@ -239,29 +245,27 @@ class Access:
             self.observed.update(link["link_id"] for link in catalog["links"]
                                  if link.get("evidence") == "pc_observed")
         refs = {link[end] for link in links for end in ("from_surface", "to_surface")}
-        surfaces = {}
-        for row in data["regions"]:
-            self.components[row["region"]] = row["component"]
-            for ref in row["surfaces"]:
-                if ref in refs:
-                    surfaces[ref] = row["component"]
-        if len(surfaces) != len(refs):
-            self.components.clear()
-            return
+        self.components, surfaces = components(nav.info, refs)
         for link in links:
-            self.edges[surfaces[link["from_surface"]]].append((surfaces[link["to_surface"]], link["kind"]))
+            source, target = surfaces[link["from_surface"]], surfaces[link["to_surface"]]
+            self.edges[source].append((target, link["kind"], link["link_id"]))
 
-    def reachable(self, component, devices):
-        key = component, devices
+    def reachable(self, component, devices, disabled=()):
+        key = component, devices, disabled
         if key not in self.cache:
             found = frontier = {component}
             for _ in range(TRANSFER_LIMIT):
-                frontier = {v for u in frontier for v, kind in self.edges.get(u, ()) if kind in devices} - found
+                frontier = {v for u in frontier for v, kind, link in self.edges.get(u, ())
+                            if kind in devices and link not in disabled} - found
                 if not frontier:
                     break
                 found = found | frontier
             self.cache[key] = found
         return self.cache[key]
+
+    def permits(self, source, target, devices, disabled):
+        a, b = self.components.get(source), self.components.get(target)
+        return a is None or b is None or b in self.reachable(a, devices, disabled)
 
     def modes(self, source, target):
         a, b = self.components.get(source), self.components.get(target)
@@ -275,7 +279,7 @@ class Access:
         return self.devices if b in self.reachable(a, self.devices) else None
 
 
-def choose(nav, candidates, start, pins, access, check, *, avoid=None):
+def choose(nav, candidates, start, pins, access, check, *, avoid=None, previews=None, failed_walks=()):
     """Compare physical approach regions first. Preview never moves the player."""
     travel = FastTravelOptions()
     anchors = [(None, start, 0.)] + [
@@ -283,6 +287,41 @@ def choose(nav, candidates, start, pins, access, check, *, avoid=None):
         if dist(start, pos) > 150
     ]
     regions = {pin: nav.locate(pos).get("region") for pin, pos, _ in anchors}
+    cache = {} if previews is None else previews
+
+    def preview(pin, origin, goal, devices):
+        # A failed connection between two devices can have a different entry
+        # or exit. Try excluding each side separately on this preview only.
+        pending, visited = [()], set()
+        while pending:
+            disabled = pending.pop()
+            if disabled in visited:
+                continue
+            visited.add(disabled)
+            if disabled and not access.permits(regions[pin], goal.region, devices, disabled):
+                continue
+            key = (tuple(origin), tuple(goal.feet), tuple(devices), disabled)
+            if key not in cache:
+                check()
+                options = _options(devices)
+                if disabled:
+                    options["disabled"] = list(disabled)
+                cache[key] = nav.preview(origin, goal.feet, **options)
+            result = cache[key]
+            if result.get("status") != "ok":
+                if not disabled:
+                    return result
+                continue
+            links = result["links"]
+            bad = next(((a, b) for a, b in zip(links, (*links[1:], None))
+                        if (a, b, None if b else tuple(goal.feet)) in failed_walks), None)
+            if not bad:
+                return result
+            for link in bad:
+                if link and link not in disabled:
+                    pending.append(tuple(sorted((*disabled, link))))
+        return {"status": "temporarily_blocked"}
+
     seen = set()
     tried = False
     for goal in candidates:
@@ -301,7 +340,7 @@ def choose(nav, candidates, start, pins, access, check, *, avoid=None):
                 continue
             if pin is None and dist(origin, goal.feet) <= 20:
                 return Trip(goal, None, (), 0.), None
-            r = nav.preview(origin, goal.feet, **_options(devices))
+            r = preview(pin, origin, goal, devices)
             # A broken final corridor rejects this placement, not the
             # entire region. Try the next placement even on the same floor.
             if r.get("reason") == "incomplete_corridor" or r.get("endpoint") == "goal":
@@ -310,7 +349,7 @@ def choose(nav, candidates, start, pins, access, check, *, avoid=None):
                     and access.edges.get(access.components.get(regions[pin]))):
                 # Weak components may contain a one-way walk. A shortcut can still connect them.
                 devices = access.devices
-                r = nav.preview(origin, goal.feet, **_options(devices))
+                r = preview(pin, origin, goal, devices)
             cost = r.get("estimated_seconds")
             if (r.get("status") != "ok" or r.get("preview") is not True
                     or type(cost) not in (int, float) or not isfinite(cost) or cost < 0):
@@ -328,6 +367,8 @@ def choose(nav, candidates, start, pins, access, check, *, avoid=None):
 
 
 class MaterialNavigator:
+    on_prediction = None
+
     def __init__(self, session, nav, guard):
         self.session, self.nav, self.guard = session, nav, guard
         self.hooks = _hook_index(nav)
@@ -335,6 +376,7 @@ class MaterialNavigator:
         self.access = Access(nav, self.devices)
         self.pins = None
         self.previous = {}
+        self.rejected = {}
         self.contact_attempted = set()
         self.height = None
 
@@ -343,13 +385,16 @@ class MaterialNavigator:
         return Scene.open(self.nav, self.guard.check_manual_keys)
 
     def stand(self):
-        sampler = self.session.motion_sampler(interaction=True, timeout_ms=400)
+        with self.session.ground_samples() as (sampler, epoch):
+            return self._stationary(sampler, epoch)
+
+    def _stationary(self, sampler, epoch):
         stable = 0
         for state in sampler.stream(hz=20, duration_ms=2500):
             self.guard.check_manual_keys()
             check_navigation_combat(state, "materials")
-            if state["sample"].get("generation") != self.guard.service["generation"]:
-                raise TargetRuntimeError("material_session", "采集过程中桥接已改变。")
+            if state["sample"].get("generation") != epoch:
+                raise TargetRuntimeError("material_session", "采集期间公开宿主场景已改变。")
             stable = stable+1 if controlled(state) and state["world"].get("in_combat") is False else 0
             if stable >= 3:
                 pos = feet(state)
@@ -371,13 +416,17 @@ class MaterialNavigator:
     def candidates(self, point, start, *, remote=False):
         if self.height is None:
             raise TargetRuntimeError("material_height", "选点前需要确认角色高度。")
+        avoid = self.previous.get(point.id)
+        blocked = avoid if isinstance(avoid, BlockedStance) else None
+        if blocked:
+            avoid = None
         if not remote:
             return contact_approaches(self.nav, point, start, self.guard.check_manual_keys,
-                                      height=self.height, avoid=self.previous.get(point.id))
+                                      height=self.height, avoid=avoid, blocked=blocked)
         if point.item == SNAIL or point.id in self.contact_attempted:
             return [], "no_contact_stance"
         return visible_approaches(self.nav, point, start, lambda p: self.scene.target(point).grade(p, self.height),
-                                  self.guard.check_manual_keys, height=self.height, avoid=self.previous.get(point.id))
+                                  self.guard.check_manual_keys, height=self.height, avoid=avoid, blocked=blocked)
 
     def _anchors(self):
         if self.pins is None:
@@ -391,21 +440,48 @@ class MaterialNavigator:
 
     def plan(self, point, start):
         self.guard.check_manual_keys()
+        predictions = 0
+
+        def checking():
+            nonlocal predictions
+            predictions += 1
+            if predictions > 1 and self.on_prediction is not None:
+                self.on_prediction(point, predictions)
+
         # A reachable walk-up wins even if the current street has a good
         # view of the object on the next floor. Never mix the two modes.
         reason = "no_contact_stance"
+        failed_walks, previews = set(), {}
         for remote in (False, True):
             candidates, why = self.candidates(point, start, remote=remote)
             if not candidates:
                 if why == "no_visible_stance" and reason != "navigation_no_route":
                     reason = why
                 continue
-            trip, reason = choose(self.nav, candidates, start, self._anchors(), self.access, self.guard.check)
-            if trip:
+            # A cheap corridor preview is sufficient for ordering pins. Before
+            # committing a teleport, require the actual fixed-walker prediction.
+            pins = dict(self._anchors())
+            while True:
+                trip, reason = choose(self.nav, candidates, start, pins, self.access, self.guard.check,
+                                      previews=previews, failed_walks=failed_walks)
+                if not trip:
+                    break
+                trip = with_alternatives(trip, candidates, before_travel=trip.pin is not None)
+                if trip.pin is not None:
+                    pin, rejected = trip.pin, len(failed_walks)
+                    trip = preflight(self.nav, trip, pins[pin], self.access.observed, self.guard.check_manual_keys,
+                                     failed_walks=failed_walks, rejected=self.rejected, on_prediction=checking)
+                    if trip is None:
+                        # Only a newly identified downstream failure can yield
+                        # a different ordered route from this very same pin.
+                        if len(failed_walks) == rejected:
+                            pins.pop(pin)
+                        reason = "navigation_no_route"
+                        continue
                 if not trip.goal.remote:
                     self.contact_attempted.add(point.id)
                 self.previous[point.id] = trip.goal.feet
-                return with_alternatives(trip, candidates), None
+                return trip, None
         return None, reason
 
     def _walk(self, goal, links=(), *, on_event=None):
@@ -419,9 +495,7 @@ class MaterialNavigator:
             via_devices=links or None, mode=mode, max_transfers=len(links),
             local_avoidance=True, fast_travel=False, auto_combat=True,
             timeout_ms=300000, record=False, on_event=on_event)
-        if (result.get("ok") is not True or result.get("stationary") is not True
-                or result.get("background") is not True or result.get("system_input") is not False):
-            raise TargetRuntimeError("material_stop", "未确认后台导航已停稳。")
+        _require_stop(result)
 
     def travel(self, trip, start, *, on_event=None):
         self.guard.check_manual_keys()

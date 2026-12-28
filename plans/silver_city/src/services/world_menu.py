@@ -21,13 +21,15 @@ CHARACTER = Shortcut("CharacterGallery", 11201, "icon_hud_lukou_juese", "C", "UM
 # This is only a transition probe. Authorization to click is checked separately
 # against the full page and the original account on the same frame as the event.
 _LOCATION = umg_query._ROOT + """
-local hud,target
+local hud,target,main_menu
 for _,p in ipairs(panels) do
  if p.name=='Image_DisableInput' or p.layer=='CanvasPanel_LayerLoading' then return 'wait' end
  if p.kind==destination then target=true end
+ if p.kind=='UMG_MainMenu_V2_C' then main_menu=true end
  if p.kind=='UMG_MainUIController_C' then hud=true end
 end
-if hud and not target then return 'world' end
+if include_main and main_menu and not hud and not target then return 'main_menu' end
+if hud and not target and not main_menu then return 'world' end
 if target and not hud then return 'destination' end
 return 'wait'
 """
@@ -56,6 +58,11 @@ if op=='expand' or op=='collapse' then
  if not visible(nav.Btn_Toggle) then return 'X/toggle' end
  return click(nav.Btn_Toggle:GetWidgetFromName('Button'))
 end
+if op=='expand_open' and not expanded then
+ if not visible(nav.Btn_Toggle) then return 'X/toggle' end
+ local result=click(nav.Btn_Toggle:GetWidgetFromName('Button'))
+ if result~='sent' then return result end
+end
 if not visible(list) then return 'wait' end
 local entries=o.FoldEnableButtons
 if not entries or list:GetListItems()~=#entries then return 'wait' end
@@ -77,7 +84,7 @@ if not visible(row) then return 'wait' end
 if row:GetClass():GetName()~='UMG_Activity_Button_2K_C' or not row.UMG_InputPrompt
  or tostring(row.UMG_InputPrompt.Txt_Key:GetText())~='<img id="'..key..'"/>' then return 'X/prompt' end
 if op=='inspect' then return 'ready' end
-if op=='open' then return click(row.Button) end
+if op=='open' or op=='expand_open' then return click(row.Button) end
 return 'X/operation'
 """
 
@@ -111,7 +118,12 @@ class WorldMenu:
 
     def _send(self, op):
         result = self.reader.request(self.prefix + f"local op='{op}' " + _HUD, write=True,
-                                     transition="menu" if op == "open" else None)
+                                     transition="menu" if op in ("open", "expand_open") else None)
+        if op == "expand_open" and result == "wait":
+            # No destination event was dispatched. On slower clients the
+            # expanded list may still need to populate before it can be read.
+            self._wait("local op='inspect' " + _HUD, ("ready",), timeout=4)
+            return self._send("open")
         if result != "sent" and not (op in ("expand", "collapse") and result == "unchanged"):
             raise ValueError(f"大世界入口发生变化，未重试（{result}）")
         sleep(.4)
@@ -119,14 +131,22 @@ class WorldMenu:
     def _status(self):
         return self._wait("local op='status' " + _HUD, ("expanded", "collapsed"))
 
+    def location(self, *, include_main=False):
+        if include_main:
+            return self._wait("local include_main=true " + _LOCATION, ("world", "destination", "main_menu"))
+        return self._wait("local include_main=false " + _LOCATION, ("world", "destination"))
+
     def enter(self):
-        if self._wait(_LOCATION, ("world", "destination")) == "destination":
+        if self.location() == "destination":
             return
         self.origin = self._status()
         if self.origin == "collapsed":
-            self._send("expand")
-        self._wait("local op='inspect' " + _HUD, ("ready",), timeout=4)
-        self._send("open")
+            # An unfocused HUD may auto-fold one tick later. Verify the
+            # newly visible row and open it in the same game-thread query.
+            self._send("expand_open")
+        else:
+            self._wait("local op='inspect' " + _HUD, ("ready",), timeout=4)
+            self._send("open")
         self._wait(_LOCATION, ("destination",))
 
     def returned(self):

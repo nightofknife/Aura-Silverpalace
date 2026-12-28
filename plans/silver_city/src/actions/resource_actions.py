@@ -5,11 +5,11 @@ from ..services.growth.resources import run_growth_resources
 
 
 @action_info(name="growth_resources", public=False, timeout=3600,
-             description="按物品新增量调用日常奖励、采集或材料历练，默认只预览。")
+             description="按物品新增量调用日常奖励、采集、狩猎或材料历练，默认只预览。")
 @requires_services(config="core/config")
 def growth_resources(config, source="daily_rewards", targets="", target_xp=0, preview=True,
                      max_energy=0, reserve_energy=0, difficulty=0, daily=True, battle_pass=True,
-                     property_income=True):
+                     property_income=True, max_hunts=12, max_reviews=0):
     if not all(type(x) is bool for x in (daily, battle_pass, property_income)):
         raise ValueError("奖励开关必须为布尔值")
     if not all(type(x) is int and x >= 0 for x in (max_energy, difficulty)):
@@ -18,4 +18,5 @@ def growth_resources(config, source="daily_rewards", targets="", target_xp=0, pr
                                    ("property_income", property_income)) if enabled]
     return run_growth_resources(resolve_runtime_config(config), source, {} if targets == "" else targets,
                                 target_xp=target_xp, preview=preview, budget={770003: max_energy} if max_energy else {},
-                                reserve_energy=reserve_energy, difficulty=difficulty or "highest_unlocked", groups=groups)
+                                reserve_energy=reserve_energy, difficulty=difficulty or None, groups=groups,
+                                max_hunts=max_hunts, max_reviews=max_reviews)

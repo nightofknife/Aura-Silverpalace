@@ -60,10 +60,20 @@ public partial class MainWindow : Window
             Height = Math.Min(Height, SystemParameters.WorkArea.Height);
             Topmost = options.Pin;
         }
-        worker.Progress = message =>
+        worker.Progress = (command,response) =>
         {
+            string message=response.Text("message");
+            if (command=="materials") ShowMaterials(response);
             if (!stopping) Hint.ToolTip = Hint.Text = message;
             Log(current, message);
+        };
+        PreviewKeyDown += (_,e) =>
+        {
+            if (running && e.Key==System.Windows.Input.Key.Escape)
+            {
+                e.Handled=true;
+                RequestStop();
+            }
         };
         worker.CatalogReady = () => { if (page=="combat") Navigate("combat"); };
         if (File.Exists(LogFile))
@@ -128,6 +138,7 @@ public partial class MainWindow : Window
         foreach (var b in actions) b.IsEnabled = !value;
         if (combatForm!=null) combatForm.IsEnabled=!running;
         if (rewardForm!=null) rewardForm.IsEnabled=!running;
+        UpdateMaterialControls();
         updateCombatEstimate?.Invoke();
         Stop.IsEnabled = running;
         Stop.Content = "停止任务";
@@ -140,12 +151,13 @@ public partial class MainWindow : Window
     async Task Run(string command, object? args = null, bool confirmed = false, bool quiet = false)
     {
         if (busy || closing) return;
-        bool active = command is "coffee" or "vine" or "resume" or "chests" or "collections" or "combat" or "training" or "rewards";
+        bool active = command is "coffee" or "vine" or "resume" or "chests" or "collections" or "combat" or "training" or "rewards" or "materials";
         stopping = false;
         current = command switch {
             "coffee" => "咖啡工坊", "vine" => "红藤秘弈", "resume" => "红藤续局",
             "training" => "关卡历练", "combat" => "当前战斗",
             "rewards" => "日常奖励收取",
+            "materials" => "收集材料",
             "collections" => "收集进度", "chests" => "宝箱进度",
             "pose" => "角色信息", "check" => "环境检查", _ => "游戏连接"
         };
@@ -162,7 +174,8 @@ public partial class MainWindow : Window
             if (closing && !active) return;
             string type = result.Text("type"), message = result.Text("message");
             if (command=="rewards") ShowRewardResults(result);
-            if (type == "error")
+            if (command=="materials") ShowMaterials(result);
+            if (type == "error" && command!="materials")
             {
                 try { File.AppendAllText(Path.Combine(data,"诊断日志.txt"), $"{DateTime.Now:u}  {command}\n{result.Text("detail")}\n"); }
                 catch (IOException) { }
@@ -189,10 +202,11 @@ public partial class MainWindow : Window
                 string reason = result.Text("reason");
                 bool incomplete = reason is "unfinished" or "locked" or "lost" or "reward_unavailable" or
                     "cost_changed" or "progress_unconfirmed" or "insufficient_stamina" or "insufficient_energy"
+                    || command=="materials" && !materialPreview && !result.Flag("complete")
                     || command=="combat" && reason!="outside_fight";
                 Job.Text = current + "  ·  " + (command=="training" && reason=="weekly_limit" ? "本周奖励次数已用完" :
                     type == "stopped" ? "已停止" :
-                    !active ? "检查结束" : incomplete ? "已结束，请查看结果" : "已完成");
+                    !active || command=="materials" && materialPreview ? "检查结束" : incomplete ? "已结束，请查看结果" : "已完成");
                 Hint.Text = message;
                 Log(current, message);
             }
@@ -201,27 +215,31 @@ public partial class MainWindow : Window
         {
             Job.Text = current + "  ·  已停止";
             Hint.Text = "已取消启动。";
+            if (command=="materials") SetMaterialMessage(Hint.Text);
             Log(current, Hint.Text);
         }
         catch (Exception ex)
         {
+            string failure=command=="materials" && !worker.Ready ? "后台连接已中断，请核对背包和当前进度。" : ex.Message;
+            if (command=="materials") SetMaterialMessage(failure,true);
             if (!worker.Ready || command == "status")
             {
                 connection=null;
-                SetConnection(false, ex.Message, "检查失败");
+                SetConnection(false, failure, "检查失败");
                 UpdateConnectionPage();
             }
             if (command == "pose") { ResetPose(ex.Message); autoPose = false; }
             if (!quiet || command is "pose" || !worker.Ready)
             {
                 Job.Text = current + "  ·  未完成";
-                Hint.Text = ex.Message;
-                Log(current, ex.Message);
+                Hint.Text = failure;
+                Log(current, failure);
             }
             ticks = 0;
         }
         finally
         {
+            if (command=="materials") foreach (var row in materialRows) row.Finish();
             Hint.ToolTip = Hint.Text;
             SetBusy(false,false);
             if (closing) _ = Dispatcher.BeginInvoke(Close);
@@ -231,6 +249,7 @@ public partial class MainWindow : Window
     static string Describe(object? args)
     {
         if (args is not Dictionary<string,object> settings) return "";
+        if (settings.ContainsKey("mistletoe")) return DescribeMaterials(settings);
         if (settings.TryGetValue("difficulty",out var tier))
             return $"{settings["category"]}  {settings["stage"]}  第 {tier} 阶  ·  目标 {settings["target"]} 份";
         string[] keys = ["mode","stage","times","copies","auto_retry","metric","target","settlement"];

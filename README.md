@@ -6,7 +6,10 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| [桌面助手](desktop/README.md) | 首页或“大世界 → 自动战斗”可启动关卡历练或接手当前战斗。历练按目标份数优先双倍领奖。 |
+| [桌面助手](desktop/README.md) | 在大世界页面检查和采集材料、领取日常奖励或启动自动战斗。关卡历练支持普通关卡和重案回顾。 |
+| [角色养成](docs/pc-character-growth.md) | 通过 Aura 任务规划角色等级、突破和技能，按预算调用[养成资源任务](docs/pc-growth-resources.md)。默认只预览。 |
+| [日常奖励收取](docs/daily-rewards.md) | 检查或领取城市地产、城中漫游和侦探行令奖励。 |
+| [材料采集](plans/silver_city/tasks/collect_materials.yaml) | 多选可再生材料，按背包增量核对采集结果。 |
 | `packages/aura_core` | 加载 YAML 任务和服务，调度、取消、记录任务执行 |
 | `packages/aura_game` | 在进程内或子进程中运行任务，读取目标状态和画面 |
 | `plans/aura_base` | 输入映射、截图接口、OpenCV 模板匹配、ONNX OCR、识别结果与输入的同步 |

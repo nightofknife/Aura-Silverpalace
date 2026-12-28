@@ -2,7 +2,7 @@ meta:
   role: user_task
   domain: 角色
   title: 养成规划
-  description: 仅 execute 使用库存养成。设置古董币预算后可购买缺料，补币另需空闲行程预算。
+  description: 统一规划角色等级、突破和技能。预览和执行结束后返回大世界。仅 execute 实际消耗，精力、古董币和空闲行程可分别限额。
   entry_point: true
   concurrency: exclusive
   inputs:
@@ -12,9 +12,19 @@ meta:
       default: inspect
       enum: [inspect, plan, save, preview, execute]
     - name: goals
-      title: 角色ID=目标等级，空格分隔，优先级从高到低。留空使用已保存计划
+      title: 角色ID=目标等级，空格分隔，按优先级排列。只填技能则保持当前等级，两项都留空使用已保存计划
       type: string
       default: ""
+    - name: skills
+      title: 技能目标（1501=auto 先被动后均衡，或 1501=4/5/5/4/1 依次指定普攻、技能、绝技、奇袭、被动）
+      type: string
+      default: ""
+    - {name: auto_supply, title: 自动补料（采集、狩猎、合成、转化，有精力预算才刷历练）, type: boolean, default: false}
+    - {name: max_energy, title: 本次精力总上限（普通每份 30，重案每份 60，0 禁用）, type: number, strict_integer: true, min: 0, default: 0}
+    - {name: max_reviews, title: 重案回顾「告别与焚毁」最多领奖次数（消耗周次数，0 禁用）, type: number, strict_integer: true, min: 0, max: 3, default: 0}
+    - {name: reserve_energy, title: 至少保留精力, type: number, strict_integer: true, min: 0, default: 0}
+    - {name: max_hunts, title: 自动补料最多狩猎组数（0 禁用）, type: number, strict_integer: true, min: 0, max: 145, default: 12}
+    - {name: claim_rewards, title: 缺料时先尝试领取一次免费日常、通行证和房产奖励, type: boolean, default: false}
     - {name: max_coins, title: 本次购买古董币上限（0 禁用）, type: number, strict_integer: true, min: 0, default: 0}
     - {name: max_stamina, title: 补币空闲行程上限（0 不开局）, type: number, strict_integer: true, min: 0, default: 0}
     - {name: coin_source, title: 补币来源（自动、咖啡或红藤）, type: string, enum: [auto, coffee, red_vine], default: auto}
@@ -24,6 +34,13 @@ steps:
     params:
       mode: "{{ inputs.mode }}"
       goals: "{{ inputs.goals }}"
+      skills: "{{ inputs.skills }}"
+      auto_supply: "{{ inputs.auto_supply }}"
+      max_energy: "{{ inputs.max_energy }}"
+      max_reviews: "{{ inputs.max_reviews }}"
+      reserve_energy: "{{ inputs.reserve_energy }}"
+      max_hunts: "{{ inputs.max_hunts }}"
+      claim_rewards: "{{ inputs.claim_rewards }}"
       max_coins: "{{ inputs.max_coins }}"
       max_stamina: "{{ inputs.max_stamina }}"
       coin_source: "{{ inputs.coin_source }}"

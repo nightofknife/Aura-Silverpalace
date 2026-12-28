@@ -36,6 +36,10 @@ class WindowDrive:
         self.check()
 
     def _check_cancel(self):
+        # A private desktop worker has a cancel signal but no RunControl.
+        # Check it even between motion samples, e.g. while choosing a route.
+        if self.scope is not None and self.scope.cancelled:
+            raise TargetRuntimeError("movement_interrupted", "Movement was cancelled.")
         control = self.scope.run_control if self.scope else None
         if control is not None and (control.stopped or control.paused or control.epoch != self.scope.input_epoch):
             raise TargetRuntimeError("movement_interrupted", "Control interrupted or paused.")

@@ -25,7 +25,7 @@ from plans.silver_city.src.services.red_vine.env import RoundEnv
 from plans.silver_city.src.services.red_vine.joint import JointPolicy
 from plans.silver_city.src.services.red_vine.modes import RedVineTask
 from tools.red_vine_native.runtime import runtime
-from desktop import atlas, training
+from desktop import atlas, materials, training
 
 BUNDLE = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 ROOT = Path(sys.executable).resolve().parents[1] if getattr(sys, "frozen", False) else Path.cwd()
@@ -48,7 +48,8 @@ FINISH = {
     "unfinished": "检测到未完成的存档，请选择「继续存档」", "completed": "本局已完成",
     "cost_changed": "费用发生变化，已停止", "progress_unconfirmed": "通关状态未确认，已停止",
 }
-TASKS = {"coffee": "coffee_workshop", "vine": "red_vine", "rewards": "daily_rewards"}
+TASKS = {"coffee": "coffee_workshop", "vine": "red_vine", "rewards": "daily_rewards",
+         "materials": "collect_materials"}
 
 
 def config():
@@ -65,7 +66,7 @@ def check_input(command, args, confirmed=False):
         return {}
     task = yaml.safe_load((PLAN / "tasks" / (TASKS[command]+".yaml")).read_text("utf8"))
     fields = {f["name"]: f for f in task["meta"]["inputs"]}
-    if args.keys() - fields.keys():
+    if not isinstance(args, dict) or args.keys() - fields.keys():
         raise ValueError("任务包含未知参数。")
     result = {}
     for key, f in fields.items():
@@ -79,6 +80,10 @@ def check_input(command, args, confirmed=False):
         if not valid:
             raise ValueError(f"参数 {key} 不在允许范围内。")
         result[key] = value
+    if command == "materials":
+        if not any(result[k] for k in materials.collection.FIELDS):
+            raise ValueError("请选择至少一种材料。")
+        return result
     if command == "rewards":
         if not any(result[k] for k in daily_rewards.NAMES):
             raise ValueError("请至少选择一类奖励。")
@@ -118,14 +123,15 @@ def self_check():
     if not choices or model.version != "joint-value-3":
         raise ValueError("红藤模型校验失败。")
     for k in TASKS:
-        check_input(k, {})
+        check_input(k, {"mistletoe": True, "preview": True} if k == "materials" else {})
     for key, name in atlas.NAMES.items():
         _, data, _ = atlas.load(ROOT/"地图"/(name+".html"))
         if "snapshot" in data or len(data["points"]) != (3997 if key == "collections" else 511):
             raise ValueError("地图数据不完整。")
     training.verify()
+    anchors = materials.verify()
     return dict(message="本地资源检查通过。各玩法将在任务开始时核对连接。", model=model.version,
-                choices=len(choices), stages=sorted(ROOMS), training=training.catalog())
+                choices=len(choices), stages=sorted(ROOMS), training=training.catalog(), material_anchors=anchors)
 
 
 def send(kind, **payload):
@@ -170,7 +176,7 @@ def vine_event(row):
         send("progress", message=f"本轮目标 {row['target']} 分")
 
 
-def execute(req):
+def execute(req, *, material_run=None):
     command = req["command"]
     args = check_input(command, req.get("args", {}), req.get("confirmed"))
     if command == "check":
@@ -185,6 +191,8 @@ def execute(req):
     if state is not None and not state["connected"]:
         raise RuntimeError(state["message"])
     pid = state["pid"] if state is not None else None
+    if command == "materials":
+        return (material_run or materials.Run(send)).execute(config(), pid, args)
     if command == "rewards":
         return daily_rewards.run_rewards(config(), **args, pid=pid,
                                          progress=lambda msg: send("progress", message=msg))
@@ -228,16 +236,32 @@ def execute(req):
 
 
 def run_one(req, stop):
+    gathering = materials.Run(send) if req.get("command") == "materials" else None
     try:
         with OperationScope(cancel_check=stop.is_set).activate():
+            if gathering:
+                result = execute(req, material_run=gathering)
+                if not result["preview"] and not result["complete"]:
+                    short = any(row["shortage"] for row in result["materials"].values() if row["target"])
+                    return "error", dict(result, code="material_shortage" if short else "material_incomplete")
+                return "result", result
             return "result", execute(req)
     except asyncio.CancelledError:
+        if gathering:
+            return "stopped", gathering.interrupted("已停止，请核对最近一次入包情况。")
         return "stopped", dict(message="已停止。请核对游戏当前页面及结算状态。")
     except Exception as e:
         code = getattr(e, "code", type(e).__name__)
         message = REASONS.get(code, str(e) or code)
         detail = getattr(e, "detail", {})
         extra = {}
+        if gathering:
+            stops = {"movement_interrupted": "采集已停止，请核对最近一次入包情况。",
+                     "bridge_foreground_conflict": "游戏未保持后台，采集已停止。请核对缺口后手动继续。",
+                     "window_not_visible": "游戏窗口已最小化，采集已停止。请还原窗口后核对进度。"}
+            message = stops.get(code, message)
+            payload = gathering.interrupted(message, detail)
+            return ("stopped" if code in stops else "error"), dict(code=code, **payload)
         if req.get("command") == "vine" and isinstance(detail, dict):
             progress = detail.get("red_vine") or {}
             if progress.get("state") == "return_unconfirmed":

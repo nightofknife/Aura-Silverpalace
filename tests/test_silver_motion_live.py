@@ -68,6 +68,21 @@ class SimReader:
 
 
 class DirectObservationTests(unittest.TestCase):
+    def test_observed_world_combat_is_independent_of_speed_or_menu_state(self):
+        query = _build_pose_lua(list(motion_reader.FIELDS), motion=True)
+        self.assertIn("EWorldState.EWS_Fight", query)
+        estimator = MotionEstimator()
+        pose = body()
+        for i, (value, expected) in enumerate((("true", True), ("false", False), ("1", None))):
+            with self.subTest(value=value):
+                frame = _parse_motion_lua("M\tin_combat\t" + value)
+                raw = flags(pose, max_speed=500., max_walk_speed=500., walk_selected=False, **frame)
+                state = estimator.update(pose, 50*i, 5, raw=raw)
+                VALIDATE(state)
+                self.assertIs(state["world"]["in_combat"], expected)
+                self.assertEqual(state["control"]["context"], "combat" if expected else "world")
+                self.assertIs(state["control"]["can_move"], not expected)
+
     def test_live_jump_fixture_grounded_and_can_jump_lead_height_change(self):
         states = []
         estimate = MotionEstimator()

@@ -5,7 +5,7 @@ from dataclasses import replace
 from math import ceil, dist
 
 from .ground_path import GroundPath, Leg
-from .interaction_landing import _xyz, predict_fixed_landing, predict_landing
+from .interaction_landing import ASCENT_MARKER_TOLERANCE_CM, _xyz, predict_fixed_landing, predict_landing
 from .route_height import sample_heights
 
 RAPIDS = ("SMRapidAscent", "SMRapidDescent")
@@ -75,13 +75,13 @@ def first_leg(route, planner, *, profiles=None):
     return path, action
 
 
-def _stand_back(path, action):
+def _stand_back(path, action, *, radius_cm=120.):
     """Clip the existing approach at the device's perimeter, even on a short last chord."""
     center = action["aim_xyz_cm"][:2]
     # The 120 cm stand leaves room for the two PC capsules (42 + 50 cm)
     # and a short final glide. The live shape and selection remain required
     # for their own checks. Smaller search disks still bound the stance.
-    radius = min(120., action["trigger_radius_cm"]-2.)
+    radius = min(radius_cm, action["trigger_radius_cm"]-2.)
     if radius <= 0. or dist(path.points_cm[-1][:2], center) >= radius:
         return path
     for i in range(len(path.points_cm)-2, -1, -1):
@@ -173,7 +173,8 @@ def selection(state, action, index=None):
                 or ev.get("descent") is not down or ev.get("ascent") is not (not down)
                 or ev.get("up_event") is not (not down)
                 or ev.get("created") is not True or ev.get("matches") != 1
-                or not _xyz(marker) or dist(marker[:2], action["aim_xyz_cm"][:2]) > 1
+                or not _xyz(marker)
+                or dist(marker[:2], action["aim_xyz_cm"][:2]) > (1 if down else ASCENT_MARKER_TOLERANCE_CM)
                 or (down and abs(marker[2]-action["aim_xyz_cm"][2]) > 2)):
             return None
     else:
