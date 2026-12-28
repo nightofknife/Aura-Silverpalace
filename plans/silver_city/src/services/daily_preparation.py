@@ -66,9 +66,16 @@ def _mesh_entry(planner, origin, goal):
 
 
 class DailyRun(DungeonTrip):
-    def __init__(self, session, group, *, difficulty=1, options=None, progress=None, ui=None, trace=None):
+    def __init__(self, session, group, *, difficulty=1, options=None, progress=None, ui=None, trace=None,
+                 reserve_energy=0):
         if type(group) is not int or group not in query.TRAINING:
             _fail("stage", "请指定支持的大世界历练关卡。")
+        self.highest = difficulty == "highest_unlocked" and ui is not None
+        if type(reserve_energy) is not int or reserve_energy < 0:
+            _fail("energy", "保留精力必须为非负整数。")
+        self.reserve_energy = reserve_energy
+        if self.highest:
+            difficulty = 1  # Replaced on the live selector, before any tier selection or payment.
         if type(difficulty) is not int or not 1 <= difficulty <= len(query.TIERS):
             _fail("difficulty", "请选择一阶至六阶的历练难度。")
         if options is not None and not isinstance(options, SoloOptions):
@@ -290,7 +297,7 @@ class DailyRun(DungeonTrip):
 
     def _select_level(self, copies):
         expected_owner = None
-        if self.practice:
+        if self.practice or self.highest:
             tag, panel, number = self._wait("highest", cmd("highest", group=self.group)).split("|")
             if tag != "highest" or not 1 <= _number(number) <= len(query.TIERS):
                 _fail("difficulty", "无法确认本关最高开放难度。")
@@ -312,7 +319,7 @@ class DailyRun(DungeonTrip):
                     _fail("level", "选择难度时关卡发生变化。")
         if phase != "ready":
             _fail("level", "未确认所选难度。")
-        if not self.practice and _number(balance) < copies * query.PRICE:
+        if not self.practice and _number(balance) < copies * query.PRICE + self.reserve_energy:
             _fail("energy", "当前精力不足以领取指定倍率的奖励。")
         self.result.update(level_id=level, energy_before=int(balance))
         return owner, level
@@ -409,7 +416,7 @@ class DailyRun(DungeonTrip):
             value = self._wait("offer", popup(owner=owner), pending=("X/blocked",))
             tag, panel, current, balance, price = value.split("|")
             if (tag != "offer" or current not in ("1", "2") or _number(price) != copies * query.PRICE
-                    or _number(balance) < int(price) or owner is not None and owner != _number(panel)):
+                    or _number(balance) < int(price) + self.reserve_energy or owner is not None and owner != _number(panel)):
                 _fail("offer", "无法核对奖励倍率或精力消耗。")
             return _number(panel), int(current), int(balance)
 
@@ -544,6 +551,7 @@ class DailyRun(DungeonTrip):
                         if exact or exc.code != "daily_energy":
                             raise
                         return dict(self._batch, last=last, reason="insufficient_energy")
+                    balance = max(0, balance - self.reserve_energy)
                     if exact and balance < query.PRICE * target:
                         _fail("energy", "精力不足，本次不进入历练。")
                     copies = min(2, target - self._batch["copies"], balance // query.PRICE)
@@ -592,13 +600,17 @@ def run_daily(session, stage="实战锻炼", multiplier=1, *, category="日常�
         return DailyRun(session, group, ui=ui).play(multiplier)
 
 
-def run_training(session, *, category, stage, difficulty, target, options=None, progress=None, node="node"):
+def run_training(session, *, category, stage, difficulty, target, options=None, progress=None, node="node",
+                 reserve_energy=0):
     if category == review.CATEGORY:
+        if reserve_energy:
+            _fail("energy", "重案回顾不支持养成精力预算。")
         from .case_review import run_review
         return run_review(session, stage, difficulty, target, options=options, progress=progress)
     group = training_group(category, stage)
     with open_training(session, "paid") as ui:
-        run = DailyRun(session, group, difficulty=difficulty, options=options, progress=progress, ui=ui)
+        run = DailyRun(session, group, difficulty=difficulty, options=options, progress=progress, ui=ui,
+                       reserve_energy=reserve_energy)
         return run.play_batch(target, node=node)
 
 

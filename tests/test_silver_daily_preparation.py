@@ -352,6 +352,13 @@ def test_all_world_training_stages_and_multipliers(game, multiplier):
     assert game.lua.execute("return admitted,charges,exits") == (1, 1, 1)
 
 
+def test_growth_reserves_energy_before_another_entry(game):
+    game.lua.globals().energy = 90
+    result = batch(game, 3, reserve_energy=45)
+    assert result["reason"] == "insufficient_energy" and result["energy_spent"] == 30
+    assert game.operations.count("enter") == 1 and game.lua.globals().energy == 60
+
+
 def batch(game, target, difficulty=3, **kwargs):
     stage = q.TRAINING[game.group_id]
     game.lua.globals().expectedTier = difficulty

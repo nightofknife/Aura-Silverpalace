@@ -4,8 +4,9 @@ from time import monotonic, sleep
 from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from . import bridge_io, dungeon_query, reward_query as query
-from .background_keyboard import BackgroundKeyboard
 from .background_window import SilverCityWindow
+from .growth.reader import Reader
+from .world_menu import Shortcut, WorldMenu
 
 NAMES = {"daily": "日常", "battle_pass": "通行证", "property_income": "房产投资"}
 
@@ -105,11 +106,11 @@ def describe(group, report, preview):
 
 
 class RewardTask:
-    def __init__(self, target, progress=None):
+    def __init__(self, target, progress=None, *, reader=None):
         self.target = target
         self.binding = target.binding.pid, target.binding.hwnd
         self.progress = progress or (lambda message: None)
-        self.keys = None
+        self.reader = reader
         self.generation = None
 
     def check(self):
@@ -135,11 +136,18 @@ class RewardTask:
             raise TargetRuntimeError("rewards_bridge", "无法确认原游戏会话，已停止。")
         self.generation = r["generation"]
 
-    def request(self, data, *, write=False):
+    def request(self, data, *, write=False, transition=None):
         if write:
             self.verify()
         self.check()
         pid = self.binding[0]
+        if self.reader:
+            script = data.decode("utf8").split(" ", 2)[2]
+            if write:
+                from .menu_cursor import protected
+                script = protected(script)
+            data = dungeon_query._line(f"if tostring(_SP.NetWork:GetPlayerUID())~='{self.reader.uid}' "
+                                       "then return 'X/account' end " + script)
         r = bridge_io.exchange(pid, data, operation="daily_rewards", kind="rewards", timeout_ms=1400, mutating=write)
         result = r.get("result")
         if (r.get("ok") is not True or not isinstance(result, str) or r.get("pid", pid) != pid
@@ -148,6 +156,9 @@ class RewardTask:
                                      "未能确认奖励操作结果，已停止。", {"reason": r.get("reason")})
         if result.startswith("X/") or write and result != "sent":
             raise TargetRuntimeError("rewards_rejected", "奖励状态或页面不匹配，已停止。", {"reason": result})
+        if write and transition:
+            from .menu_cursor import settle
+            settle(self.reader, transition)
         return result
 
     def wait(self, data, expected):
@@ -161,17 +172,15 @@ class RewardTask:
                                          {"expected": list(expected), "actual": result})
             sleep(.12)
 
-    def press(self, key, check, expected):
-        self.verify()
-        if self.keys is None:
-            self.keys = BackgroundKeyboard(self.target, 65, 0)
-        if self.request(check) != expected:
-            raise TargetRuntimeError("rewards_changed", "按键前的游戏状态已改变。")
-        self.check()
-        self.keys.press_key(key)
-
-    def read(self, group):
+    def read(self, group, *, allow_unloaded=False):
         raw = self.request(query.inspect(group))
+        if group == "battle_pass" and raw == "unloaded":
+            if allow_unloaded:
+                return raw, dict(unloaded=True, pending=None)
+            end = monotonic() + 5
+            while raw == "unloaded" and monotonic() < end:
+                sleep(.15)
+                raw = self.request(query.inspect(group))
         try:
             return raw, parse(group, raw)
         except ValueError as exc:
@@ -189,7 +198,13 @@ class RewardTask:
         valid = {"daily": {"f2"}, "battle_pass": set("abcdefghijklmnopqrstuvwxyz"), "property_income": {"esc"}}
         if key not in valid[group]:
             raise TargetRuntimeError("rewards_key", "无法确认奖励入口快捷键。")
-        self.press(key, query.shortcut(group), key)
+        shortcut = {
+            "daily": Shortcut("OpenDungeon", 10103, "icon_hud_fuben", "F2", "UMG_DetectiveGuideUI_MainPanel_V2_C"),
+            "battle_pass": Shortcut("BattlePass", 24001, "icon_hud_battlepass", key.upper(), "UMG_BigMonthCard_C"),
+            "property_income": Shortcut("OpenMenu", 11801, "icon_hud_lukou_caidan", "Escape", "UMG_MainMenu_V2_C"),
+        }[group]
+        self.menu = WorldMenu(self.reader, shortcut)
+        self.menu.enter()
         page = self.wait(query.PAGE, {"daily", "guide"} if group == "daily" else
                          {"menu", group} if group == "property_income" else {"events", group})
         if page == "guide":
@@ -222,8 +237,9 @@ class RewardTask:
                 raise TargetRuntimeError("input_result_unknown", "领取后状态未确认，已停止，请核对游戏。")
             sleep(.15)
 
-    def collect(self, group, raw, report):
-        page = self.open(group, raw)
+    def collect(self, group, raw, report, *, page=None):
+        if page is None:
+            page = self.open(group, raw)
         raw, state = self.read(group)
         report["after"] = state
         while state["pending"]:
@@ -248,33 +264,45 @@ class RewardTask:
             self.progress(f"{NAMES[group]}已确认 {len(report['receipts'])} 次领取")
             sleep(.35)
             if self.wait(query.PAGE, {"items", page}) == "items":
-                self.press("esc", query.PAGE, "items")
+                self.request(query.close("items"), write=True)
                 self.wait(query.PAGE, {page})
             if group == "property_income":
                 break  # Passive income accrues even while closing the panel.
         self.wait(query.PAGE, {page})
-        self.press("esc", query.PAGE, page)
+        self.request(query.close(page), write=True, transition="menu" if group == "property_income" else "world")
         if group == "property_income" and self.wait(query.PAGE, {"menu", "world"}) == "menu":
-            self.press("esc", query.PAGE, "menu")
+            self.request(query.close("menu"), write=True, transition="world")
         self.wait(query.PAGE, {"world"})
         self.wait(dungeon_query.LANDING, {"world"})
+        self.menu.returned()
 
     def run(self, groups, preview):
         result = dict(preview=preview, groups={})
         messages = []
         with self.target.operation():
             self.verify()
+            if not self.reader:
+                self.reader = Reader(self.target)
+                self.reader.uid = self.reader.request("return tostring(_SP.NetWork:GetPlayerUID())")
+            self.reader.verify()
+            if not self.reader.uid.isdecimal() or int(self.reader.uid) == 0:
+                raise TargetRuntimeError("rewards_account", "未确认游戏账号。")
             self.wait(dungeon_query.LANDING, {"world"})
             for group in groups:
                 name = NAMES[group]
                 self.progress(f"正在检查{name}奖励")
                 report = result["groups"][group] = dict(receipts=[])
                 try:
-                    raw, state = self.read(group)
+                    raw, state = self.read(group, allow_unloaded=True)
+                    page = None
+                    if state.get("unloaded") and not preview:
+                        page = self.open(group, raw)
+                        raw, state = self.read(group)
                     report["before"] = report["after"] = state
-                    if state["pending"] and not preview:
-                        self.collect(group, raw, report)
-                    info = report["summary"] = describe(group, report, preview)
+                    if not preview and (state["pending"] or page):
+                        self.collect(group, raw, report, page=page)
+                    info = report["summary"] = ("通行证尚未加载，当前可领数量未知" if state.get("unloaded")
+                                                else describe(group, report, preview))
                     messages.append(f"{name} {info}")
                 except TargetRuntimeError as exc:
                     report["summary"] = "状态未确认" if preview else f"已确认 {len(report['receipts'])} 次，任务中断"
@@ -287,8 +315,8 @@ class RewardTask:
 
 def run_rewards(config, *, daily=True, battle_pass=True, property_income=True, preview=False, pid=None, progress=None):
     groups = selected_groups(daily, battle_pass, property_income, preview)
-    if config.provider != "bridge" or not preview and config.input.windows.get("background_keyboard") is not True:
-        raise TargetRuntimeError("rewards_config", "日常奖励收取需要白银之城桥接和后台按键。")
+    if config.provider != "bridge":
+        raise TargetRuntimeError("rewards_config", "日常奖励收取需要白银之城桥接。")
     target = SilverCityWindow.create(config.target)
     if pid is not None and target.binding.pid != pid:
         raise TargetRuntimeError("rewards_changed", "游戏进程已改变，请重新连接。")

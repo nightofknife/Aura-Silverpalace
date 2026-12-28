@@ -1,0 +1,136 @@
+"""PC world HUD shortcuts. All reads and clicks use the bound game bridge."""
+from dataclasses import dataclass
+import re
+from time import monotonic, sleep
+
+from . import dungeon_query, pin_unlock_query, umg_query
+
+
+@dataclass(frozen=True)
+class Shortcut:
+    action: str
+    jump: int
+    icon: str
+    key: str
+    panel: str
+
+
+CHARACTER = Shortcut("CharacterGallery", 11201, "icon_hud_lukou_juese", "C", "UMG_CharacterShow_Main_C")
+
+
+# This is only a transition probe. Authorization to click is checked separately
+# against the full page and the original account on the same frame as the event.
+_LOCATION = umg_query._ROOT + """
+local hud,target
+for _,p in ipairs(panels) do
+ if p.name=='Image_DisableInput' or p.layer=='CanvasPanel_LayerLoading' then return 'wait' end
+ if p.kind==destination then target=true end
+ if p.kind=='UMG_MainUIController_C' then hud=true end
+end
+if hud and not target then return 'world' end
+if target and not hud then return 'destination' end
+return 'wait'
+"""
+
+_HUD = dungeon_query._WORLD + """
+if p then return 'X/guide' end
+""" + pin_unlock_query._PLAYER + """
+local hud=page.hud.widget
+local holder=hud:GetWidgetFromName('A6_NavBar')
+if not visible(holder) or holder:GetChildrenCount()~=1 then return 'wait' end
+local nav=holder:GetChildAt(0)
+if nav:GetClass():GetName()~='UMG_ActivityButtonList_2K_C' then return 'X/navbar' end
+local o=controller(modules.CommonUISubModule,nav)
+if not o then return 'wait' end
+local list=nav.UniFallView_Expand
+if not list or not nav.Btn_Toggle then return 'X/navbar' end
+local expanded=list:IsVisible()
+local function click(b)
+ if not visible(b) or b:GetVisibility()~=0 or b:GetClass():GetName()~='Button' then return 'X/button' end
+ b.OnClicked:Broadcast()
+ return 'sent'
+end
+if op=='status' then return expanded and 'expanded' or 'collapsed' end
+if op=='expand' or op=='collapse' then
+ if expanded==(op=='expand') then return 'unchanged' end
+ if not visible(nav.Btn_Toggle) then return 'X/toggle' end
+ return click(nav.Btn_Toggle:GetWidgetFromName('Button'))
+end
+if not visible(list) then return 'wait' end
+local entries=o.FoldEnableButtons
+if not entries or list:GetListItems()~=#entries then return 'wait' end
+local index
+for i,entry in ipairs(entries) do
+ if entry.JumpID==jump then
+  if index or entry.IconName~=icon or entry.OperationText~='<RickTextImage_Input Key="'..action..'"/>'
+   then return 'X/shortcut' end
+  index=i
+ end
+end
+if not index then return 'X/unavailable' end
+local input=modules.InputSystem
+local bindings=input.SubSystems.InputSystem.ActionNameToLogicKeyByInputStateMap[input:GetCurrentInputState()]
+local code=UE.ELogicKey['LK_Key_'..key]
+if not bindings or not code or bindings[action]~=code then return 'X/binding' end
+local row=list:GetEntryWidgetFromItem(index-1)
+if not visible(row) then return 'wait' end
+if row:GetClass():GetName()~='UMG_Activity_Button_2K_C' or not row.UMG_InputPrompt
+ or tostring(row.UMG_InputPrompt.Txt_Key:GetText())~='<img id="'..key..'"/>' then return 'X/prompt' end
+if op=='inspect' then return 'ready' end
+if op=='open' then return click(row.Button) end
+return 'X/operation'
+"""
+
+
+class WorldMenu:
+    """Open one known destination and restore the HUD after its own close event."""
+
+    def __init__(self, reader, shortcut):
+        if not reader.uid.isdecimal() or not all(re.fullmatch("[A-Za-z0-9_]+", value) for value in
+                                                (shortcut.action, shortcut.icon, shortcut.key, shortcut.panel)):
+            raise ValueError("大世界入口参数无效")
+        if type(shortcut.jump) is not int or shortcut.jump <= 0:
+            raise ValueError("入口编号无效")
+        self.reader = reader
+        self.prefix = (f"if tostring(_SP.NetWork:GetPlayerUID())~='{reader.uid}' then return 'X/account' end "
+                       f"local destination='{shortcut.panel}' local action='{shortcut.action}' "
+                       f"local jump={shortcut.jump} local icon='{shortcut.icon}' local key='{shortcut.key}' ")
+        self.origin = None
+
+    def _wait(self, query, expected, timeout=10):
+        deadline = monotonic() + timeout
+        while True:
+            status = self.reader.request(self.prefix + query)
+            if status in expected:
+                return status
+            if status == "combat":
+                raise ValueError("战斗中无法使用大世界入口")
+            if monotonic() >= deadline:
+                raise ValueError(f"未确认大世界或目标界面，已停止操作（{status}）")
+            sleep(.15)
+
+    def _send(self, op):
+        result = self.reader.request(self.prefix + f"local op='{op}' " + _HUD, write=True,
+                                     transition="menu" if op == "open" else None)
+        if result != "sent" and not (op in ("expand", "collapse") and result == "unchanged"):
+            raise ValueError(f"大世界入口发生变化，未重试（{result}）")
+        sleep(.4)
+
+    def _status(self):
+        return self._wait("local op='status' " + _HUD, ("expanded", "collapsed"))
+
+    def enter(self):
+        if self._wait(_LOCATION, ("world", "destination")) == "destination":
+            return
+        self.origin = self._status()
+        if self.origin == "collapsed":
+            self._send("expand")
+        self._wait("local op='inspect' " + _HUD, ("ready",), timeout=4)
+        self._send("open")
+        self._wait(_LOCATION, ("destination",))
+
+    def returned(self):
+        self._wait(_LOCATION, ("world",))
+        if self._status() != self.origin:
+            self._send("expand" if self.origin == "expanded" else "collapse")
+            self._wait("local op='status' " + _HUD, (self.origin,))

@@ -1,0 +1,41 @@
+meta:
+  role: user_task
+  domain: 角色
+  title: 养成资源获取
+  description: 从大世界领取免费奖励、采集或挑战材料副本。默认只预览，实际历练须设置精力预算。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: source
+      title: 资源来源
+      type: string
+      enum: [daily_rewards, collect_materials, farm_dungeon_materials]
+      default: daily_rewards
+    - name: targets
+      title: 物品 ID 和最低新增量（JSON 对象，领奖留空）
+      type: string
+      default: ""
+    - {name: target_xp, type: number, title: 阅历点数缺口, strict_integer: true, min: 0, default: 0}
+    - {name: preview, type: boolean, title: 只预览, default: true}
+    - {name: max_energy, type: number, title: 本次最多消耗精力, strict_integer: true, min: 0, default: 0}
+    - {name: reserve_energy, type: number, title: 至少保留精力, strict_integer: true, min: 0, default: 0}
+    - {name: difficulty, type: number, title: 历练难度（0 表示最高已解锁）, strict_integer: true, min: 0, max: 6, default: 0}
+    - {name: daily, type: boolean, title: 日常活跃, default: true}
+    - {name: battle_pass, type: boolean, title: 侦探行令, default: true}
+    - {name: property_income, type: boolean, title: 房产收益, default: true}
+steps:
+  supply:
+    action: growth_resources
+    params:
+      source: "{{ inputs.source }}"
+      targets: "{{ inputs.targets }}"
+      target_xp: "{{ inputs.target_xp }}"
+      preview: "{{ inputs.preview }}"
+      max_energy: "{{ inputs.max_energy }}"
+      reserve_energy: "{{ inputs.reserve_energy }}"
+      difficulty: "{{ inputs.difficulty }}"
+      daily: "{{ inputs.daily }}"
+      battle_pass: "{{ inputs.battle_pass }}"
+      property_income: "{{ inputs.property_income }}"
+returns:
+  progress: "{{ nodes.supply.output }}"

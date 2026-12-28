@@ -272,6 +272,15 @@ _BUTTON = _BUTTON_LABEL + _BUTTON_BOUNDS_AND_LAYERS
 
 # Some screens keep this high layer mounted permanently. Only the known
 # empty tree is transparent. Ordinary button requests retain the strict rule.
+_OBTAIN_EXIT = """
+local function obtainExit(w)
+ if not w or w:GetClass():GetName()~='UMG_Common_ObtainItemsUI_C' or not w:IsVisible() then return end
+ local frame=w:GetWidgetFromName('UMG_Common_ObtainItemsUI_Frame')
+ if not frame or not frame:IsVisible() then return end
+ return frame:GetWidgetFromName('Btn_Exit')
+end
+"""
+
 _EMPTY_POPUP = """
 local function emptyPopup(p)
  if p.layer~='CanvasPanel_LayerHigh' then return false end

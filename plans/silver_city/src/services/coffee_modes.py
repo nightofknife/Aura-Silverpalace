@@ -34,7 +34,10 @@ class CoffeeTask:
                 return int(token[1])
         raise TargetRuntimeError("coffee_stage", "所选关卡或空闲行程消耗无法确认，未开局。")
 
-    def run(self, mode, stage=1, times=1, metric="单量", target=100, settlement="退出"):
+    def run(self, mode, stage=1, times=1, metric="单量", target=100, settlement="退出", *, single_cost=None):
+        if single_cost is not None and (mode != "自动刷任务" or times != 1
+                                        or type(single_cost) is not int or not 1 <= single_cost <= 20):
+            raise ValueError("限额补币只允许单局日常营业")
         if mode not in ("自动打关", "自动刷任务", "峰值营业刷分"):
             raise TargetRuntimeError("coffee_mode", "无效的咖啡工坊模式。")
         if mode == "自动刷任务" and (type(stage) is not int or not 1 <= stage <= 7
@@ -69,6 +72,8 @@ class CoffeeTask:
                         settlement = "领取"
                     cost = self._choose(menu, stage)
                     if mode == "自动刷任务":
+                        if single_cost is not None and cost != single_cost:
+                            return dict(stats, reason="cost_changed", stage=stage)
                         balance = int(self.game.ui.send("balance"))
                         if balance < cost:
                             return dict(stats, reason="insufficient_stamina", stage=stage, balance=balance, cost=cost)
@@ -80,6 +85,8 @@ class CoffeeTask:
                 if peak and goal.reached(report):
                     return dict(stats, reason="goal_reached")
                 if mode == "自动刷任务":
+                    if single_cost is not None and not report["claimed"]:
+                        return dict(stats, reason="reward_unavailable", stage=stage)
                     if report["passed"] and not report["claimed"]:
                         return dict(stats, reason="reward_unavailable", stage=stage)
                     if times and stats["claims"] >= times:

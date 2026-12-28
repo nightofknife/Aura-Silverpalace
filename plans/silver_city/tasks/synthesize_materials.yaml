@@ -1,0 +1,29 @@
+meta:
+  role: user_task
+  domain: 角色
+  title: 材料合成
+  description: 从大世界进入合成页，按本次净新增量逐级合成同系列材料。仅关闭预览才消耗库存。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: targets
+      title: '目标物品 ID 和本次净新增量，例如 {"14030002":2}'
+      type: string
+      default: ""
+    - name: budget
+      title: 消耗预算（JSON 对象，留空不限制，提供时未列物品限额为零）
+      type: string
+      default: ""
+    - name: preview
+      title: 仅预览，不消耗
+      type: boolean
+      default: true
+steps:
+  synthesis:
+    action: synthesize_materials
+    params:
+      targets: "{{ inputs.targets }}"
+      budget: "{{ inputs.budget }}"
+      preview: "{{ inputs.preview }}"
+returns:
+  progress: "{{ nodes.synthesis.output }}"

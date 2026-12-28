@@ -1,0 +1,29 @@
+meta:
+  role: user_task
+  domain: 角色
+  title: 材料转化
+  description: 从大世界进入合成页，将标准聚合原液按 1 比 1 转化为精馏原液。关闭预览会实际消耗材料。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: targets
+      title: '目标物品 ID 和本次新增量，例如 {"11740001":2}'
+      type: string
+      default: ""
+    - name: preview
+      title: 仅预览，不消耗材料
+      type: boolean
+      default: true
+    - name: budget
+      title: '标准聚合原液预算，例如 {"14300001":2}，留空按目标所需数量'
+      type: string
+      default: ""
+steps:
+  convert:
+    action: convert_materials
+    params:
+      targets: "{{ inputs.targets }}"
+      preview: "{{ inputs.preview }}"
+      budget: "{{ inputs.budget }}"
+returns:
+  progress: "{{ nodes.convert.output }}"
