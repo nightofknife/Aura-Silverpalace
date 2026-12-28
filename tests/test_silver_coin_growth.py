@@ -114,7 +114,7 @@ def test_shop_enables_growth_and_replans(monkeypatch, tmp_path):
                   {(4, i): (5000, 10) for i in range(1, 6)}, (3, 5), (1,),
                   {(1, 0): {1: 20, 41030001: 3}})
     state = Snapshot("test", 1, {41: role}, {1: 50, COIN: 640, 41030001: 2, 11201002: 0, 11201003: 0})
-    reader = SimpleNamespace(catalog=cat, snapshot=lambda: state)
+    reader = SimpleNamespace(catalog=cat, snapshot=lambda: state, uid="98", request=Mock(return_value="world"))
     ui = Mock()
 
     def commit(before, step, op):

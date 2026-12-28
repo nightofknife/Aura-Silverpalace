@@ -4,7 +4,7 @@ from time import monotonic, sleep
 from . import umg_query
 from .growth.reader import MODEL, check
 from .growth.ui import _int, _values
-from .synthesize_materials import MATERIALS, PRODUCTS, Recipe
+from .synthesize_materials import MATERIALS, PRODUCTS, Recipe, ingredient, recipe_id
 from .world_menu import Shortcut, WorldMenu
 
 MENU = Shortcut("OpenMenu", 11801, "icon_hud_lukou_caidan", "Escape", "UMG_MainMenu_V2_C")
@@ -77,7 +77,7 @@ if side.MenuBtnInfos[1].JumpID~=13303 or not visible(b) or tostring(b.Text_Name:
 return click(b.Btn_Click)
 """
 
-_MAIN = _PAGE + """
+_MAIN = _PAGE + " local sources=" + _values({k: ingredient(k) for k in PRODUCTS}) + " " + """
 if not main then return 'wait' end
 local o=controller(modules.ItemComposeUI,main)
 if not o then return 'wait' end
@@ -91,7 +91,7 @@ local function recipe(r)
   or row.MoneyCostCount~=0 or r.MoneyCostCount~=0 or row.IsDefaultUnlock~=true
   or #row.ComposeCostID~=1 or #r.ComposeCostID~=1 or row.ComposeCostID[1]~=r.ComposeCostID[1] then return end
  local cost=dt.P_ItemComposeCostTable[row.ComposeCostID[1]]
- if cost and cost.ID==row.ID and #cost.CostItemID==1 and cost.CostItemID[1]==r.ResultItemID-10000
+ if cost and cost.ID==row.ID and #cost.CostItemID==1 and cost.CostItemID[1]==sources[r.ResultItemID]
   and cost.CostItemCount==3 then return cost end
 end
 """
@@ -135,9 +135,9 @@ local w=main.UMG_CompositeOptions
 if o.NowRecipeData~=o.RecipeList[index] or not a or a.WidgetBP~=w or not visible(w)
  or a.RecipeID~=rid or a.NowRecipeData~=o.NowRecipeData or not a.bOnControllerFadeInAnimationEndCalled
  or a.ShowTabType~=1 or not a.IsCanSynthesized or not a.IsCanClick then return 'wait' end
-if a.MaxComposeCount<count or before[product-10000]<3*count or before[product]+count>99999 then return 'X/count' end
+if a.MaxComposeCount<count or before[sources[product]]<3*count or before[product]+count>99999 then return 'X/count' end
 local function valid(items)
- return items and #items==1 and items[1].ItemID==product-10000 and items[1].CostID==rid and items[1].Count==3
+ return items and #items==1 and items[1].ItemID==sources[product] and items[1].CostID==rid and items[1].Count==3
 end
 if not valid(a.ConsumptionList) or not valid(a.MaterialChoiceDisplayObject.DataList) then return 'X/cost' end
 local n=a.SynthesisCount
@@ -152,7 +152,7 @@ local b=w.Btn_Compose_NoMoney
 local cells=w.UMG_MaterialChoiceDisplay.List_Consumables
 local cell=cells:GetEntryWidgetFromItem(0)
 if cells:GetListItems()~=1 or not visible(cell)
- or tostring(cell.ItemContent.Txt_Num:GetText()):gsub(',','')~=before[product-10000]..'/'..(3*n) then return 'X/display' end
+ or tostring(cell.ItemContent.Txt_Num:GetText()):gsub(',','')~=before[sources[product]]..'/'..(3*n) then return 'X/display' end
 if n~=count or not visible(b) or not visible(b.Text_Info) or tostring(b.Text_Info:GetText())~='合成'
  or not clickable(b.Btn_ClickArea) then return 'X/preview' end
 if op=='preview' then return 'ready' end
@@ -207,16 +207,21 @@ class ComposeUI:
         if self._request(_PAGE + "return main and 'main' or 'menu'", "location") == "main":
             self._click(_MAIN, "close")
             sleep(.75)
+        self.close_menu()
+        self.menu.returned()
+
+    def close_menu(self):
+        """Only a verified main menu, with no other active panel, can be closed."""
+        check(self._request(_MENU, "inspect") in ("1", "2"), "未确认主菜单页码")
         self._click(_MENU, "close")
         sleep(.55)
-        self.menu.returned()
 
     def recipes(self):
         found = {}
         for row in self._request(_RECIPES, "recipes").split("|"):
             r = Recipe(*map(int, row.split(",")))
             check(r.product in PRODUCTS and r.product not in found and (r.units, r.fee) == (3, 0)
-                  and r.id == 40 + (r.product % 10000 - 1) * 3 + (r.product // 10000 - 1403),
+                  and r.id == recipe_id(r.product),
                   "合成配方已变化")
             found[r.product] = r
         return found

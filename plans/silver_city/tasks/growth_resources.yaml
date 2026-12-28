@@ -2,14 +2,14 @@ meta:
   role: user_task
   domain: 角色
   title: 养成资源获取
-  description: 从大世界领取免费奖励、采集或挑战材料副本。默认只预览，实际历练须设置精力预算。
+  description: 从大世界领取免费奖励、采集、狩猎或挑战材料副本。默认只预览，实际历练须设置精力预算。
   entry_point: true
   concurrency: exclusive
   inputs:
     - name: source
       title: 资源来源
       type: string
-      enum: [daily_rewards, collect_materials, farm_dungeon_materials]
+      enum: [daily_rewards, collect_materials, hunt_materials, farm_dungeon_materials, farm_case_review]
       default: daily_rewards
     - name: targets
       title: 物品 ID 和最低新增量（JSON 对象，领奖留空）
@@ -17,9 +17,11 @@ meta:
       default: ""
     - {name: target_xp, type: number, title: 阅历点数缺口, strict_integer: true, min: 0, default: 0}
     - {name: preview, type: boolean, title: 只预览, default: true}
+    - {name: max_hunts, type: number, title: 最多狩猎组数（0 禁用）, strict_integer: true, min: 0, max: 145, default: 12}
     - {name: max_energy, type: number, title: 本次最多消耗精力, strict_integer: true, min: 0, default: 0}
+    - {name: max_reviews, type: number, title: 重案回顾最多领奖次数（每份 60 精力和一次周次数，0 禁用）, strict_integer: true, min: 0, max: 3, default: 0}
     - {name: reserve_energy, type: number, title: 至少保留精力, strict_integer: true, min: 0, default: 0}
-    - {name: difficulty, type: number, title: 历练难度（0 表示最高已解锁）, strict_integer: true, min: 0, max: 6, default: 0}
+    - {name: difficulty, type: number, title: 历练难度（0 表示普通历练最高已解锁，重案回顾二阶）, strict_integer: true, min: 0, max: 6, default: 0}
     - {name: daily, type: boolean, title: 日常活跃, default: true}
     - {name: battle_pass, type: boolean, title: 侦探行令, default: true}
     - {name: property_income, type: boolean, title: 房产收益, default: true}
@@ -31,7 +33,9 @@ steps:
       targets: "{{ inputs.targets }}"
       target_xp: "{{ inputs.target_xp }}"
       preview: "{{ inputs.preview }}"
+      max_hunts: "{{ inputs.max_hunts }}"
       max_energy: "{{ inputs.max_energy }}"
+      max_reviews: "{{ inputs.max_reviews }}"
       reserve_energy: "{{ inputs.reserve_energy }}"
       difficulty: "{{ inputs.difficulty }}"
       daily: "{{ inputs.daily }}"

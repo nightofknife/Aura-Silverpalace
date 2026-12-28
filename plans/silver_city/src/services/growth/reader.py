@@ -1,8 +1,9 @@
 """Read the current account through the project's local game bridge only."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 
 from .planner import Catalog, Role, Snapshot
+from .skills import SKILL_ITEMS
 
 
 MODEL = """
@@ -60,6 +61,7 @@ for inst,r in pairs(chars) do
  add('R',r.character_id,hex(tostring(bag:GetCharacterNameFromTable(r.character_id))),
   r.level,r.exp,r.break_level,bag:GetCharacterCurrentMaxLevel(inst),r.Rare_Type,r.Break_Up_TemplateID,
   bag:GetCharacterMaxExp(inst))
+ SKILL_RANKS
 end
 for _,id in ipairs(ids) do
  local item=bag.ItemTableReader:GetReadonlyItemInfoById(id)
@@ -138,6 +140,14 @@ def parse_snapshot(raw, cat):
             check(cat.levels[role.rarity, role.level][0] == max_xp and 0 <= role.xp < max(max_xp, 1))
             check(all((role.template, s) in cat.recipes for s in range(len(cat.gates))))
             roles[key] = role
+        elif tag == "S":
+            check(key in cat.skills and key in roles and not roles[key].skill_levels and len(values) == 10)
+            nums = list(map(int, values))
+            nodes = cat.skills[key]
+            levels = tuple(s.initial + v for s, v in zip(nodes, nums[::2]))
+            check(all(n >= 0 for n in nums) and all(l <= s.maximum for s, l in zip(nodes, levels)),
+                  "技能等级与模板不匹配")
+            roles[key] = replace(roles[key], skill_levels=levels, skill_bonus=tuple(nums[1::2]))
         elif tag == "I":
             n, name = values
             check(key not in stock and int(n) >= 0)
@@ -147,6 +157,7 @@ def parse_snapshot(raw, cat):
         else:
             raise ValueError("未知账号字段")
     check(len(roles) == int(count) > 0 and sorted(stock) == item_ids(cat), "角色或库存快照不完整")
+    check({cid for cid, role in roles.items() if role.skill_levels} == set(cat.skills), "角色技能快照不完整")
     if not cat.names:
         check(names.keys() == stock.keys() and all(names.values()))
         cat.names.update(names)
@@ -205,10 +216,14 @@ class Reader:
 
     def snapshot(self):
         if not self.catalog:
-            self.catalog = parse_catalog(self.request(LEVELS), self.request(RECIPES), auxiliary=(14300001, 21100008))
+            self.catalog = parse_catalog(self.request(LEVELS), self.request(RECIPES),
+                                         auxiliary=(14300001, 21100008, *sorted(SKILL_ITEMS)))
         ids = ",".join(map(str, item_ids(self.catalog)))
         names = "false" if self.catalog.names else "true"
-        raw = self.request(f"local ids={{{ids}}} local names={names} " + SNAPSHOT)
+        from .skill_reader import RANKS
+        roles = ",".join(f"[{cid}]=true" for cid in self.catalog.skills)
+        raw = self.request(f"local ids={{{ids}}} local names={names} local skillRoles={{{roles}}} "
+                           + SNAPSHOT.replace("SKILL_RANKS", RANKS if roles else ""))
         uid, state = parse_snapshot(raw, self.catalog)
         check(not self.uid or self.uid == uid, "游戏账号发生变化")
         self.uid = uid

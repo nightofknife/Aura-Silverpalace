@@ -20,7 +20,7 @@ meta:
       title: 房产投资收益
       type: boolean
       default: true
-      description: 城市地产的领取按钮会同时收取房产证券和情报收益。领取后冷却 5 分钟。
+      description: 收取房产证券和情报收益（冷却 5 分钟），另领到期派遣收益并按原阵容续派。
     - name: preview
       title: 只检查
       type: boolean

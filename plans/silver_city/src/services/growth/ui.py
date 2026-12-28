@@ -206,8 +206,8 @@ class CharacterUI:
         self.menu.enter()
         self.wait("if dialog then return 'X/dialog' end return 'identity'", "identity")
 
-    def leave(self):
-        if self.menu.origin is None:
+    def leave(self, *, to_world=False):
+        if self.menu.origin is None and not to_world:
             return
         result = self.reader.request(self.page + """
 if dialog then return 'X/dialog' end
@@ -217,7 +217,18 @@ return click(top.WBP_Common_Btn_CloseGroup.Btn_ClickArea)
 """, write=True, transition="world")
         check(result == "sent", "未确认关闭角色界面，请检查游戏状态")
         sleep(.5)
-        self.menu.returned()
+        if self.menu.origin is None:
+            self.ensure_world()
+        else:
+            self.menu.returned()
+
+    def ensure_world(self):
+        # Character identity opened from the main menu returns to that menu,
+        # whereas the HUD shortcut returns directly to the world.
+        if self.menu.location(include_main=True) == "main_menu":
+            from ..synthesize_materials_query import ComposeUI
+            ComposeUI(self.reader).close_menu()
+        check(self.menu.location() == "world", "未确认从角色页返回大世界")
 
     def wait(self, body, wanted, timeout=5):
         until = monotonic() + timeout

@@ -2,16 +2,21 @@
 from collections import Counter
 from contextlib import closing
 import json
+from time import monotonic, sleep
 
-from .. import dungeon_query, pin_unlock_query
+from .. import case_review_query as case, dungeon_query, pin_unlock_query
 from ..daily_preparation_query import PRICE, TRAINING
+from ..synthesize_materials import MONSTER_MATERIALS as MATERIALS, PRODUCTS
+from .skills import BASE_BOOKS, SKILL_BOOKS, STORY
 from .reader import Reader, check
+from . import reviews
 
 ENERGY = 770003
 PICKUPS = frozenset(range(41030001, 41030005))
-DUNGEONS = {1: 20103, **{11740000 + n: 20600 + n for n in range(1, 8)}}
+DUNGEONS = {1: 20103, **{11740000 + n: 20600 + n for n in range(1, 8)},
+            **{k: 20300 + k // 1000 - 11400 for k in SKILL_BOOKS}}
 BOOKS = frozenset(range(11201001, 11201005))
-SOURCES = ("daily_rewards", "collect_materials", "farm_dungeon_materials")
+SOURCES = ("daily_rewards", "collect_materials", "hunt_materials", "farm_dungeon_materials", "farm_case_review")
 
 
 def amounts(data, *, allow_zero=False):
@@ -43,12 +48,20 @@ def supply_options(missing, stock):
         if pool:
             convertible[item] = min(need, pool)
             pool -= convertible[item]
+    pool = stock.get(STORY, 0)
+    for item, need in subset(BASE_BOOKS).items():
+        if pool:
+            convertible[item] = min(need, pool)
+            pool -= convertible[item]
     requests = {
         "collect_materials": dict(targets=subset(PICKUPS)),
         "farm_dungeon_materials": dict(targets=subset(DUNGEONS), target_xp=missing["xp"]),
+        "farm_case_review": dict(targets=subset({reviews.ITEM})),
         "convert_materials": dict(targets=convertible),
-        "synthesize_materials": dict(targets={k: n for k, n in items.items() if 14030001 <= k <= 14050005}),
-        "shop_exchange": dict(targets={k: n for k, n in items.items() if k < 14050001 or k in PICKUPS}),
+        "hunt_materials": dict(targets=subset(MATERIALS)),
+        "synthesize_materials": dict(targets=subset(PRODUCTS)),
+        "shop_exchange": dict(targets=subset(PICKUPS | (DUNGEONS.keys() - SKILL_BOOKS) |
+                                            {k for k in MATERIALS if k < 14050000})),
     }
     return {task: dict(**params, preview=True) for task, params in requests.items()
             if params["targets"] or params.get("target_xp")}
@@ -56,10 +69,18 @@ def supply_options(missing, stock):
 
 def _world(reader):
     check(reader.uid.isdecimal())
-    status = reader.request(f"if tostring(_SP.NetWork:GetPlayerUID())~='{reader.uid}' then return 'X/account' end "
-                            + dungeon_query._WORLD + " if p then return 'X/guide' end "
-                            + pin_unlock_query._PLAYER + " return 'world'")
-    check(status == "world", "请在大世界自由活动状态运行，先退出战斗或等待传送结束")
+    probe = (f"if tostring(_SP.NetWork:GetPlayerUID())~='{reader.uid}' then return 'X/account' end "
+             + dungeon_query._WORLD + " if p then return 'X/guide' end "
+             + pin_unlock_query._PLAYER + " return 'world'")
+    deadline = monotonic() + 12
+    while True:
+        status = reader.request(probe)
+        if status == "world":
+            return
+        # Only the existing transition states (including adventure level-up)
+        # can settle. No input, dismissals or new reward requests during this wait.
+        check(status == "wait" and monotonic() < deadline, "请在大世界自由活动状态运行，先退出战斗或等待传送结束")
+        sleep(.2)
 
 
 def _changes(before, after):
@@ -93,7 +114,7 @@ return table.concat(results,',')
 
 def _spots(reader, targets):
     from .. import material_collection as collection
-    points = [p for p in collection.catalog() if p.item in targets]
+    points = collection.selected_points(targets)
     by_item = {k: Counter() for k in targets}
     for start in range(0, len(points), 100):
         chunk = points[start:start+100]
@@ -107,13 +128,20 @@ def _spots(reader, targets):
 
 
 def _navigation_files(gather):
-    from ..navigation_planner import DEFAULT_PC_NAVIGATION as nav, _PC_DATA
+    from ..navigation_planner import DEFAULT_PC_NAVIGATION as nav
+    from ..material_index import bundle_path
     missing = [] if (nav / "navigation-index.json").is_file() else ["navigation-index.json"]
     # The V9 worker accepts both the local export and the compressed repository asset.
     if not any((nav / name).is_file() for name in ("walk-main.detour", "walk-main.detour.gz")):
         missing.append("walk-main.detour")
-    if gather and not any((root/".work/recast/geometry-info.json").is_file() for root in (nav, _PC_DATA)):
-        missing.append("geometry-info.json")
+    if gather and (nav / "navigation-index.json").is_file():
+        try:
+            package = bundle_path(json.loads((nav / "navigation-index.json").read_bytes())["mesh_revision"])
+        except (ValueError, KeyError, TypeError, OSError):
+            missing.append("navigation-index.json")
+        else:
+            if not package.is_file():
+                missing.append(package.name)
     return missing
 
 
@@ -176,7 +204,7 @@ class Supply:
         self.details["collection"] = result
         return self.finish("completed" if not self.remaining(self.refresh())[0] else "route_incomplete")
 
-    def train(self, max_energy, reserve, difficulty):
+    def train(self, max_energy, reserve, difficulty, *, discover=False):
         from ..daily_preparation import run_training
 
         def needed(gaps, xp):
@@ -192,6 +220,16 @@ class Supply:
                             rounds=[])
         if self.preview:
             return self.finish("navigation_missing" if missing else "preview")
+        if (discover and len(groups) == 1 and groups[0] in range(20301, 20307)
+                and access[groups[0]] == "locked" and not missing
+                and max_energy >= PRICE and energy-reserve >= PRICE):
+            from .entrance import visit
+            visit(self, groups[0])
+            # Recheck the actual inventory and access, including any drops
+            # from incidental encounters on the way. Never pay based on arrival.
+            gains = self.refresh()
+            if gains:
+                return self.finish("replan_after_travel")
         total = 0
         while remaining or xp:
             candidates = needed(remaining, xp)
@@ -235,7 +273,8 @@ class Supply:
 
 
 def run_growth_resources(config, source, targets=None, *, target_xp=0, preview=True, budget=None,
-                         reserve_energy=0, difficulty="highest_unlocked", groups=None):
+                         reserve_energy=0, difficulty=None, groups=None, max_hunts=12, max_reviews=0,
+                         reader=None, accept_ingredients=False, discover=False):
     """targets means desired inventory increase. Energy budgets default to zero."""
     from ..background_window import SilverCityWindow
     from ..reward_query import GROUPS
@@ -245,25 +284,42 @@ def run_growth_resources(config, source, targets=None, *, target_xp=0, preview=T
     check(config.provider == "bridge" and source in SOURCES and type(preview) is bool, "资源任务选项无效")
     check(type(target_xp) is int and 0 <= target_xp < 2**31 and type(reserve_energy) is int
           and reserve_energy >= 0 and set(budget) <= {ENERGY}, "精力预算或经验目标无效")
+    check(type(max_hunts) is int and 0 <= max_hunts <= 145 and type(accept_ingredients) is bool
+          and type(discover) is bool,
+          "狩猎组数或合成选项无效")
+    check(type(max_reviews) is int and 0 <= max_reviews <= case.WEEKLY_MAX, "重案回顾次数须为 0 至 3")
     if source == "daily_rewards":
         groups = GROUPS if groups is None else groups
         check(isinstance(groups, (list, tuple)) and groups and len(set(groups)) == len(groups)
               and set(groups) <= set(GROUPS) and not targets and not target_xp, "请指定要领取的奖励分类")
     elif source == "collect_materials":
         check(targets and set(targets) <= PICKUPS and not target_xp, "请选择大世界采集材料")
+    elif source == "hunt_materials":
+        check(targets and set(targets) <= MATERIALS and not target_xp, "请选择五系野怪掉落材料")
+        check(not accept_ingredients or len(targets) == 1, "补合成材料时每次只允许一个目标")
+    elif source == "farm_case_review":
+        check(set(targets) == {reviews.ITEM} and not target_xp, "重案回顾只支持不灭的淬火链剑")
+        check(difficulty is None or type(difficulty) is int and 1 <= difficulty <= 6, "重案回顾难度无效")
     else:
+        if difficulty is None:
+            difficulty = "highest_unlocked"
         check((targets or target_xp) and set(targets) <= BOOKS.union(DUNGEONS)
               and not (target_xp and set(targets) & BOOKS), "请指定历练材料或经验点数，经验书与经验点数不可重复")
         check(difficulty == "highest_unlocked" or type(difficulty) is int and 1 <= difficulty <= 6,
               "历练难度无效")
-    target = SilverCityWindow.create(config.target)
+    target = reader.target if reader is not None else SilverCityWindow.create(config.target)
     with target.operation():
-        run = Supply(config, Reader(target), source, targets, target_xp, preview)
+        run = Supply(config, reader if reader is not None else Reader(target), source, targets, target_xp, preview)
         if source == "daily_rewards":
             return run.rewards([k for k in ("property_income", "daily", "battle_pass") if k in groups])
         if source == "collect_materials":
             return run.gather()
-        return run.train(budget.get(ENERGY, 0), reserve_energy, difficulty)
+        if source == "hunt_materials":
+            from .hunting import hunt
+            return hunt(run, max_hunts, accept_ingredients)
+        if source == "farm_case_review":
+            return reviews.collect(run, budget.get(ENERGY, 0), reserve_energy, max_reviews, difficulty)
+        return run.train(budget.get(ENERGY, 0), reserve_energy, difficulty, discover=discover)
 
 
 def run_resource_task(config, source, **request):

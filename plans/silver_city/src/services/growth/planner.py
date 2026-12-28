@@ -1,8 +1,11 @@
 """Pure planning over one account snapshot. Counts are integers keyed by game item ID."""
 from collections import Counter
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from functools import reduce
 from math import gcd
+
+from . import skills
+from .skills import Skill
 
 
 @dataclass(frozen=True)
@@ -15,6 +18,8 @@ class Role:
     cap: int
     rarity: int
     template: int
+    skill_levels: tuple[int, ...] = ()
+    skill_bonus: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,7 @@ class Catalog:
     gates: tuple[int, ...]
     recipes: dict[tuple[int, int], dict[int, int]]  # (template, stage) -> all costs
     auxiliary: tuple[int, ...] = ()
+    skills: dict[int, tuple[Skill, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -43,6 +49,9 @@ class Step:
     before: Role
     after: Role
     spend: dict[int, int]
+    node: int = 0
+    skill_name: str = ""
+    skill_id: int = 0
 
 
 def validate(goals, state, catalog):
@@ -104,7 +113,23 @@ def pack(books, stock, minimum, maximum):
     return total * unit, selected
 
 
-def next_step(role, target, stock, world, cat):
+def next_step(role, target, stock, world, cat, skill_targets=None):
+    step, reason = _next_level(role, target, stock, world, cat)
+    if step or not skill_targets or reason not in ("complete", "world_level"):
+        return step, reason
+    choice = skills.next_skill(role, skill_targets, cat)
+    if choice:
+        node, spend, after = choice
+        if any(stock[k] < n for k, n in spend.items()):
+            return None, "skill_materials"
+        skill = cat.skills[role.id][node-1]
+        return Step("skill", role, after, spend, node, skill.name, skill.id), None
+    if any(n > lv for n, lv in zip(skill_targets, role.skill_levels)):
+        return None, "skill_gate"
+    return None, reason
+
+
+def _next_level(role, target, stock, world, cat):
     if role.level >= target:
         return None, "complete"
     if role.level == role.cap:
@@ -142,10 +167,10 @@ def next_step(role, target, stock, world, cat):
     return None, "book_size" if options else reason
 
 
-def simulate(role, target, stock, world, cat):
+def simulate(role, target, stock, world, cat, skill_targets=None):
     steps = []
     while True:
-        step, reason = next_step(role, target, stock, world, cat)
+        step, reason = next_step(role, target, stock, world, cat, skill_targets)
         if not step:
             return role, steps, reason
         steps.append(step)
@@ -153,7 +178,7 @@ def simulate(role, target, stock, world, cat):
         role = step.after
 
 
-def plan(goals, state, cat):
+def plan(goals, state, cat, skill_goals=None):
     """Goals are ordered by priority. Standalone limits never consume shared stock."""
     validate(goals, state, cat)
     stock = Counter(state.stock)
@@ -163,13 +188,17 @@ def plan(goals, state, cat):
     actionable_xp = 0
     for priority, (cid, target) in enumerate(goals, 1):
         role = state.roles[cid]
+        desired = (skill_goals or {}).get(cid)
         xp, costs = requirements(role, target, cat)
+        costs.update(skills.requirements(role, desired, cat))
         total_xp += xp
         required.update(costs)
         limit, _, _ = simulate(role, cat.caps[-1], Counter(state.stock), state.world, cat)
-        reached, steps, reason = simulate(role, target, stock, state.world, cat)
+        reached, steps, reason = simulate(role, target, stock, state.world, cat, desired)
         remaining_xp += requirements(reached, target, cat)[0]
-        if reason in ("materials", "experience", "currency"):
+        if reason == "skill_materials":
+            actionable.update(skills.next_skill(reached, desired, cat)[1])
+        elif reason in ("materials", "experience", "currency"):
             # Next milestone only. Don't request items for stages gated by world progress.
             if reached.level == reached.cap:
                 actionable.update(cat.recipes[reached.template, reached.stage])
@@ -182,6 +211,9 @@ def plan(goals, state, cat):
                          level=role.level, standalone_max=limit.level, reachable=reached.level,
                          reason=reason, required_world=cat.gates[reached.stage] if reason == "world_level" else None,
                          xp=xp, items=dict(costs), steps=[asdict(s) for s in steps]))
+        if desired:
+            rows[-1]["skills"] = skills.describe(role, cat, desired, reached)
+            rows[-1]["skill_supply"] = skills.workshop(reached, desired, stock, cat)
     available_xp = sum(state.stock[k] * n for k, n in cat.books.items())
     missing = dict(required - Counter(state.stock))
     remaining_books = sum(stock[k] * n for k, n in cat.books.items())

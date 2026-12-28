@@ -1,11 +1,13 @@
 """Convert standard solution through the game's material conversion page."""
+from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
 from time import monotonic, sleep
 
 from . import convert_materials_query as query
-from .convert_materials_query import MENU, PRODUCTS, SOURCE, TRACKED
+from .convert_materials_query import MENU, PRODUCTS, SOURCE, TRACKED, source_for
+from .growth.skills import BASE_BOOKS, STORY
 from .growth.reader import Reader
 from .world_menu import WorldMenu
 
@@ -19,12 +21,19 @@ def _counts(data, *, budget=False):
     for key, n in data.items():
         if type(key) is str and key.isascii() and key.isdecimal() and len(key) == 8:
             key = int(key)
-        if type(key) is not int or key not in ((SOURCE,) if budget else PRODUCTS) or key in result:
+        if type(key) is not int or key not in ((SOURCE, STORY) if budget else (*PRODUCTS, *BASE_BOOKS)) or key in result:
             raise ValueError("不支持或重复的转化物品 ID")
         if type(n) is not int or not (0 if budget else 1) <= n <= 99999:
             raise ValueError("转化数量须为正整数，预算可为零，单项上限 99999")
         result[key] = n
     return result
+
+
+def _costs(targets):
+    costs = Counter()
+    for k, n in targets.items():
+        costs[source_for(k)] += n
+    return dict(costs)
 
 
 def _snapshot(reader):
@@ -57,6 +66,9 @@ class ConversionUI:
     def _click(self, op, *args):
         result = self.reader.request(query.script(self.reader.uid, op, *args), write=True,
                                      transition="world" if op == "exit" else None)
+        if op == "select" and result == "scroll":
+            sleep(.4)
+            result = self.reader.request("local scrolled=true " + query.script(self.reader.uid, op, *args), write=True)
         if op == "select" and result == "selected":
             return
         if result != "sent":
@@ -123,11 +135,12 @@ def _run(reader, targets, preview, budget, report, directory=PENDING):
     if ui.menu._status() not in ("collapsed", "expanded"):
         raise ValueError("请从大世界开始转化")
     report["returned_to_world"] = True
-    total = sum(targets.values())
-    if budget is not None and total > budget.get(SOURCE, 0):
-        raise ValueError("标准聚合原液预算不足")
-    if total > stock[SOURCE]:
-        raise ValueError("标准聚合原液库存不足")
+    for source, total in _costs(targets).items():
+        name = "故事的脉络" if source == STORY else "标准聚合原液"
+        if budget is not None and total > budget.get(source, 0):
+            raise ValueError(name+"预算不足")
+        if total > stock[source]:
+            raise ValueError(name+"库存不足")
     if any(stock[item] + n > 99999 for item, n in targets.items()):
         raise ValueError("转化后超出持有上限")
     if not preview and pending.exists():
@@ -143,7 +156,8 @@ def _run(reader, targets, preview, budget, report, directory=PENDING):
                 raise ValueError("转化预览期间库存已变化")
             if preview:
                 continue
-            expected = {**stock, SOURCE: stock[SOURCE] - n, item: stock[item] + n}
+            source = source_for(item)
+            expected = {**stock, source: stock[source] - n, item: stock[item] + n}
             directory.mkdir(parents=True, exist_ok=True)
             # Persist before the only possible spend, even across a process crash.
             with pending.open("x", encoding="utf8") as f:
@@ -153,7 +167,7 @@ def _run(reader, targets, preview, budget, report, directory=PENDING):
             _receipt(reader, expected)
             stock = expected
             report["gained"][item] = n
-            report["spent"][SOURCE] = report["spent"].get(SOURCE, 0) + n
+            report["spent"][source] = report["spent"].get(source, 0) + n
             del report["remaining"][item]
             pending.unlink()
             uncertain = False
@@ -178,22 +192,22 @@ def _run(reader, targets, preview, budget, report, directory=PENDING):
     return report
 
 
-def run_convert_materials(config, targets, *, preview=True, budget=None):
+def run_convert_materials(config, targets, *, preview=True, budget=None, reader=None):
     """Targets are additional units. Missing entries in an explicit budget authorize zero."""
     if type(preview) is not bool:
         raise ValueError("preview 必须为布尔值")
     targets = _counts(targets)
     budget = None if budget is None else _counts(budget, budget=True)
     report = dict(status="blocked", reason="", gained={}, spent={}, remaining=targets.copy(),
-                  returned_to_world=False, preview_cost={SOURCE: sum(targets.values())})
+                  returned_to_world=False, preview_cost=_costs(targets))
     if config.provider != "bridge":
         report["reason"] = "材料转化需要游戏桥接"
         return report
     from .background_window import SilverCityWindow
     try:
-        target = SilverCityWindow.create(config.target)
+        target = reader.target if reader is not None else SilverCityWindow.create(config.target)
         with target.operation():
-            return _run(Reader(target), targets, preview, budget, report)
+            return _run(reader if reader is not None else Reader(target), targets, preview, budget, report)
     except (ValueError, RuntimeError, OSError) as exc:
         report["reason"] = str(exc)
         return report

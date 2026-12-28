@@ -217,6 +217,7 @@ return 'sent'
 _FIND = """
 local labels={
  menu={['地产']=true},
+ dispatch_claim={['一键领取派遣收益']=true},dispatch_repeat={['再次派遣']=true},
  mission={['领取']=true},tier={[tostring(threshold)]=true}}
 local function visible(x)
  return x and x:IsVisible() and x:GetRenderOpacity()>0 and x:GetIsEnabled()
@@ -311,10 +312,11 @@ def button(action, expected, threshold=0, *, click=False):
     if group == "property_income":
         # Income can accrue during navigation. A drop can indicate another claim.
         amount, _, last, remaining = map(int, expected.split("|"))
-        if amount <= 0 or remaining:
+        if action != "menu" and (amount <= 0 or remaining):
             raise ValueError("No pending income")
         src += f" local minAmount,previous={amount},{last} " + """
-local amount,other,last=(current or ''):match('^(%d+)|(%d+)|(%d+)|0$')
+local amount,other,last,cooldown=(current or ''):match('^(%d+)|(%d+)|(%d+)|(%d+)$')
+if action~='menu' and cooldown~='0' then return 'X/changed' end
 if not amount or tonumber(amount)<minAmount or tonumber(last)~=previous then return 'X/changed' end
 """
     else:

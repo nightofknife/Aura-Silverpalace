@@ -20,14 +20,18 @@ def test_reject_unbounded_or_invalid_target(value):
 
 @pytest.mark.parametrize("mesh", ["walk-main.detour", "walk-main.detour.gz"])
 def test_navigation_accepts_export_and_repository_mesh(monkeypatch, tmp_path, mesh):
-    from plans.silver_city.src.services import navigation_planner
+    from plans.silver_city.src.services import navigation_planner, material_index
     monkeypatch.setattr(navigation_planner, "DEFAULT_PC_NAVIGATION", tmp_path)
-    monkeypatch.setattr(navigation_planner, "_PC_DATA", tmp_path)
-    (tmp_path / "navigation-index.json").touch()
+    monkeypatch.setattr(material_index, "DIRECTORY", tmp_path)
+    revision = "a" * 64
+    (tmp_path / "navigation-index.json").write_text('{"mesh_revision":"' + revision + '"}')
     assert res._navigation_files(False) == ["walk-main.detour"]
     (tmp_path / mesh).touch()
     assert res._navigation_files(False) == []
-    assert res._navigation_files(True) == ["geometry-info.json"]
+    package = material_index.bundle_path(revision)
+    assert res._navigation_files(True) == [package.name]
+    package.touch()
+    assert res._navigation_files(True) == []
 
 
 def test_alternatives_cap_shared_solution():

@@ -170,7 +170,7 @@ exports:
     public: false
     read_only: false
     timeout: null
-    description: 从大世界进入材料转化，按新增数量预览或消耗标准聚合原液。
+    description: 按新增数量预览或转化标准聚合原液、故事的脉络。
     parameters:
     - name: targets
       type: Any
@@ -238,7 +238,7 @@ exports:
     public: false
     read_only: false
     timeout: 3600
-    description: 读取角色与仓库，按优先级规划或使用现有材料升级和突破。
+    description: 按优先级规划等级、突破和技能，可自动领取、采集、狩猎、加工、历练或购买缺料。
     parameters:
     - name: mode
       type: Any
@@ -260,6 +260,34 @@ exports:
       type: Any
       required: false
       default: auto
+    - name: auto_supply
+      type: Any
+      required: false
+      default: false
+    - name: max_energy
+      type: Any
+      required: false
+      default: 0
+    - name: reserve_energy
+      type: Any
+      required: false
+      default: 0
+    - name: max_hunts
+      type: Any
+      required: false
+      default: 12
+    - name: claim_rewards
+      type: Any
+      required: false
+      default: false
+    - name: skills
+      type: Any
+      required: false
+      default: ''
+    - name: max_reviews
+      type: Any
+      required: false
+      default: 0
   - name: silver_info_status
     module: plans.silver_city.src.actions.info_actions
     function: silver_info_status
@@ -320,6 +348,10 @@ exports:
       type: Any
       required: false
       default: 0
+    - name: preview
+      type: Any
+      required: false
+      default: false
   - name: silver_motion_state
     module: plans.silver_city.src.actions.motion_actions
     function: silver_motion_state
@@ -638,7 +670,7 @@ exports:
     public: false
     read_only: false
     timeout: 3600
-    description: 按物品新增量调用日常奖励、采集或材料历练，默认只预览。
+    description: 按物品新增量调用日常奖励、采集、狩猎或材料历练，默认只预览。
     parameters:
     - name: source
       type: Any
@@ -680,6 +712,14 @@ exports:
       type: Any
       required: false
       default: true
+    - name: max_hunts
+      type: Any
+      required: false
+      default: 12
+    - name: max_reviews
+      type: Any
+      required: false
+      default: 0
   - name: daily_rewards
     module: plans.silver_city.src.actions.reward_actions
     function: daily_rewards
@@ -844,7 +884,7 @@ exports:
   - id: collect_materials
     title: 收集材料
     source: tasks/collect_materials.yaml
-    description: 采集主世界勾选的材料。数量为本次最低新增量，0 表示清采。允许多捡，途中遇敌自动战斗。按 Esc 停止。
+    description: 多选主世界可再生材料。每种填本次最低新增量，填 0 遍历可达点。允许多捡，按背包增量核对。遇敌自动战斗，按 Esc 停止。
     role: user_task
     domain: 导航
   - id: continuous_movement
@@ -856,7 +896,7 @@ exports:
   - id: convert_materials
     title: 材料转化
     source: tasks/convert_materials.yaml
-    description: 从大世界进入合成页，将标准聚合原液按 1 比 1 转化为精馏原液。关闭预览会实际消耗材料。
+    description: 将标准聚合原液转为精馏原液，或将故事的脉络转为职业本能。均为 1 比 1，关闭预览会消耗材料。
     role: user_task
     domain: 角色
   - id: daily_preparation
@@ -892,13 +932,13 @@ exports:
   - id: growth_plan
     title: 养成规划
     source: tasks/growth_plan.yaml
-    description: 仅 execute 使用库存养成。设置古董币预算后可购买缺料，补币另需空闲行程预算。
+    description: 统一规划角色等级、突破和技能。预览和执行结束后返回大世界。仅 execute 实际消耗，精力、古董币和空闲行程可分别限额。
     role: user_task
     domain: 角色
   - id: growth_resources
     title: 养成资源获取
     source: tasks/growth_resources.yaml
-    description: 从大世界领取免费奖励、采集或挑战材料副本。默认只预览，实际历练须设置精力预算。
+    description: 从大世界领取免费奖励、采集、狩猎或挑战材料副本。默认只预览，实际历练须设置精力预算。
     role: user_task
     domain: 角色
   - id: potential_exploration

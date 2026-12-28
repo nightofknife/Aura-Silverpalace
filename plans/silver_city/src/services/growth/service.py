@@ -7,9 +7,11 @@ import re
 from time import monotonic, sleep
 
 from .planner import next_step, plan, simulate, validate
+from . import reviews, skills as skill_plan, skill_reader
 from .coins import validate_funding
 from .reader import Reader, check
 from .resources import _world, supply_options
+from .supply_flow import AutoSupply, Limits
 from .ui import CharacterUI
 
 DEFAULT_DIR = Path(__file__).resolve().parents[3] / "data/cache/growth"
@@ -49,7 +51,13 @@ class Store:
 
 def receipt(state, pending):
     expected = pending["step"]["after"]
-    if asdict(state.roles[expected["id"]]) != expected:
+    actual = asdict(state.roles[expected["id"]])
+    expected = dict(expected)
+    for key in ("skill_levels", "skill_bonus"):
+        expected[key] = tuple(expected.get(key, ()))
+        if not expected[key]:
+            actual[key] = ()
+    if actual != expected:
         return False
     return all(state.stock[int(k)] == n for k, n in pending["balances"].items())
 
@@ -106,61 +114,121 @@ def next_purchase(goals, state, cat):
     return {}
 
 
+def return_to_world(reader, ui=None):
+    """Leave only a verified growth screen. Never open a page just to close it."""
+    if ui is not None:
+        ui.leave(to_world=True)
+    else:
+        # There may be no queued step, even when launched from a skill detail.
+        from .skill_ui import SkillUI
+        page = SkillUI(reader)
+        location = page.menu.location(include_main=True)
+        if location == "destination":
+            page.leave(to_world=True)
+        elif location == "main_menu":
+            page.ensure_world()
+    # The presence of the HUD alone does not confirm world control.
+    _world(reader)
+
+
+def _enter_character(reader, with_skills):
+    from .skill_ui import SkillUI
+    page = SkillUI(reader) if with_skills else CharacterUI(reader)
+    location = page.menu.location(include_main=True)
+    if location == "main_menu":
+        page.ensure_world()
+    elif location == "destination" and not with_skills:
+        # A level-only plan can also start in the skill tree or its detail view.
+        page = SkillUI(reader)
+    page.enter()
+    return page
+
+
 def run(reader, mode, goals, *, directory=DEFAULT_DIR, notify=None, config=None, max_coins=0,
-        max_stamina=0, coin_source="auto"):
+        max_stamina=0, coin_source="auto", auto_supply=False, max_energy=0, reserve_energy=0,
+        max_hunts=12, claim_rewards=False, on_supply=None, skills="", max_reviews=0):
     check(mode in MODES, "未知养成模式")
     validate_funding(max_stamina, coin_source)
     check(type(max_coins) is int and 0 <= max_coins < 2**31, "古董币预算无效")
+    check(type(auto_supply) is bool, "自动补料开关无效")
+    limits = Limits(max_energy, reserve_energy, max_hunts, claim_rewards, max_coins, max_stamina, coin_source,
+                    max_reviews)
+    check(auto_supply or not (max_energy or claim_rewards or max_reviews), "设置精力预算或领取奖励时请启用自动补料")
+    flow = AutoSupply(limits) if auto_supply else None
     state = reader.snapshot()
     cat = reader.catalog
     store = Store(directory, state.account)
+    use_saved = not goals and not skills and mode not in ("save", "inspect")
+    raw_skills = ({int(k): v for k, v in store.data.get("skills", {}).items()} if use_saved
+                  else skill_plan.parse_targets(skills, goals))
+    check(set(raw_skills) <= state.roles.keys(), "未拥有技能目标角色")
+    if isinstance(reader, Reader):
+        ids = set(state.roles) if mode == "inspect" else set(raw_skills)
+        if ids - cat.skills.keys():
+            skill_reader.load(reader, sorted(ids - cat.skills.keys()))
+            state = reader.snapshot()
     if mode == "inspect":
-        check(not goals, "查询账号时请勿传入养成目标")
+        check(not goals and not skills, "查询账号时请勿传入养成目标")
         roles = []
         for role in sorted(state.roles.values(), key=lambda r: r.id):
             end, _, reason = simulate(role, cat.caps[-1], Counter(state.stock), state.world, cat)
             roles.append(dict(**asdict(role), next_xp=cat.levels[role.rarity, role.level][0],
                               needs_breakthrough=role.level == role.cap < cat.caps[-1],
-                              standalone_max=end.level, reason=reason))
+                              standalone_max=end.level, reason=reason, skills=skill_plan.describe(role, cat)))
         return dict(world=state.world, roles=roles,
                     items=cat.names, inventory=state.stock, books=cat.books, currency=cat.currency,
-                    saved=store.data["goals"], pending=store.data["pending"])
+                    saved=store.data["goals"], saved_skills=store.data.get("skills", {}), pending=store.data["pending"])
     if mode == "reconcile":
-        check(not goals and store.data["pending"] is not None, "没有待核对的操作")
+        check(not goals and not skills and store.data["pending"] is not None, "没有待核对的操作")
         # Explicit user reconciliation only. This command sends no UI input.
-        matched = receipt(state, store.data["pending"])
+        matched = "step" in store.data["pending"] and receipt(state, store.data["pending"])
         store.update(pending=None, reconciled=store.data["pending"])
         return dict(verified=matched, message="已解除暂停，请重新预览计划")
+    if not goals and raw_skills and not use_saved:
+        goals = [(cid, state.roles[cid].level) for cid in raw_skills]
     if mode == "save":
         check(goals, "保存计划需要至少一个目标")
     if not goals:
         goals = store.data["goals"]
     check(goals, "请先设置角色目标或保存计划")
     validate(goals, state, cat)
-    if mode == "execute" and max_coins:
-        _world(reader)
+    skill_goals = skill_plan.resolve_targets(raw_skills, goals, state, cat)
     if mode in ("save", "execute"):
         check(not store.data["pending"], "上次消耗结果未确认，请先查看账号并手动核对，再执行 reconcile")
-        store.update(goals=goals)
+        store.update(goals=goals, skills=raw_skills)
     completed = []
     purchases = []
     coins = stamina = 0
     ui = None
     while True:
-        report, queue = plan(goals, state, cat)
+        report, queue = plan(goals, state, cat, skill_goals)
         report["resource_requests"] = supply_options(report["next_missing"], state.stock)
+        if skill_goals:
+            report["rare_materials"] = {
+                k: dict(missing=count, group_id=reviews.GUIDE.get(k), supported=k == reviews.ITEM)
+                for k, count in report["missing"]["items"].items() if k in skill_plan.SPECIAL}
         report.update(mode=mode, world=state.world, inventory=state.stock, items=cat.names,
                       books=cat.books, completed=completed, purchases=purchases,
                       coins_spent=coins, stamina_spent=stamina)
-        if mode == "execute" and not queue and coins < max_coins:
+        if flow:
+            request = flow.choose(goals, state, cat, forecast=mode != "execute", skill_goals=skill_goals)
+            report.update(supplies=flow.history, purchases=flow.purchases, next_supply=request,
+                          limits=asdict(limits), coins_spent=flow.coins, stamina_spent=flow.stamina,
+                          energy_spent=flow.energy, hunts_completed=flow.hunts, reviews_completed=flow.reviews)
+            if mode == "execute" and request:
+                return_to_world(reader, ui)
+                ui = None
+                if on_supply:
+                    on_supply(request)
+                state = flow.execute(config, reader, state, request, store)
+                continue
+        elif mode == "execute" and not queue and coins < max_coins:
             from ..shop_exchange import COIN, run_shop_exchange
             targets = next_purchase(goals, state, cat)
             if not targets:
                 break
-            if ui is not None:
-                ui.leave()
-                ui = None
-            _world(reader)
+            return_to_world(reader, ui)
+            ui = None
             check(reader.snapshot() == state, "购买前库存发生变化，请重新规划")
             result = run_shop_exchange(config, targets, preview=False, reader=reader,
                                        budget={COIN: max_coins-coins}, max_stamina=max_stamina-stamina,
@@ -183,8 +251,7 @@ def run(reader, mode, goals, *, directory=DEFAULT_DIR, notify=None, config=None,
         if mode not in ("preview", "execute") or not queue:
             break
         if ui is None:
-            ui = CharacterUI(reader)
-            ui.enter()
+            ui = _enter_character(reader, bool(skill_goals))
         step = queue[0]
         if notify:
             notify(step)
@@ -194,20 +261,27 @@ def run(reader, mode, goals, *, directory=DEFAULT_DIR, notify=None, config=None,
             check(reader.snapshot() == state, "预览前后状态不一致")
             report["previewed"] = asdict(step)
             break
-        check(len(completed) < sum(lv + len(cat.gates) for _, lv in goals), "超过计划步数上限")
+        check(len(completed) < sum(lv + len(cat.gates) + sum(skill_goals.get(cid, ()))
+                                   for cid, lv in goals), "超过计划步数上限")
         state = execute_one(reader, ui, store, state, step)
         completed.append(asdict(step))
     # Do not dismiss unfamiliar popups or change pages on uncertain outcomes.
-    if ui is not None:
-        ui.leave()
+    if mode in ("preview", "execute"):
+        return_to_world(reader, ui)
+        report["returned_to_world"] = True
     return report
 
 
-def run_growth(config, mode="inspect", goals="", *, notify=None, max_coins=0, max_stamina=0, coin_source="auto"):
+def run_growth(config, mode="inspect", goals="", *, notify=None, max_coins=0, max_stamina=0, coin_source="auto",
+               auto_supply=False, max_energy=0, reserve_energy=0, max_hunts=12, claim_rewards=False,
+               on_supply=None, skills="", max_reviews=0):
     from ..background_window import SilverCityWindow
 
     check(config.provider == "bridge", "角色养成需要游戏桥接")
     target = SilverCityWindow.create(config.target)
     with target.operation():
         return run(Reader(target), mode, parse_goals(goals), notify=notify, config=config,
-                   max_coins=max_coins, max_stamina=max_stamina, coin_source=coin_source)
+                   max_coins=max_coins, max_stamina=max_stamina, coin_source=coin_source,
+                   auto_supply=auto_supply, max_energy=max_energy, reserve_energy=reserve_energy,
+                   max_hunts=max_hunts, claim_rewards=claim_rewards, on_supply=on_supply,
+                   skills=skills, max_reviews=max_reviews)
