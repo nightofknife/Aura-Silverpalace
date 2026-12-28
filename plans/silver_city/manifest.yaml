@@ -610,7 +610,7 @@ exports:
     public: false
     read_only: false
     timeout: null
-    description: 红藤秘弈自动通关、单局挑战或按次数领奖，可开启自动续打。
+    description: 从大世界或红藤秘弈活动页启动，自动通关、单局挑战或按次数领奖，可开启自动续打。
     parameters:
     - name: mode
       type: Any
@@ -910,7 +910,7 @@ exports:
   - id: red_vine
     title: 红藤秘弈
     source: tasks/red_vine.yaml
-    description: 从红藤秘弈活动页开始，可开启自动续打直到打满当前关卡。只有领奖模式消耗空闲行程。游戏需失焦且未最小化。
+    description: 可从大世界自动传送、靠近并互动，也可从红藤秘弈活动页启动。对局结束后返回大世界。只有领奖模式消耗空闲行程。游戏需失焦且未最小化。
     role: user_task
     domain: 小游戏
   - id: shop_exchange

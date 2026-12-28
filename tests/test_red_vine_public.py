@@ -236,3 +236,30 @@ def test_mode_scopes_use_the_correct_session(pair,mode,scope,monkeypatch):
     factory.assert_called_once_with(111,333)
     assert all(c.args[1] == {"op":"page","mode":scope} for c in host.request.call_args_list)
     assert client._host is None
+
+
+def test_exit_scene_rebinds_same_host_and_drops_paid_mode(pair):
+    client, host, factory = pair
+    host.pid = 333
+    with client.session(paid=True):
+        client.transition()
+        client.exit_scene()
+        assert client._mode == "free" and client._cursor_until == 0
+        with pytest.raises(TargetRuntimeError):
+            client._request(wire.nav("offer", "claim", 1), write=True)
+    assert client._host is client._sessions is None
+    assert [c.args for c in factory.call_args_list] == [(111, 333), (111, 333)]
+    host.request.assert_not_called()
+
+
+def test_busy_cursor_poll_degrades_to_read_only_but_never_replays_clicks(pair):
+    client, host, _ = pair
+    busy = TargetRuntimeError("public_host_rejected", "busy", {"reason":"CONTROL_BUSY"})
+    host.request.side_effect = [busy, dict(op="table", result="wait/deal"), busy]
+    with client.session():
+        client.transition()
+        assert client._request(wire.TABLE) == "wait/loading"
+        assert client._request(wire.TABLE) == "wait/deal"
+        with pytest.raises(TargetRuntimeError):
+            client._request(wire.nav("stamp", "start", 101), write=True)
+    assert [c.args[1]["op"] for c in host.request.call_args_list] == ["table_transition", "table", "nav_start"]

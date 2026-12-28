@@ -162,13 +162,17 @@ def test_resume_only_skips(vine_worker):
         session.__exit__.assert_not_called()
         return [{"round_id": 10105}, row]
     game.resume_saved.side_effect = resume
-    game.finish.side_effect = lambda *_: session.__exit__.assert_not_called()
+    def finish(*_):
+        session.__exit__.assert_not_called()
+        return "confirmed activity", 0
+    game.finish.side_effect = finish
     assert worker.execute({"command":"resume", "confirmed":True})["claims"] == 0
     preflight.assert_called_once()
     target.operation.assert_called_once()
     game.session.assert_called_once_with(paid=False)
     game.resume_saved.assert_called_once_with()
     game.finish.assert_called_once_with(row, 0)
+    game.return_to_world.assert_called_once_with("confirmed activity")
     session.__exit__.assert_called_once_with(None, None, None)
     game.run.assert_not_called()
 
@@ -237,3 +241,20 @@ def test_maps_roundtrip_from_bundled_coordinates(tmp_path):
         atlas.refresh(tmp_path,"chests",0)
     assert current.read_bytes()==snapshot
     assert all("snapshot" not in atlas.load(f)[1] for f in folder.glob("*.html"))
+
+
+def test_vine_reports_travel_and_confirmed_settlement_on_return_error():
+    from plans.aura_base.src.platform.contracts import TargetRuntimeError
+
+    with patch.object(worker, "send") as send:
+        for event in ("vine_travel", "vine_landed", "vine_entered", "vine_returning", "vine_world_returned"):
+            worker.vine_event({"event": event})
+        assert send.call_count == 5
+        assert "已恢复大世界控制" in send.call_args.kwargs["message"]
+    stats = dict(rounds=3, claims=2, stamina_spent=10, state="return_unconfirmed")
+    error = TargetRuntimeError("red_vine_return", "未确认", {"red_vine": stats})
+    with patch.object(worker, "execute", side_effect=error):
+        status, reply = worker.run_one(dict(command="vine"), Event())
+    assert status == "error"
+    assert "已完成 3 局" in reply["message"] and "领奖 2 次" in reply["message"]
+    assert "消耗 10 点" in reply["message"]
