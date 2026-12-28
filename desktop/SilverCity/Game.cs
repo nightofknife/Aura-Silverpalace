@@ -17,7 +17,7 @@ public partial class MainWindow
     void Game(bool coffee)
     {
         PageTitle(coffee ? "咖啡工坊" : "红藤秘弈",coffee ?
-            "从咖啡工坊选关页启动。保持游戏窗口失焦且未最小化。" :
+            "从大世界或选关页启动，结束后返回大世界。游戏需失焦且未最小化。" :
             "从显示「挑战」按钮的活动页启动。保持游戏窗口失焦且未最小化。");
         var titles=coffee?CoffeeModes:VineModes;
         var mode=selectedMode[coffee];

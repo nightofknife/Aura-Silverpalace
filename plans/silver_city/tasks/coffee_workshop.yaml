@@ -2,7 +2,7 @@ meta:
   role: user_task
   domain: 小游戏
   title: 咖啡工坊
-  description: 从咖啡工坊选关页启动。自动打关补齐三星，自动刷任务领取指定关卡奖励，峰值营业按分数或单量冲刺。游戏需失焦且未最小化。
+  description: 从大世界自动传送、走近并交互，或从选关页启动。可补齐三星、刷指定关卡奖励或挑战峰值营业，结束后返回大世界。游戏需失焦且未最小化。
   entry_point: true
   concurrency: exclusive
   inputs:

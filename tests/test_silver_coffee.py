@@ -39,6 +39,29 @@ def run(monkeypatch):
     return coffee.Workshop(target)
 
 
+def test_return_waits_for_free_world_control(run):
+    hud = view("UMG_MainUIController_C")
+    run.ui.panels.side_effect = [[view(cc.MENU)], [], [hud], [hud]]
+    scene = dict(map="SP_OW_Main", world_state=1, paused=False)
+    player = dict(player_controlled=True, cursor_visible=False, move_input_ignored=False)
+    run.ui.host.read.side_effect = [
+        (dict(sample_age_ms=10), [scene, dict(player, move_input_ignored=True)]),
+        (dict(sample_age_ms=10), [scene, player]),
+    ]
+    run.return_to_world()
+    run.ui.close_menu.assert_called_once_with()
+    assert run.ui.host.read.call_count == 2
+
+
+@pytest.mark.parametrize("kind", [cc.MENU, cc.DECISION])
+def test_return_does_not_repeat_close_on_timeout_or_popup(run, kind):
+    run.ui.panels.return_value = [view(kind)]
+    with pytest.raises(TargetRuntimeError) as exc:
+        run.return_to_world()
+    assert exc.value.code == "coffee_return"
+    run.ui.close_menu.assert_called_once_with()
+
+
 def test_two_steps_once_and_read_only_result(monkeypatch, run):
     run.settle = Mock(side_effect=lambda view, report, settlement, cost: report)
     hud, beans, extras, result = map(view, (cc.MAIN, cc.BEANS, cc.EXTRAS, cc.RESULT))
