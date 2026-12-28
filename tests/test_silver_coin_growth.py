@@ -145,3 +145,22 @@ def test_shop_enables_growth_and_replans(monkeypatch, tmp_path):
     assert report["reason"] == "complete" and report["coins_spent"] == 640
     assert len(report["purchases"]) == 2 and state.roles[41].level == 4
     assert state.stock[COIN] == 0 and ui.leave.call_count == 2
+
+
+def test_red_vine_coin_top_up_owns_its_menu_and_never_travels(monkeypatch):
+    from plans.silver_city.src.services.red_vine import modes
+    from tools.red_vine_native import runtime
+
+    engine = Mock()
+    monkeypatch.setattr(runtime, "runtime", engine)
+    task = Mock()
+    monkeypatch.setattr(modes, "RedVineTask", task)
+    game = coins.Arcade(SimpleNamespace(uid="123", target=Mock()))
+    game.enter = Mock(return_value="ready")
+    game.leave = Mock()
+    report = game.play("red_vine")
+    engine.assert_called_once()
+    game.enter.assert_called_once_with("red_vine")
+    task.return_value.run.assert_called_once_with(modes.FARM, 101, 1, 1, auto_retry=False, activity_only=True)
+    assert report is task.return_value.run.return_value
+    game.leave.assert_called_once_with()

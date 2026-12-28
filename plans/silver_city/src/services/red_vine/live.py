@@ -1,5 +1,5 @@
 """One round at a time, using the already attached background UMG bridge."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
 from math import isfinite
 from time import monotonic, sleep
@@ -94,7 +94,13 @@ class Live:
         self.binding = target.binding.pid, target.binding.hwnd
         self.log = log
         self._cursor_until = 0.
-        self._host = self._mode = None
+        self._host = self._mode = self._sessions = None
+
+    @property
+    def host(self):
+        if self._host is None:
+            raise _error("红藤秘弈宿主会话未打开。")
+        return self._host
 
     @contextmanager
     def session(self, paid=None):
@@ -108,22 +114,35 @@ class Live:
                 raise _error("无法在当前会话中切换领奖模式。")
             yield self
             return
-        with PublicHost(self.binding[0], _host_pid()) as host:
-            info = host.info
-            if ("red_vine.read" not in info.get("read_methods", ())
-                    or "red_vine.act" not in info.get("write_methods", ())):
-                raise TargetRuntimeError("red_vine_host_outdated",
-                                         "当前 AuraHost 尚未提供红藤秘弈接口，请更新宿主。")
-            if (info.get("write_ready") is not True or info.get("control_ready") is not True
-                    or info.get("held_actions") != [] or info.get("control_active") is not False):
-                raise TargetRuntimeError("red_vine_control_busy", "宿主尚未就绪或另有控制任务。")
-            self._host, self._mode = host, mode
-            self._cursor_until = 0.
+        with ExitStack() as sessions:
+            self._sessions = sessions
             try:
+                self._open_session(_host_pid(), mode)
                 yield self
             finally:
-                self._host = self._mode = None
+                self._host = self._mode = self._sessions = None
                 self._cursor_until = 0.
+
+    def _open_session(self, pid, mode):
+        host = self._sessions.enter_context(PublicHost(self.binding[0], pid))
+        info = host.info
+        if ("red_vine.read" not in info.get("read_methods", ())
+                or "red_vine.act" not in info.get("write_methods", ())):
+            raise TargetRuntimeError("red_vine_host_outdated",
+                                     "当前 AuraHost 尚未提供红藤秘弈接口，请更新宿主。")
+        if (info.get("write_ready") is not True or info.get("control_ready") is not True
+                or info.get("held_actions") != [] or info.get("control_active") is not False):
+            raise TargetRuntimeError("red_vine_control_busy", "宿主尚未就绪或另有控制任务。")
+        self._host, self._mode = host, mode
+        self._cursor_until = 0.
+
+    def exit_scene(self):
+        """Bind the same two processes to a new scene, with no reward operations."""
+        self._check()
+        pid = self.host.pid
+        self._sessions.close()
+        self._host = self._mode = None
+        self._open_session(pid, "free")
 
     def transition(self):
         self._cursor_until = monotonic() + 4.5
@@ -161,7 +180,8 @@ class Live:
             # The transition poll alone can maintain cursor visibility. It
             # never dispatches a button. If its receipt is missing, stop
             # maintenance and only observe the page on the same connection.
-            if op in wire.CARRIERS and exc.code == "input_result_unknown":
+            if op in wire.CARRIERS and (exc.code == "input_result_unknown" or
+                    (exc.code == "public_host_rejected" and reason == "CONTROL_BUSY")):
                 self._cursor_until = 0.
                 return "wait/loading"
             if (command.op in wire.POLL and exc.code == "public_host_rejected"

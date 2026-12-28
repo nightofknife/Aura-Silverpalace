@@ -146,10 +146,21 @@ class Coffee(Workshop):
         return result
 
 
+VINE_TRAVEL = {
+    "vine_travel": "正在快速移动到红藤秘弈入口",
+    "vine_landed": "已落地，正在靠近红藤秘弈互动点",
+    "vine_entered": "已进入红藤秘弈，正在核对关卡",
+    "vine_returning": "已关闭红藤秘弈，正在等待大世界加载",
+    "vine_world_returned": "已恢复大世界控制",
+}
+
+
 def vine_event(row):
     event = row.get("event")
     rid = row.get("round_id", 0)
-    if event == "round":
+    if event in VINE_TRAVEL:
+        send("progress", message=VINE_TRAVEL[event])
+    elif event == "round":
         send("progress", message=f"第 {rid//100} 关  ·  第 {rid%100} 轮" + ("通过" if row["won"] else "未通过"))
     elif event == "claim_confirmed":
         send("progress", message=f"领取 {row['copies']} 份奖励  ·  消耗 {row['stamina_cost']} 点空闲行程")
@@ -203,11 +214,14 @@ def execute(req):
         if command == "resume":
             with target.operation(), game.session(paid=False):
                 results = game.resume_saved()
-                game.finish(results[-1], 0)
-            return dict(message="已结束存档对局，跳过奖励并返回活动页。", rounds=1, claims=0)
+                menu, _ = game.finish(results[-1], 0)
+                game.return_to_world(menu)
+            return dict(message="已结束存档对局，跳过奖励并返回大世界。", rounds=1, claims=0)
         summary = game.run(**args)
     detail = {k: summary[k] for k in ("reason", "rounds", "claims", "stamina_spent", "retries") if k in summary}
     message = FINISH.get(summary["reason"], summary["reason"])
+    if command == "vine" and summary.get("state") == "world":
+        message += "，已返回大世界"
     if summary["reason"] == "goal_reached" and not (summary.get("last") or {}).get("passed"):
         message += "，本局未通过"
     return dict(**detail, message=message+"  ·  {rounds} 局  ·  领奖 {claims} 次  ·  消耗 {stamina_spent} 点".format(**summary))
@@ -224,6 +238,11 @@ def run_one(req, stop):
         message = REASONS.get(code, str(e) or code)
         detail = getattr(e, "detail", {})
         extra = {}
+        if req.get("command") == "vine" and isinstance(detail, dict):
+            progress = detail.get("red_vine") or {}
+            if progress.get("state") == "return_unconfirmed":
+                message = (f"返回大世界未确认。已完成 {progress['rounds']} 局，领奖 {progress['claims']} 次，"
+                           f"消耗 {progress['stamina_spent']} 点空闲行程。请核对游戏画面。")
         if req.get("command") == "rewards" and isinstance(detail, dict):
             groups = detail.get("daily_rewards", {}).get("groups", {})
             extra["groups"] = groups

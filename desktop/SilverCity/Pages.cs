@@ -143,7 +143,7 @@ public partial class MainWindow
     }
     void Home()
     {
-        PageTitle("白银之城助手","在大世界收取奖励、开始历练或前往咖啡工坊。红藤秘弈从活动页启动。");
+        PageTitle("白银之城助手","在大世界收取奖励、开始历练，或自动前往咖啡工坊和红藤秘弈。");
         linkNote=Txt(linkMessage,13,ink);
         var connect=Pair(Space(linkNote,0,2,12),Row(
             Click("游戏连接",()=>Navigate("connection")),

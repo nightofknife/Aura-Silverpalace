@@ -18,7 +18,7 @@ public partial class MainWindow
     {
         PageTitle(coffee ? "咖啡工坊" : "红藤秘弈",coffee ?
             "从大世界或选关页启动，结束后返回大世界。游戏需失焦且未最小化。" :
-            "从显示「挑战」按钮的活动页启动。保持游戏窗口失焦且未最小化。");
+            "从大世界自动传送并互动，或从活动页启动。对局结束后返回大世界。游戏需失焦且未最小化。");
         var titles=coffee?CoffeeModes:VineModes;
         var mode=selectedMode[coffee];
         var tabs = new Grid();
@@ -78,7 +78,7 @@ public partial class MainWindow
                 0=>"按关卡编号挑战已解锁且尚未通过的关卡，跳过竞秘奖励。",
                 1=>"挑战指定关卡，可以重复已通过的关卡。结算时跳过奖励。",
                 2=>"打满指定关卡后按份数领奖。未打满的对局不扣费，也不占领奖次数。",
-                _=>"从活动页或存档对应的选关页继续一局。没有存档时停止，不会新开一局。"
+                _=>"从大世界、活动页或存档对应的选关页继续一局，跳过奖励。没有存档时停止。"
             };
             form.Children.Add(Txt(titles[mode],18,ink,true));
             form.Children.Add(Space(Txt(summary,14,muted),8,0,0,19));

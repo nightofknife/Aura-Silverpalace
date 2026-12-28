@@ -127,7 +127,8 @@ return 'sent'
             stats = CoffeeTask(Workshop(self.reader.target)).run("自动刷任务", stage=1, times=1,
                                                                single_cost=COSTS[game])
         else:
-            stats = RedVineTask(self.reader.target, lambda _: None).run(FARM, 101, 1, 1, auto_retry=False)
+            stats = RedVineTask(self.reader.target, lambda _: None).run(
+                FARM, 101, 1, 1, auto_retry=False, activity_only=True)
         self.leave()
         return stats
 

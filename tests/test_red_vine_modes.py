@@ -33,6 +33,7 @@ def task(monkeypatch):
     obj = modes.RedVineTask(None)
     obj._wait = MagicMock()
     obj._send = MagicMock()
+    obj.return_to_world = MagicMock()
     return obj
 
 
@@ -374,3 +375,88 @@ def test_readiness_can_poll_but_never_resends(task):
     assert check.op == "check_nav_start"
     assert task.live._request.call_args_list == [
         call(check), call(check), call(modes.wire.nav(OPEN, "start", 105), write=True)]
+
+
+def test_travel_and_exit_once_for_all_retries(monkeypatch, task):
+    trip = MagicMock()
+    trip.enter.return_value = {"point_id": 109005, "steps": 2}
+    factory = MagicMock(return_value=trip)
+    monkeypatch.setattr(modes.world, "RedVineTrip", factory)
+    task._wait.side_effect = [
+        modes.world.WORLD_PAGE, main(), OPEN, REGULAR_OFFER, main(), OPEN,
+        page("offer_exit", count=3, maximum=3, cost=15), main(),
+    ]
+    task.game.play.side_effect = [[END_LOSS], [WIN]]
+    result = task.run(modes.SINGLE, 105, auto_retry=True)
+    assert result["state"] == "world" and result["retries"] == 1 and result["rounds"] == 2
+    assert result["navigation"]["point_id"] == 109005 and result["claims"] == 0
+    assert task.game.play.call_args_list == [call(expected_level=105)] * 2
+    factory.assert_called_once_with(task.live)
+    trip.enter.assert_called_once_with()
+    task.return_to_world.assert_called_once_with(modes.Menu.read(main()))
+
+
+def test_menu_start_skips_travel_and_parent_can_own_exit(monkeypatch, task):
+    trip = MagicMock()
+    monkeypatch.setattr(modes.world, "RedVineTrip", trip)
+    task.game.play.return_value = [WIN]
+    task._wait.side_effect = [main(), OPEN, page("offer_exit", count=1, cost=5, maximum=1), main()]
+    out = task.run(modes.SINGLE, 105)
+    assert "navigation" not in out and out["state"] == "world"
+    task.return_to_world.assert_called_once()
+    task.return_to_world.reset_mock()
+    task._wait.reset_mock()
+    task._wait.side_effect = [main(), OPEN, page("offer", count=1, cost=5, maximum=1),
+                              page("exit", 204), main(204)]
+    out = task.run(modes.FARM, 105, activity_only=True)
+    assert out["state"] == "activity" and out["stamina_spent"] == 5
+    assert modes.world.WORLD_PAGE not in task._wait.call_args_list[0].args[0]
+    task.return_to_world.assert_not_called()
+    trip.assert_not_called()
+
+
+def test_preexisting_save_is_not_overwritten_on_world_entry(monkeypatch, task):
+    trip = MagicMock()
+    trip.enter.return_value = {"steps": 2}
+    monkeypatch.setattr(modes.world, "RedVineTrip", lambda _: trip)
+    task._wait.side_effect = [modes.world.WORLD_PAGE, main(saved=1)]
+    out = task.run(modes.CLEAR, auto_retry=True)
+    assert out["reason"] == "unfinished" and out["state"] == "world"
+    task._send.assert_not_called()
+    task.game.play.assert_not_called()
+    task.return_to_world.assert_called_once_with(modes.Menu.read(main(saved=1)))
+
+
+def test_world_resume_never_starts_a_new_level(monkeypatch, task):
+    trip = MagicMock()
+    trip.enter.return_value = {"steps": 2}
+    monkeypatch.setattr(modes.world, "RedVineTrip", lambda _: trip)
+    task._wait.side_effect = [modes.world.WORLD_PAGE, main(saved=1), "levels|v|209|105|5|1"]
+    task.resume_saved()
+    assert actions(task) == [("open_saved",), ("resume", 105)]
+    task.game.play.assert_called_once_with(expected_level=105, continuing=True)
+
+
+def test_ambiguous_interaction_never_taps_or_starts_twice(monkeypatch, task):
+    trip = MagicMock()
+    trip.enter.return_value = {"steps": 2}
+    monkeypatch.setattr(modes.world, "RedVineTrip", lambda _: trip)
+    task._wait.side_effect = [modes.world.WORLD_PAGE, TargetRuntimeError("timeout", "未看到红藤")]
+    with pytest.raises(TargetRuntimeError):
+        task.run(modes.SINGLE, 105, auto_retry=True)
+    trip.enter.assert_called_once()
+    task._send.assert_not_called()
+    task.return_to_world.assert_not_called()
+
+
+def test_failed_world_exit_preserves_confirmed_fees_and_does_not_restart(task):
+    task._wait.side_effect = [main(), OPEN, page("offer", count=1, cost=5, maximum=1),
+                              page("exit", 204), main(204)]
+    task.game.play.return_value = [WIN]
+    task.return_to_world.side_effect = TargetRuntimeError("red_vine_return", "未确认返回")
+    with pytest.raises(TargetRuntimeError) as caught:
+        task.run(modes.FARM, 105, auto_retry=True)
+    result = caught.value.detail["red_vine"]
+    assert result["state"] == "return_unconfirmed" and result["claims"] == 1 and result["stamina_spent"] == 5
+    assert actions(task).count(("claim", 1)) == 1
+    task.return_to_world.assert_called_once()
