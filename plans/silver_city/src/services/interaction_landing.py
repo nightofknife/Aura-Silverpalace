@@ -1,6 +1,8 @@
 """Match a selected rapid-move instance to static navigation data, without authorizing it."""
 from math import dist, isfinite
 
+ASCENT_MARKER_TOLERANCE_CM = 4.0
+
 
 def _xyz(p):
     return (isinstance(p, (list, tuple)) and len(p) == 3
@@ -102,7 +104,8 @@ def predict_landing(state, connections):
         return None
     point = [evidence.get(k) for k in ("x", "y")]
     # For ascent, the observed marker is above the entrance. Its Z is not the floor.
-    if kind == "SMRapidAscent" and (None in point or dist(start[:2], point) > 1.0):
+    if kind == "SMRapidAscent" and (not all(type(v) in (float, int) and isfinite(v) for v in point)
+                                   or dist(start[:2], point) > ASCENT_MARKER_TOLERANCE_CM):
         return None
     if kind == "SMRapidDescent":
         aim = link.get("aim_xyz_cm")

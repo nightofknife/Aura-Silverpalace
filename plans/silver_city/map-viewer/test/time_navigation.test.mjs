@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cases, scene } from './stable-fixtures.mjs';
 import { traceFailure } from '../scripts/navigation-time.mjs';
+import { GroundSteps } from '../scripts/navigation-stable.mjs';
 import { compensate } from '../scripts/navigation-time-lines.mjs';
 import { ClearanceField, room } from '../scripts/navigation-clearance.mjs';
 
@@ -67,6 +68,74 @@ function run(name, fn) {
     world.close();
   }
 }
+
+test('mesh height steps are independent of subdivision and the direction of travel', () => {
+  for (const direction of [1, -1]) {
+    const ledge = new GroundSteps(33000);
+    for (let i = 1; i < 4; i++) assert.equal(ledge.accept(5, 33000 + direction * i * 11), true);
+    assert.equal(ledge.accept(5, 33000 + direction * 44), false);
+    assert.equal(new GroundSteps(33000).accept(25, 33000 + direction * 40), true);
+    assert.equal(new GroundSteps(33000).accept(25, 33000 + direction * 42), false);
+    const slope = new GroundSteps(33000);
+    for (let i = 1; i <= 30; i++) assert.equal(slope.accept(10, 33000 + direction * i * 9), true);
+    assert.equal(slope.accept(60, 33000 + direction * 324), true);
+    const stairs = new GroundSteps(33000);
+    for (let i = 1; i <= 10; i++) assert.equal(stairs.accept(27, 33000 + direction * i * 18), true);
+  }
+});
+
+test('only a verified turn can replace a missed short stop on one polygon', () => {
+  const { world, nav, req } = scene({ from:[4.1,4.2], to:[4.1,4.85], rectangles:[[0,0,9,9]] }, 96);
+  try {
+    const direct = nav.plan({ ...req, route_style:'fastest' });
+    const retry = reply(direct, () => ({ status:'miss' }));
+    assert.ok(retry.walks?.length);
+    const plan = reply(retry);
+    assert.equal(plan.status, 'ok');
+    const [walk] = plan.segments;
+    assert.equal(walk.motion.source, 'turn_approach');
+    assert.equal(walk.corridor.length, 1);
+    assert.equal(walk.corners_cm.length, 3);
+    assert.deepEqual(walk.corners_cm.at(-1), plan.target.feet_cm);
+    assert.equal(nav.validateTrace({route_revision:plan.route_revision, leg:0, trace:sample(walk.corners_cm)}).status, 'ok');
+  } finally {
+    world.close();
+  }
+});
+
+test('local walk predictions reject stale, blocked and wrong-floor detours without changing the plan', () => {
+  run('nearWall', (world, nav, req) => {
+    const real = reply(nav.plan(req));
+    const active = nav.active, rev = real.route_revision;
+    const [start, end] = real.segments[0].corners_cm;
+    const from = start.map((v,i) => v*.7 + end[i]*.3);
+    const to = start.map((v,i) => v*.4 + end[i]*.6);
+    const straight = sample([from, to]);
+    const wrongFloor = straight.map((v,i) => i%3 === 2 ? v + 150 : v);
+    const wall = sample([from, [from[0], -600, from[2]], to]);
+    const query = {route_revision: rev, feet_cm: from, traces:[wall, wrongFloor, straight]};
+    const result = nav.localWalk(query);
+    assert.equal(result.status, 'ok');
+    assert.equal(result.index, 2);
+    assert.equal(result.heights_cm.length, straight.length/3);
+    assert.equal(nav.localWalk({...query, traces:[wrongFloor, wall]}).status, 'blocked');
+    assert.equal(nav.localWalk({...query, traces:[[]]}).status, 'invalid_request');
+    assert.equal(nav.localWalk({...query, route_revision:rev-1}).status, 'discard_stale');
+    const flight = (line, revision=rev) => nav.groundTrace({
+      route_revision:revision, points:[from, ...Array.from({length:line.length/3},
+        (_,i) => line.slice(i*3, i*3+3))],
+    });
+    assert.equal(flight(straight).status, 'ok');
+    assert.equal(flight(straight).heights_cm.length, straight.length/3+1);
+    assert.equal(flight(wall).status, 'blocked');
+    assert.equal(flight(wrongFloor).status, 'blocked');
+    assert.equal(flight(straight, rev-1).status, 'discard_stale');
+    assert.equal(nav.groundTrace({route_revision:rev, points:[]}).status, 'invalid_request');
+    assert.equal(nav.groundTrace({route_revision:rev, points:[[0,0,NaN]]}).status, 'invalid_request');
+    assert.equal(nav.revision, rev);
+    assert.equal(nav.active, active);
+  });
+});
 
 test('pin comparisons use controller scores without replacing a suspended walk', () => {
   run('fork', (mesh, nav, req) => {
@@ -165,6 +234,7 @@ test('a wall, an impossible step and the wrong floor defeat a lower predicted ti
     const fail = reply(nav.plan({ ...req, motion_candidates: 2 }), () => ({ seconds: 0.5, trace: wall }));
     assert.equal(fail.status, 'coverage_unknown');
     assert.equal(fail.reason, 'no_feasible_prediction');
+    assert.deepEqual(fail.failed_walks, [{ after_link: null, before_link: null }]);
     assert.equal(nav.active, null);
   });
 });
@@ -233,6 +303,11 @@ test('scope and cooldown are evaluated on the chosen walking time', () => {
     assert.equal(chosen.segments[1].link_id, 'line');
     assert.equal(chosen.segments[1].wait_seconds, 3);
     assert.equal(chosen.estimated_seconds, 8);
+    const missedExit = reply(nav.plan({ ...request, motion_candidates: 2 }),
+      walk => walk.points.at(-1)[0] > 4000 ? { status: 'miss' } : { seconds: 2 });
+    assert.equal(missedExit.reason, 'no_feasible_prediction');
+    assert.deepEqual(missedExit.failed_walks.map(leg => leg.after_link).sort(), ['line', null]);
+    assert.ok(missedExit.failed_walks.every(leg => leg.before_link === null));
     assert.equal(evaluate({ allowed_links: [] }).segments.length, 1);
     assert.equal(evaluate({ max_transfers: 0 }).segments.length, 1);
     assert.equal(evaluate({ disabled: ['line'] }).segments.length, 1);

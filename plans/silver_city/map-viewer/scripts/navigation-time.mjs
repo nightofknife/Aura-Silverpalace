@@ -247,7 +247,7 @@ function segments(topologies, request, start, target) {
       const ids = route.ids.slice(offset, move?.offset);
       const pose = startPose(request, prior, a, b);
       const name = JSON.stringify([prior?.link_id, move?.link_id]);
-      if (!groups.has(name)) groups.set(name, { a, b, move, pose, corridors: new Map(), candidates: [] });
+      if (!groups.has(name)) groups.set(name, { a, b, prior, move, pose, corridors: new Map(), candidates: [] });
       const group = groups.get(name);
       if (!group.corridors.has(ids.join(',')))
         group.corridors.set(ids.join(','), { ids, avoid: route.avoid, source: route.source });
@@ -731,6 +731,12 @@ export function timePlan(planner, start, target, request, original) {
     if (!ranking.length)
       return planner.result('coverage_unknown', {
         reason: 'no_feasible_prediction',
+        // A new departure pin changes the first walk. Once a device is
+        // crossed the next walk starts at its own landing and exit pose.
+        failed_walks: [...groups.values()].filter(g => !estimate(g, scored)).map(g => ({
+          after_link: g.prior?.link_id ?? null,
+          before_link: g.move?.link_id ?? null,
+        })),
         rejected,
         scored: walks.length,
         trials,

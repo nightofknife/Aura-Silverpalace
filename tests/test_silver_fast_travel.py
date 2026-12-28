@@ -241,6 +241,24 @@ def test_required_visits_and_device_trials_never_teleport(trip):
     trip._departure.assert_not_called()
 
 
+def test_fight_on_landing_preempts_replanning_and_keeps_submission_receipt(trip, monkeypatch):
+    combat = state([49000, 0, 990])
+    combat["world"]["in_combat"] = True
+    trip.stand = Mock(return_value=state(ORIGIN))
+    trip.session.motion_sampler.return_value.stream.side_effect = [iter([combat])]
+    monkeypatch.setattr(live, "read_pins", lambda pid: (True, [PIN]))
+    ui = Mock(side_effect=["world", "map", "selected", "ready", "submitted"])
+    monkeypatch.setattr(live, "_request", ui)
+    trip.walk = Mock()
+    with pytest.raises(TargetRuntimeError) as error:
+        trip.run(END)
+    assert error.value.code == "navigation_combat"
+    assert error.value.detail["phase"] == "fast_travel_landing"
+    assert error.value.detail["teleport"]["status"] == "submitted"
+    trip.session.press_key.assert_called_once_with("m")
+    trip.walk.assert_not_called()
+
+
 def test_full_trip_only_walks_from_real_feet_after_loading(trip, monkeypatch):
     actual = [49000.5, -0.5, 990]
     # A bridge generation change is not required. Duplicates, the old

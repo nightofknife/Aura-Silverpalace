@@ -23,8 +23,9 @@ _LOADING = frozenset(("public_host_not_ready", "public_host_unavailable", "publi
 
 
 class ReviewRun:
-    def __init__(self, session, tier, target, options, progress):
+    def __init__(self, session, tier, target, options, progress, reserve_energy=0):
         self.session, self.tier, self.progress = session, tier, progress
+        self.reserve_energy = reserve_energy
         self.target = session.target
         self.binding = (self.target.binding.pid, self.target.binding.hwnd)
         self.host_pid = _host_pid()
@@ -65,7 +66,7 @@ class ReviewRun:
                         raise
                     ready = False
                 if ready:
-                    page = ReviewPage(self.session, ui)
+                    page = ReviewPage(self.session, ui, reserve_energy=self.reserve_energy)
                     page.idle()
                     yield page
                     return
@@ -121,11 +122,11 @@ class ReviewRun:
                     reason = "completed"
                 elif current.remaining == 0:
                     reason = "weekly_limit"
-                elif current.balance < case.COST:
+                elif current.balance < case.COST + self.reserve_energy:
                     reason = "insufficient_energy"
                 if reason:
                     return dict(self.batch, last=last, reason=reason, weekly_remaining=current.remaining,
-                                balance=current.balance)
+                                balance=current.balance, selection_owner=current.owner)
                 require_combat_actions(page.host, self.options)
                 self.result = dict(group_id=case.PAID_GROUP, category=case.CATEGORY, name=case.PAID_STAGE,
                                    difficulty=self.tier, level_id=case.PAID_GROUP*10+self.tier,
@@ -141,14 +142,15 @@ class ReviewRun:
                 previous = page.generation
 
 
-def run_review(session, stage, difficulty, target, *, options=None, progress=None):
+def run_review(session, stage, difficulty, target, *, options=None, progress=None, reserve_energy=0):
     require(stage == case.PAID_STAGE, "请选择已支持的重案回顾关卡。", "daily_stage")
     require(type(difficulty) is int and 1 <= difficulty <= len(TIERS), "请选择一阶至六阶。", "daily_difficulty")
     require(type(target) is int and 1 <= target <= case.WEEKLY_MAX, "重案回顾的目标份数为 1 至 3。", "daily_target")
+    require(type(reserve_energy) is int and 0 <= reserve_energy < 2**31, "保留精力无效。", "daily_energy")
     require(options is None or isinstance(options, SoloOptions), "战斗设置无效。", "daily_options")
     preset = replace(options or SoloOptions.basic_ultimate_only(), auto_skill=False,
                      auto_interrupt=False, cast_interval_ms=0)
-    run = ReviewRun(session, difficulty, target, preset, progress)
+    run = ReviewRun(session, difficulty, target, preset, progress, reserve_energy)
     try:
         return run.play()
     except OperationTimeout:

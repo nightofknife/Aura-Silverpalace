@@ -232,6 +232,40 @@ class LeaseTests(unittest.TestCase):
         self.assertFalse(self.game.keys)
 
 class ForwardAxisTests(unittest.TestCase):
+    def test_combat_during_walk_releases_axis_and_camera_before_any_new_decision(self):
+        game = Game()
+        game.forward_axis = True
+        game.caps = 150
+        seen = []
+
+        def policy(state, ms):
+            seen.append(ms)
+            game.overrides["in_combat"] = True
+            return Drive(forward=.35, look_yaw=.5)
+
+        with TemporaryDirectory() as tmp:
+            with self.assertRaises(TargetRuntimeError) as error:
+                DriveController(game, directory=tmp).run(policy, duration_ms=1200)
+            self.assertEqual(error.exception.code, "navigation_combat")
+            detail = error.exception.detail
+            self.assertTrue(detail["input_released"])
+            self.assertEqual(detail["phase"], "active")
+            self.assertIsNotNone(detail["feet_cm"])
+            self.assertTrue(Path(detail["recording"]).is_file())
+        self.assertEqual(len(seen), 1)
+        self.assertEqual([val for op, val in game.calls if op == "move"], [(0., .35), (0., 0.)])
+        self.assertEqual(game.look, (0., 0.))
+        self.assertFalse(game.keys)
+
+    def test_combat_at_warmup_issues_no_action(self):
+        game = Game()
+        game.overrides["in_combat"] = True
+        with self.assertRaises(TargetRuntimeError) as error:
+            DriveController(game).run(lambda *_: self.fail("unexpected command"), duration_ms=1000, record=False)
+        self.assertEqual(error.exception.code, "navigation_combat")
+        self.assertTrue(error.exception.detail["input_released"])
+        self.assertFalse(game.calls)
+
     def test_short_walk_release_is_bounded_and_preserves_camera_and_revision(self):
         from dataclasses import replace
         from plans.silver_city.src.services.forward_axis import ForwardResponse
@@ -327,6 +361,31 @@ class ForwardAxisTests(unittest.TestCase):
         self.assertEqual(response.apply(slow, "run", 2950).forward, .35)
         self.assertEqual((response.releases, response.frames), (1, 2))
 
+    def test_run_downshift_does_not_turn_continuous_forward_into_a_stop(self):
+        from plans.silver_city.src.services.forward_axis import ForwardResponse
+        response = ForwardResponse()
+        response.apply(Drive(forward=1, sprint=True), "run", 0)
+        run = Drive(forward=1, gait="run", look_yaw=.18)
+        for ms in (5253, 5303, 5353, 5403, 5453, 5503, 5553):
+            sent = response.apply(run, "sprint", ms)
+            self.assertEqual((sent.forward, sent.look_yaw), (.9, .18))
+        self.assertEqual((response.releases, response.run_latched_frames), (0, 7))
+        self.assertEqual(response.apply(Drive(forward=1, gait="walk"), "sprint", 5603).forward, 0.)
+        self.assertEqual(response.apply(Drive(forward=1, gait="walk"), "run", 5753).forward, .35)
+
+    def test_run_replaces_an_in_progress_walk_brake_even_while_sprint_is_still_observed(self):
+        from plans.silver_city.src.services.forward_axis import ForwardResponse
+        response = ForwardResponse()
+        response.apply(Drive(forward=1, sprint=True), "run", 0)
+        slow = Drive(forward=1, gait="walk")
+        self.assertEqual(response.apply(slow, "sprint", 600).forward, .35)
+        self.assertEqual(response.apply(slow, "sprint", 650).forward, 0.)
+        normal = Drive(forward=1, gait="run", look_yaw=-.27)
+        sent = response.apply(normal, "sprint", 700)
+        self.assertEqual((sent.forward, sent.look_yaw, response.waiting), (.9, -.27, False))
+        self.assertEqual(response.apply(normal, "run", 750).forward, .9)
+        self.assertEqual((response.frames, response.releases, response.run_latched_frames), (1, 1, 1))
+
     def test_long_sprint_latch_releases_axis_until_the_next_base_gait(self):
         from plans.silver_city.src.services.forward_axis import ForwardResponse
         response = ForwardResponse()
@@ -388,6 +447,70 @@ class ForwardAxisTests(unittest.TestCase):
             sender.stop()
         self.assertTrue(sender.released)
         self.assertEqual(game.calls, [("move", (0., 1)), ("move", (0., 0.))])
+
+    def test_forward_stop_alone_can_retry_after_lost_reply_on_same_binding(self):
+        from unittest.mock import Mock, patch
+        from plans.silver_city.src.services import bridge_io
+        from plans.silver_city.src.services.forward_axis import ForwardAxis
+
+        bound = Mock()
+        axis = ForwardAxis(71, generation=4, check_binding=bound)
+        service = dict(ok=True, pid=71, generation=4, payload=dict(id="silver_city", capabilities=2))
+        lost = TargetRuntimeError("input_result_unknown", "stop timed out")
+        with patch.object(bridge_io, "exchange", side_effect=[
+            dict(ok=True, result="start"), dict(ok=False, reason="timeout"), service, lost,
+            service, dict(ok=True, result="stop")
+        ]) as send:
+            axis.set(1.)
+            axis.set(0.)
+            axis.set(0.)
+        self.assertFalse(axis.active or axis.sprinting)
+        self.assertEqual(axis.stop_retries, 2)
+        self.assertEqual(bound.call_count, 4)
+        self.assertEqual([c.kwargs["operation"] for c in send.call_args_list],
+                         ["forward_start", "forward_stop", "status", "forward_stop", "status", "forward_stop"])
+        for call in send.call_args_list[1::2]:
+            self.assertIn(b'local op = "stop"', call.args[1])
+            self.assertIn(b'wasSprint, sprint = true, false', call.args[1])
+
+    def test_forward_stop_refuses_rebinding_and_preserves_unconfirmed_release(self):
+        from unittest.mock import Mock, patch
+        from plans.silver_city.src.services import bridge_io
+        from plans.silver_city.src.services.forward_axis import ForwardAxis
+
+        for pid, generation in ((72, 4), (71, 5), (71, None)):
+            service = dict(ok=True, pid=pid, generation=generation, payload=dict(id="silver_city", capabilities=2))
+            axis = ForwardAxis(71, generation=4, check_binding=Mock())
+            with self.subTest(pid=pid, generation=generation), patch.object(bridge_io, "exchange", side_effect=[
+                dict(ok=True, result="start"), dict(ok=False), service
+            ]) as send:
+                axis.set(.9)
+                for command in (0., .9, 1.):
+                    with self.assertRaises(TargetRuntimeError) as exc:
+                        axis.set(command)
+                    self.assertEqual(exc.exception.code, "movement_stop_unknown")
+                self.assertEqual(send.call_count, 3)
+                self.assertTrue(axis.active)
+                self.assertEqual(axis.stop_retries, 0)
+
+    def test_lost_start_is_never_replayed_and_stop_recovery_is_bounded(self):
+        from unittest.mock import Mock, patch
+        from plans.silver_city.src.services import bridge_io
+        from plans.silver_city.src.services.forward_axis import ForwardAxis
+
+        axis = ForwardAxis(71, generation=4, check_binding=Mock())
+        service = dict(ok=True, pid=71, generation=4, payload=dict(id="silver_city", capabilities=2))
+        with patch.object(bridge_io, "exchange", side_effect=[
+            dict(ok=False), dict(ok=False), service, dict(ok=False), service, dict(ok=False)
+        ]) as send:
+            with self.assertRaises(TargetRuntimeError):
+                axis.set(1.)
+            with self.assertRaises(TargetRuntimeError) as err:
+                axis.set(0.)
+            self.assertEqual(err.exception.code, "movement_stop_unknown")
+            self.assertEqual(axis.stop_retries, 2)
+            self.assertTrue(axis.active and axis.sprinting)
+            self.assertEqual([c.kwargs["operation"] for c in send.call_args_list].count("forward_start"), 1)
 
     def test_axis_sends_the_correct_edges_and_never_an_unbounded_value(self):
         from plans.silver_city.src.services import bridge_io

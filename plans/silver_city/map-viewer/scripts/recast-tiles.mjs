@@ -1,12 +1,36 @@
 // Bake dense PC maps with a single global grid and bounded per-tile triangle input.
 import {
-  Detour, NavMesh, NavMeshParams, Raw, RecastBuildContext, RecastChunkyTriMesh, TrianglesArray,
-  VerticesArray, freeCompactHeightfield, freeContourSet, freeHeightfield, freePolyMesh,
+  Detour, NavMesh, NavMeshParams, Raw, Recast, RecastBuildContext, RecastChunkyTriMesh, TrianglesArray,
+  UnsignedCharArray, VerticesArray, freeCompactHeightfield, freeContourSet, freeHeightfield, freePolyMesh,
   freePolyMeshDetail, statusFailed, statusToReadableString,
 } from 'recast-navigation';
 import {
   buildTiledNavMeshRcConfig, generateTileNavMeshData, getBoundingBox, tiledNavMeshGeneratorConfigDefaults,
 } from 'recast-navigation/generators';
+import { bakeHeightBands, heightAudit } from './recast-height.mjs';
+
+export function bakeConfig(settings) {
+  const { agent, cellSize: cs, cellHeight: ch, tileSize = 192, maxEdgeLen = 12,
+    minRegionArea = 4, mergeRegionArea = 12, maxSimplificationError = 1.3,
+    detailSampleDist = 6, detailSampleMaxError = 1 } = settings;
+  if (![cs, ch, agent?.height_m, agent?.radius_m].every(n => Number.isFinite(n) && n > 0) ||
+      ![agent.max_step_m, agent.slope_degrees, maxSimplificationError, detailSampleDist,
+        detailSampleMaxError].every(n => Number.isFinite(n) && n >= 0) ||
+      agent.slope_degrees >= 90 || tileSize < 1 ||
+      ![tileSize, maxEdgeLen, minRegionArea, mergeRegionArea].every(n => Number.isSafeInteger(n) && n >= 0))
+    throw Error('Invalid Recast agent or grid settings');
+  // Avoid changing an exact centimetre multiple by one voxel through
+  // floating-point division, while rounding real clearance requirements up.
+  const cells = value => Math.abs(value-Math.round(value)) < 1e-9 ? Math.round(value) : value;
+  const walkableHeight = Math.ceil(cells(agent.height_m/ch));
+  const walkableRadius = Math.ceil(cells(agent.radius_m/cs));
+  const walkableClimb = Math.floor(cells(agent.max_step_m/ch));
+  if (walkableHeight < 3 || walkableHeight > 255 || walkableRadius > 127 || walkableClimb >= walkableHeight)
+    throw Error('Recast agent does not fit compact heightfield or erosion limits');
+  return { cs, ch, tileSize, maxEdgeLen, walkableHeight, walkableRadius, walkableClimb,
+    walkableSlopeAngle: agent.slope_degrees, minRegionArea, mergeRegionArea,
+    maxSimplificationError, detailSampleDist, detailSampleMaxError };
+}
 
 // Recast computes each side of a tile border from a different local origin.
 // One float32 unit of open space can make moveAlongSurface choose a distant
@@ -116,7 +140,36 @@ function bakeTile(positions, local, grid, tile, context) {
   }
 }
 
-export function buildCheckedTiles(vertices, indices, settings) {
+// Detour uses 22 bits for tile and polygon combined. Reallocate bits
+// according to occupied tiles, preserving the default layout when it fits.
+export function tileCapacity(grid, count, peak, current) {
+  let { maxTiles, maxPolysPerTile: maxPolys } = grid;
+  while (maxPolys < peak.polys && maxTiles > 1) {
+    maxTiles /= 2;
+    maxPolys *= 2;
+  }
+  if (peak.polys > maxPolys || count > maxTiles) {
+    const { x, y } = current;
+    throw Error('Detour tile capacity exceeded ' + JSON.stringify({
+      tile: { x, y }, peak, tiles: count, maxTiles, maxPolys,
+    }));
+  }
+  return { maxTiles, maxPolys };
+}
+
+// The unfiltered PC bake contains only ground polygons. Its detail triangles
+// are exactly those expanded by getNavMeshPositionsAndIndices, without
+// allocating twelve JS numbers per triangle twice during verification.
+export function countWalkTriangles(mesh) {
+  let count = 0;
+  for (let i = 0; i < mesh.getMaxTiles(); i++) {
+    const header = mesh.getTile(i).header();
+    if (header) count += header.detailTriCount();
+  }
+  return count;
+}
+
+export function buildCheckedTiles(vertices, indices, settings, progress, prepareReuse) {
   const { bbMin, bbMax } = getBoundingBox(vertices, indices);
   const grid = buildTiledNavMeshRcConfig({
     recastConfig: { ...tiledNavMeshGeneratorConfigDefaults, ...settings },
@@ -127,14 +180,40 @@ export function buildCheckedTiles(vertices, indices, settings) {
   const positions = new VerticesArray();
   const mesh = new NavMesh();
   const tiles = [];
-  const audit = { columns: w, rows: h, with_input: 0, with_walk: 0, max_input_faces: 0, max_polys: 0 };
+  const audit = {
+    columns: w, rows: h, with_input: 0, with_walk: 0, max_input_faces: 0, max_polys: 0,
+    tile_width_m: tcs, border_cells: grid.config.borderSize, warnings: 0,
+    vertical: heightAudit(bbMin[1], bbMax[1], grid.config.ch),
+  };
   try {
+    // Only use a previous mesh after its original grid and its complete
+    // additions have been verified against this exact Recast configuration.
+    const reuse = prepareReuse?.(grid, bbMin, bbMax, audit);
     const { faces, end } = groupTriangles(vertices, indices, grid, bbMin);
-    positions.copy(vertices);
+    const total = reuse?.changed.size ?? end.reduce((n, last, i) => n + Number(last > (end[i-1] ?? 0)), 0);
+    progress?.({ stage: 'tiles', total, done: 0 });
+    if (!reuse) positions.copy(vertices);
+    let { maxTiles, maxPolysPerTile: maxPolys } = grid;
+    let done = 0;
+    function collect(built) {
+      tiles.push(built);
+      if (built.polys > audit.max_polys) {
+        audit.max_polys = built.polys;
+        audit.densest = { x: built.x, y: built.y, polys: built.polys };
+      }
+      ({ maxTiles, maxPolys } = tileCapacity(grid, tiles.length, audit.densest, built));
+    }
     for (let id = 0; id < end.length; id++) {
       const start = id ? end[id - 1] : 0;
       const count = end[id] - start;
       if (!count) continue;
+      audit.with_input++;
+      audit.max_input_faces = Math.max(audit.max_input_faces, count);
+      const previous = reuse?.tiles.get(id);
+      if (reuse && !reuse.changed.has(id)) {
+        if (previous) collect(previous);
+        continue;
+      }
       const x = id % w, y = Math.floor(id / w);
       const tile = {
         x, y,
@@ -148,23 +227,26 @@ export function buildCheckedTiles(vertices, indices, settings) {
         local[3*j+1] = indices[i+1];
         local[3*j+2] = indices[i+2];
       }
-      audit.with_input++;
-      audit.max_input_faces = Math.max(audit.max_input_faces, count);
-      const built = bakeTile(positions, local, grid, tile, context);
-      if (built) {
-        tiles.push(built);
-        audit.max_polys = Math.max(audit.max_polys, built.polys);
-      }
+      const points = reuse ? reuse.compact(vertices, local) : vertices;
+      if (reuse) positions.copy(points);
+      const built = bakeHeightBands(points, local, tile, grid.config, audit.vertical, (ids, bounds) => {
+        const part = bakeTile(positions, ids, grid, bounds, context);
+        for (const message of context.logs) {
+          if (message.category === Recast.RC_LOG_WARNING) audit.warnings++;
+        }
+        return part;
+      });
+      if (built) collect(built);
+      if (reuse && !!built !== !!previous)
+        throw Error('Incremental rebuild changed tile occupancy at ' + x + ',' + y);
+      done++;
+      progress?.({ stage: 'tiles', total, done, x, y, occupied: tiles.length,
+        max_polys: audit.max_polys });
     }
-    // Detour reserves 22 bits for tile and polygon together. Size using the
-    // measured population if the rectangular grid over-allocates empty tiles.
-    let { maxTiles, maxPolysPerTile: maxPolys } = grid;
-    while (maxPolys < audit.max_polys && maxTiles / 2 >= tiles.length) {
-      maxTiles /= 2;
-      maxPolys *= 2;
-    }
-    if (maxPolys < audit.max_polys || tiles.length > maxTiles)
-      throw Error('Detour tile capacity exceeded ' + JSON.stringify({ ...audit, tiles: tiles.length }));
+    if (reuse && (done !== total || tiles.length !== reuse.tiles.size ||
+        maxTiles !== reuse.maxTiles || maxPolys !== reuse.maxPolys))
+      throw Error('Incremental rebuild changed Detour capacity or tile count');
+    progress?.({ stage: 'assemble', tiles: tiles.length, maxTiles, maxPolys });
     const params = NavMeshParams.create({ orig, tileWidth: tcs, tileHeight: tcs, maxTiles, maxPolys });
     try {
       if (!mesh.initTiled(params)) throw Error('Could not initialize tiled navmesh');
@@ -172,10 +254,18 @@ export function buildCheckedTiles(vertices, indices, settings) {
       Raw.destroy(params.raw);
     }
     for (const tile of tiles) {
-      const { status } = mesh.addTile(tile.data, Detour.DT_TILE_FREE_DATA, 0);
+      // Re-add every tile, in its original order, so Detour regenerates
+      // links in both directions even on a neighbour with unchanged geometry.
+      if (tile.bytes) {
+        tile.data = new UnsignedCharArray();
+        tile.data.copy(tile.bytes);
+      }
+      const { status, tileRef } = mesh.addTile(tile.data, Detour.DT_TILE_FREE_DATA, 0);
       if (statusFailed(status))
         throw Error('Cannot add tile ' + tile.x + ',' + tile.y + ' ' + statusToReadableString(status));
       tile.data = null; // ownership transferred to the mesh
+      if (reuse && tileRef !== reuse.tiles.get(tile.y*w + tile.x)?.ref)
+        throw Error('Incremental rebuild changed Detour reference at ' + tile.x + ',' + tile.y);
       audit.with_walk++;
     }
     const borders = alignTileBorders(mesh, orig, tcs);

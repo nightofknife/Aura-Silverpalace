@@ -85,6 +85,8 @@ do
           put("x", get(function() return math.floor(location.X + 0.5) end))
           put("y", get(function() return math.floor(location.Y + 0.5) end))
           put("z", get(function() return math.floor(location.Z + 0.5) end))
+          put("x1000", get(function() return math.floor(location.X * 1000 + 0.5) end))
+          put("y1000", get(function() return math.floor(location.Y * 1000 + 0.5) end))
         end
         if ui ~= nil then
           local types = UE.ESPSpecialMoveUIType

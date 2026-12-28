@@ -7,7 +7,7 @@ _FLAGS = frozenset("""
 normal blocked hidden cache tick busy has listed ascent descent spline
 menu leaving shown bound created up_event down_event
 """.split())
-_NUMBERS = frozenset("current count unique state ui_type instance rows setup template runtime event matches x y z".split())
+_NUMBERS = frozenset("current count unique state ui_type instance rows setup template runtime event matches x y z x1000 y1000".split())
 _KNOWN = _FLAGS | _NUMBERS
 _REQUIRED = frozenset("normal blocked hidden current cache tick busy has menu instance".split())
 _INTEGER = re.compile(r"-?(?:0|[1-9][0-9]{0,18})")
@@ -36,6 +36,14 @@ def parse_interaction(text):
         out[key] = value
     if not _REQUIRED.issubset(out) or out["cache"] is None or out["menu"] is None:
         return None
+    # Avoid quantizing both axes before applying a radial tolerance.
+    # Preserve integer-only historical observations.
+    if "x1000" in out or "y1000" in out:
+        for axis in ("x", "y"):
+            fine = out.pop(axis+"1000", None)
+            if fine is None or out.get(axis) is None or abs(fine - 1000*out[axis]) > 500:
+                return None
+            out[axis] = fine / 1000
     if out["cache"]:
         count = out.get("count")
         if count not in (0, 1, 2) or (count == 1) != (_positive(out.get("unique")) is not None):

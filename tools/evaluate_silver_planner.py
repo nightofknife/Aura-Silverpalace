@@ -19,14 +19,9 @@ from statistics import median
 from time import perf_counter
 
 from plans.silver_city.src.services.device_navigation import first_leg
-from plans.silver_city.src.services.navigation_planner import FastestPlanner
+from plans.silver_city.src.services.navigation_planner import DEFAULT_PC_NAVIGATION, FastestPlanner
 from plans.silver_city.src.services.navigation_time import MotionScorer
 from plans.silver_city.src.services.route_actor import RouteActor, WEIGHTS
-
-
-DATA = (
-    Path(__file__).resolve().parents[1] / "plans/silver_city/data/extracted/pc-1.0.0.28/navigation-obstacles-v7"
-)
 
 
 def initial(case):
@@ -133,7 +128,8 @@ def summary(tasks, clock):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--data", type=Path, default=DATA)
+    p.add_argument("--data", type=Path, default=DEFAULT_PC_NAVIGATION,
+                   help="PC navigation directory (default: %(default)s)")
     p.add_argument("--weights", type=Path, default=WEIGHTS)
     p.add_argument("--cases", type=Path)
     p.add_argument("--output", type=Path, required=True)
