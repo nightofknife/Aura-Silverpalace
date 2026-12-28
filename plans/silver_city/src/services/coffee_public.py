@@ -80,6 +80,34 @@ class CoffeeUI(UmgClient):
                                      {"op": op, "reason": value})
         return value
 
+    def close_menu(self):
+        """Resolve the close button on this exact selector and submit it only once."""
+        menu = self.panel(cc.MENU)
+        if any("Popup" in p.kind or "Settlement" in p.kind or p.kind in (cc.MAIN, "UMG_MainUIController_C")
+               or p.name == "Image_DisableInput" or p.layer in ("CanvasPanel_LayerHigh", "CanvasPanel_LayerLoading")
+               for p in self._issued):
+            raise TargetRuntimeError("coffee_close", "选关页被遮挡，未关闭咖啡工坊。")
+        pages = self.host.read("ui.panels")[1][0]
+        matches = [p for p in pages["panels"] if p["kind"] == cc.MENU and p["name"] == menu.name]
+        if pages.get("complete") is not True or len(matches) != 1:
+            raise TargetRuntimeError("coffee_close", "咖啡工坊选关页已改变，未关闭。")
+        owner = matches[0]["oid"]
+        paths = [cc.TITLE.split("."), ["UMG_Common_Top", "WBP_Common_Btn_CloseGroup", "Btn_ClickArea"]]
+        items = [dict(method="ui.widget", args=dict(panel_oid=owner, path=path)) for path in paths]
+        sample, (title, button) = self.host.request("data.batch", dict(items=items), timeout=1)
+        if not (0 <= sample["sample_age_ms"] <= 150 and title.get("text") == "咖啡工坊"
+                and button.get("button") is True and button.get("name") == "Btn_ClickArea"
+                and all(w.get("panel_oid") == owner and w.get("visible") is True and w.get("enabled") is True
+                        and w.get("geometry_ready") is True for w in (title, button))):
+            raise TargetRuntimeError("coffee_close", "未确认咖啡工坊标题和关闭按钮。")
+        self._check()
+        if self.target.is_foreground() or self.target.is_minimized():
+            raise TargetRuntimeError("coffee_background", "游戏需要失焦且未最小化。")
+        receipt = self.host.request("ui.activate", dict(widget_oid=button["oid"]), timeout=1.8)
+        if not (receipt.get("executed") is True and receipt.get("delivered") is True
+                and receipt.get("widget_oid") == button["oid"] and receipt.get("page_oid") == owner):
+            raise TargetRuntimeError("input_result_unknown", "关闭咖啡工坊的回执不完整，未重复点击。")
+
     def _request(self, panel=None, paths=(), *, label=None, click=False, prefix=None):
         if prefix is not None:
             raise ValueError("Coffee only supports named operations")

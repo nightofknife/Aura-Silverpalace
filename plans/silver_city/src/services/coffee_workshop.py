@@ -35,6 +35,37 @@ class Workshop:
         if self.target.is_foreground() or self.target.is_minimized():
             raise TargetRuntimeError("coffee_background", "游戏需要失焦且未最小化。")
 
+    def prepare_entry(self):
+        self.check_window()
+        kinds = {panel.kind for panel in self.ui.panels()}
+        if controls.MENU in kinds:
+            return None
+        if "UMG_MainUIController_C" not in kinds:
+            raise TargetRuntimeError("coffee_entry", "请在大世界或咖啡工坊选关页启动。")
+        from .coffee_navigation import CoffeeTrip
+        return CoffeeTrip(self).enter()
+
+    def return_to_world(self):
+        self.check_window()
+        self.ui.close_menu()
+        deadline = monotonic() + 12
+        while monotonic() < deadline:
+            sleep(.15)
+            self.check_window()
+            panels = self.ui.panels()
+            if any("Popup" in p.kind for p in panels):
+                raise TargetRuntimeError("coffee_return", "返回大世界时出现弹窗，已停止。")
+            kinds = {p.kind for p in panels}
+            if controls.MENU in kinds or "UMG_MainUIController_C" not in kinds:
+                continue
+            sample, (scene, player) = self.ui.host.read("scene.get", "player.get")
+            if (0 <= sample["sample_age_ms"] <= 150 and scene.get("map") == "SP_OW_Main"
+                    and scene.get("world_state") == 1 and scene.get("paused") is False
+                    and player.get("player_controlled") is True and player.get("move_input_ignored") is False
+                    and player.get("cursor_visible") is False):
+                return
+        raise TargetRuntimeError("coffee_return", "未确认已恢复大世界控制，未重复点击。")
+
     def start_round(self, menu, expected_mode=None):
         title, = self.ui.read(menu, _NAME)
         if not title or title.text != "咖啡工坊":

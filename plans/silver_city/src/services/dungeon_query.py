@@ -254,18 +254,7 @@ return 'scrolled'
     raise ValueError("Unknown dungeon step")
 
 
-# Some cards open the difficulty screen immediately. Never press its challenge button.
-_DESTINATION = _BASE + """
-if page.guide or page.hud then return 'wait' end
-if page.levels then
- if page.side or page.map or submit then return 'X/changed' end
- local w=page.levels.widget
- local a=controller(modules.DungeonLevelSelectUI,w)
- if not a or not a.IsOpenState then return 'wait' end
- local s=a.SysRepeatableDungeonsUI
- if s.CurDungeonGroupID~=gid or s.IsInDungeonFight~=false or title(w)~=name then return 'X/level' end
- return 'levels'
-end
+_MAP_SIDE = """
 if not page.map or not page.side then return 'wait' end
 local mod=modules.BigMapSubModule
 local a=controller(mod,page.map.widget)
@@ -275,16 +264,10 @@ if not a or not side or a.bInLoading or a.BigMapSys.IsInAnimation or a.BigMapSid
 local selection=a.BigMapSys.CurrentSelectTags
 local pick=selection[1]
 local tag=side.TagInfo
-if a.WorldID~=100 or #selection~=1 or not pick or not tag or tag.MapID~=100
- or (tag.TagType~=8 and tag.TagType~=9) or pick.TagInfo~=tag
- or pick.TagID~=tag.TagID or pick.TagType~=tag.TagType
- or modules.MapSubModule:GetTagData(100,tag.TagType,tag.TagID)~=tag
- or side.WidgetName~='UMG_BigMap_Dungeon' or side.ControllerID~=a.BigMapSideMgr.OpeningControllerID
- or side.WorldDungeonGroupID~=gid or rep:GetDungeonTabIDByGroupID(gid)~=tab
- then return 'X/target' end
-if side.bWorldDungeonUnlocked~=true or tag.bUnlock~=true or rep:IsWorldDungeonUnlock(gid)~=true
- or rep:IsDungeonGroupUnlock(gid)~=true then return 'X/locked' end
-local id=side.TeleportPointID
+"""
+
+# Both world activities and dungeons use free, dedicated teleport points.
+_TRAVEL_POINT = """
 local tp=lm.SubSystems.TeleportPoint
 local row=tp.TeleportPointInstTable[id]
 if not row or row.ID~=id or row.MapID~=tag.SubRegionID or row.Type~=106
@@ -300,6 +283,33 @@ if not dest then return 'X/spawn' end
 local stamp=string.format('map|%d|%d|%d|%d|%.4f|%.4f|%.4f|%.4f|%.4f|%.4f',a.ControllerID,
  side.ControllerID,tag.TagID,id,dest.X,dest.Y,dest.Z,tag.LocationX,tag.LocationY,tag.LocationZ)
 local layer,kind,instance=page.side.layer,page.side.kind,page.side.name
+"""
+
+
+# Some cards open the difficulty screen immediately. Never press its challenge button.
+_DESTINATION = _BASE + """
+if page.guide or page.hud then return 'wait' end
+if page.levels then
+ if page.side or page.map or submit then return 'X/changed' end
+ local w=page.levels.widget
+ local a=controller(modules.DungeonLevelSelectUI,w)
+ if not a or not a.IsOpenState then return 'wait' end
+ local s=a.SysRepeatableDungeonsUI
+ if s.CurDungeonGroupID~=gid or s.IsInDungeonFight~=false or title(w)~=name then return 'X/level' end
+ return 'levels'
+end
+""" + _MAP_SIDE + """
+if a.WorldID~=100 or #selection~=1 or not pick or not tag or tag.MapID~=100
+ or (tag.TagType~=8 and tag.TagType~=9) or pick.TagInfo~=tag
+ or pick.TagID~=tag.TagID or pick.TagType~=tag.TagType
+ or modules.MapSubModule:GetTagData(100,tag.TagType,tag.TagID)~=tag
+ or side.WidgetName~='UMG_BigMap_Dungeon' or side.ControllerID~=a.BigMapSideMgr.OpeningControllerID
+ or side.WorldDungeonGroupID~=gid or rep:GetDungeonTabIDByGroupID(gid)~=tab
+ then return 'X/target' end
+if side.bWorldDungeonUnlocked~=true or tag.bUnlock~=true or rep:IsWorldDungeonUnlock(gid)~=true
+ or rep:IsDungeonGroupUnlock(gid)~=true then return 'X/locked' end
+local id=side.TeleportPointID
+""" + _TRAVEL_POINT + """
 local paths={{'Btn_Right'}}
 """ + umg._RESOLVE + """
 local heading=selected.widget.TextBlock_Name

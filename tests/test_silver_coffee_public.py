@@ -72,6 +72,31 @@ def test_missing_claim_receipt_never_retries(pair):
         assert host.request.call_count == 2
 
 
+@pytest.mark.parametrize("case", ["ok", "title", "page", "disabled", "lost"])
+def test_close_checks_selector_button_and_receipt(pair, case):
+    ui, host = pair
+    name = cc.MENU + "_123"
+    page = dict(kind=cc.MENU, name=name, oid="selector")
+    host.read.return_value = ({}, [dict(complete=True, panels=[page])])
+    widget = dict(panel_oid="selector", visible=True, enabled=True, geometry_ready=True)
+    title = dict(widget, text="其他活动" if case == "title" else "咖啡工坊")
+    close = dict(widget, button=True, name="Btn_ClickArea", oid="close", enabled=case != "disabled",
+                 panel_oid="other" if case == "page" else "selector")
+    host.request.side_effect = [
+        dict(op="panels", result=f"panels|Layer,{cc.MENU},{name},14,1"),
+        (dict(sample_age_ms=10), [title, close]),
+        dict(executed=True, delivered=case != "lost", widget_oid="close", page_oid="selector"),
+    ]
+    with ui.session(False):
+        if case == "ok":
+            ui.close_menu()
+        else:
+            with pytest.raises(TargetRuntimeError):
+                ui.close_menu()
+    clicks = [c.args[1] for c in host.request.call_args_list if c.args[0] == "ui.activate"]
+    assert clicks == ([dict(widget_oid="close")] if case in ("ok", "lost") else [])
+
+
 def test_catalog_and_client_match():
     table = coffee_query.catalog()
     assert {k for k,v in table.items() if not v["write"]} == wire._READ
