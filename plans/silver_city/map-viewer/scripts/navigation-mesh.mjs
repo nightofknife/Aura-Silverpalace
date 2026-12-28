@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { init, importNavMesh, NavMeshQuery } from 'recast-navigation';
 import { partition } from './portal-graph.mjs';
 import { filterCrossFloorSeams } from './navigation-seams.mjs';
@@ -18,10 +19,18 @@ export const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[
 const interpolate = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 export const xyz = p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
 
+// Source checkouts compress the two largest assets. Local exports and the desktop bundle use raw files.
+function readMeshAsset(path, optional = false) {
+  if (existsSync(path)) return readFileSync(path);
+  if (optional && !existsSync(path + '.gz')) return null;
+  return gunzipSync(readFileSync(path + '.gz'));
+}
+
 export function readVaults(root, meshRevision) {
   const path = join(root, 'navigation-vaults.json');
-  if (!existsSync(path)) return null;
-  const data = JSON.parse(readFileSync(path, 'utf8'));
+  const bytes = readMeshAsset(path, true);
+  if (!bytes) return null;
+  const data = JSON.parse(bytes.toString('utf8'));
   const digest = createHash('sha256').update(meshRevision).update(JSON.stringify(data.survey))
     .update(JSON.stringify(data.crossings)).digest('hex');
   if (data.mesh_revision !== meshRevision || data.revision !== digest || data.verified !== false) {
@@ -35,7 +44,7 @@ export async function loadMesh(root, { vaults = true, splineHooks = true, fixedH
   const version = index.map_version;
   if (index.map_id !== 'SP_OW_Main' || !version) throw new Error('Invalid map index');
   await init();
-  const bytes = readFileSync(join(root, 'walk-main.detour'));
+  const bytes = readMeshAsset(join(root, 'walk-main.detour'));
   const anchors = readFileSync(join(root, 'navigation-anchors.json'));
   const hash = createHash('sha256').update(version).update(bytes).update(anchors).digest('hex');
   if (hash !== index.mesh_revision) throw new Error('Navigation mesh or anchor revision mismatch');

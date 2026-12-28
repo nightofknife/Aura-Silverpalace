@@ -25,7 +25,11 @@ Windows x64 的便携版由 WPF 主程序和一个私有的 Python 后台进程�
 
 ## 构建
 
-构建使用 Python 3.13 x64、.NET 9 SDK、Visual C++ x64、Windows SDK 和 Node.js 22 x64。需要本地 PC v9 寻路网格、配套地形与车流数据、移动配置与模型。先在 `plans/silver_city/map-viewer` 执行 `npm ci`，再在仓库根目录执行以下命令。
+构建使用 Python 3.13 x64、.NET 9 SDK、Visual C++ x64、Windows SDK 和 Node.js 22 x64。请从包含打包数据的 `main` 构建。原始 `V0.3` 标签的源码缺少下列数据，已发布的 Windows 便携包包含这些文件。
+
+仓库的 [data 目录](../plans/silver_city/data) 已包含 PC V9 寻路网格、与网格修订号匹配的地形、`traffic/sp_ow_main.npz` 和移动配置与模型。源码寻路可直接读取 `walk-main.detour.gz` 和 `navigation-vaults.json.gz`，打包时会自动解压到运行库。若同目录有本地导出的未压缩文件，会优先使用。无需下载高清地图或复制开发目录。
+
+先在 `plans/silver_city/map-viewer` 执行 `npm ci`，再在仓库根目录执行以下命令。
 
 ~~~powershell
 uv venv --python 3.13 .pytest_tmp/silver-desktop-build
