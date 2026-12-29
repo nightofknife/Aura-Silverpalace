@@ -19,7 +19,7 @@ public partial class MainWindow
     static readonly Dictionary<string,string> Routes=new()
     {
         ["start_game"]="start_game",["close_game"]="close_game",
-        ["growth"]="growth",["materials"]="materials",["training"]="training",
+        ["growth"]="growth",["materials"]="materials",["training"]="training",["markers"]="markers",
         ["coffee"]="coffee",["vine"]="vine",["resume"]="vine",["combat"]="combat",["rewards"]="rewards"
     };
 
@@ -96,7 +96,8 @@ public partial class MainWindow
         Item("rewards","日常奖励","\uE734");
         Item("combat","当前战斗","\uE8F1");
         Item("close_game","关闭游戏","\uE7E8");
-        Section("实时辅助",true);
+        Section("实时辅助");
+        Item("markers","地图标注","\uE707");
         Item("dodge","自动闪避","\uE945",true);
         Item("parry","自动弹反","\uEA18",true);
         Person.Children.Add(Divider());
@@ -172,6 +173,7 @@ public partial class MainWindow
         }
         var path=highlight switch {
             "home"=>"任务概览","growth"=>"目标托管    ›    角色养成",
+            "markers"=>"实时辅助    ›    地图标注",
             "settings" or "log" or "maps" or "pose"=>pageNames[highlight],
             _=>"指定任务    ›    "+pageNames.GetValueOrDefault(highlight,"任务进度")
         };
@@ -179,6 +181,7 @@ public partial class MainWindow
         Body.Children.Clear(); linkNote=recent=null; records=null; actions.Clear();
         homeState=homeNote=null; grabLauncher=homeHost=null;
         combatForm=null;updateCombatEstimate=updateGameEstimate=null;rewardTarget=null;rewardForm=null;rewardResults.Clear();
+        updateMarkers=null;
         categoryBox=stageBox=difficultyBox=null;
         readers.Clear();ClearDashboard();
         if(next!="pose")autoPose=false;
@@ -194,6 +197,7 @@ public partial class MainWindow
             case "combat":currentFight=true;CombatPage();break;
             case "rewards": RewardsPage();break;
             case "materials": MaterialsPage();break;
+            case "markers":MarkersPage();break;
             case "maps": Maps();break;
             case "pose": Pose();break;
             case "log": Logs();break;
@@ -206,7 +210,8 @@ public partial class MainWindow
     void UpdateChrome()
     {
         bool dashboard=page=="home" && work.HasRun;
-        ReturnButton.Visibility=work.HasRun&&!dashboard?Visibility.Visible:Visibility.Collapsed;
+        bool viewingMarkers=page=="markers" && work.Active && work.Command=="markers";
+        ReturnButton.Visibility=work.HasRun&&!dashboard&&!viewingMarkers?Visibility.Visible:Visibility.Collapsed;
         ReturnButton.Content=running?"返回当前任务":"查看上次结果";
         Stop.Visibility=DrawerStop.Visibility=running?Visibility.Visible:Visibility.Collapsed;
         DrawerStop.Content=Stop.Content;
@@ -215,7 +220,7 @@ public partial class MainWindow
         RunLabel.Foreground=ColorOf(work.State is RunState.Review or RunState.Failed?Willow.Wine:Willow.Brass);
         Elapsed.Visibility=running||dashboard?Visibility.Visible:Visibility.Collapsed;
         DismissNotice.Visibility=busy?Visibility.Collapsed:Visibility.Visible;
-        TaskStrip.Visibility=(!dashboard || running&&!work.Active) && (running||Job.Text.Length!=0)?Visibility.Visible:Visibility.Collapsed;
+        TaskStrip.Visibility=!viewingMarkers && (!dashboard || running&&!work.Active) && (running||Job.Text.Length!=0)?Visibility.Visible:Visibility.Collapsed;
         LayoutDashboard();
         UpdateCrest();
     }

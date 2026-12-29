@@ -50,6 +50,7 @@ public partial class MainWindow
         HideConnection();
         ApplyStartup(correct);
         DisplayStatus(new("69","验证","",true,"侦探 · 已连接（离线回放）"),false);
+        await VerifyMarkers(save);
         Job.Text="";
         var parameters=new Dictionary<string,object>{
             ["max_energy"]=120,["reserve_energy"]=30,["max_hunts"]=12,["max_reviews"]=0,
@@ -159,5 +160,50 @@ public partial class MainWindow
             await save("willow-plain");
             Check(!TitleArt.IsVisible && !WindowTrim.IsVisible,"关闭装饰后仍有金边");
         }
+    }
+
+    async Task VerifyMarkers(Func<string,Task> save)
+    {
+        if(!worker.Supports("markers"))throw new InvalidOperationException("后台未提供地图标注。");
+        var original=(options.MarkerCategories,options.MarkerDistrict,options.MarkerZone,options.MarkerCamera,markerFollow,markerPriority);
+        options.MarkerCategories=["迷失包裹","思维图钉"];
+        options.MarkerDistrict="莫戈街";
+        options.MarkerZone="临河区";
+        options.MarkerCamera=true;
+        markerFollow=true;
+        markerPriority="pickups/100/403001";
+        Navigate("markers");
+        if(markerEntries==null || !markerEntries[markerPriority].Dot.Trackable ||
+            markerEntries.Values.Any(p=>p.Dot.Group=="思维图钉" && p.Dot.Trackable))
+            throw new InvalidOperationException("地图标注图层错误。");
+        if(!Equals(MarkerArgs()["zone"],"临河区"))throw new InvalidOperationException("地图分区未保存。");
+        await save("markers-zone");
+        work.Begin("markers","地图标注",MarkerArgs(),"正在定位");
+        SetBusy(true,true);
+        OnProgress("markers",JsonSerializer.SerializeToElement(new{type="progress",task="markers",run_id=work.RunId,
+            seq=1,revision=0,phase="marker_pin",target=markerPriority,player=new[]{116192,115371,32435},yaw=37,
+            pin=new{name="莫戈街 · 临河区 · 思维图钉 11112401",marker_cm=new[]{135508,33993,32149}},
+            total=16,visited=Array.Empty<string>(),hidden=Array.Empty<string>(),message="请手动传送至临河区的思维图钉。"}));
+        await save("markers-transfer");
+        Navigate("home");
+        Navigate("markers");
+        if(!work.Active || work.Markers.Text("target")!=markerPriority || work.Markers.Number("total")!=16 ||
+            !markerFollow || options.MarkerDistrict!="莫戈街" || options.MarkerZone!="临河区" || !Stop.IsEnabled)
+            throw new InvalidOperationException("地图标注切页后丢失跟随状态。");
+        OnProgress("markers",JsonSerializer.SerializeToElement(new{type="progress",task="markers",run_id=work.RunId,
+            seq=2,revision=0,phase="walking",target=markerPriority,player=new[]{135269,33873,32132},yaw=37,
+            moving=true,camera_yaw=48,total=16,visited=Array.Empty<string>(),hidden=Array.Empty<string>(),message="沿线前往目标。"}));
+        await save("markers-camera");
+        OnProgress("markers",JsonSerializer.SerializeToElement(new{type="progress",task="markers",run_id=work.RunId,
+            seq=3,revision=0,phase="checked",target=markerPriority,player=new[]{154001,27134,33516},yaw=10,
+            total=16,visited=Array.Empty<string>(),hidden=Array.Empty<string>(),message="已到附近，尚未确认目标消失。"}));
+        if(work.Markers.Field("visited").GetArrayLength()!=0 || work.Markers.Text("target")!=markerPriority)
+            throw new InvalidOperationException("未确认消失的点位被标成已访问。");
+        await save("markers-check");
+        work.Accept(JsonSerializer.SerializeToElement(new{type="stopped",message="已停止实时标注。"}));
+        SetBusy(false,false);
+        work.Dismiss();
+        (options.MarkerCategories,options.MarkerDistrict,options.MarkerZone,options.MarkerCamera,markerFollow,markerPriority)=original;
+        DismissNotice_Click(DismissNotice,new RoutedEventArgs());
     }
 }
