@@ -82,9 +82,18 @@ with NativePlanner(base / "silver_navigation.dll", base / "map", revision=cases[
 
 ## 复现对比
 
+首次从干净检出执行行走模拟，需要仓库的 Python 运行依赖、并行预测依赖及本地运动库。Windows 上可按以下步骤准备。如果已有 `native/flat_motion/build/flat_motion.dll` 和相应依赖，可跳过。只构建导航索引和运行静态集成测试无需此步骤。
+
+```powershell
+$py = ".venv/Scripts/python.exe"
+& $py -m pip install -r requirements/runtime.txt -r requirements/optional-navigation.txt ziglang==0.14.1
+& $py -m plans.silver_city.motion.build
+```
+
 全图主干与普通 C++ 的同条件六站对照使用以下命令。传入可选的 `--reference` 并指定上版 native1.json，可逐点核对普通规划是否复现。每轮交换顺序，清空预测缓存。计时结束后再做完整行走回放与独立扫掠。
 
 ```powershell
+$dir = "dist/silver_city/native-planner"
 & .venv/Scripts/python.exe -B native/silver_navigation/tests/street_compare.py $dir "dist/silver_city/city-benchmark" --rounds 4
 ```
 
