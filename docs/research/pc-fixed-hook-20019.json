@@ -1,0 +1,252 @@
+{
+  "schema": "silver_fixed_hook_type2_field.v1",
+  "client": "1.0.0.41",
+  "platform": "Windows PC",
+  "map_version": "1.0.0.28",
+  "map_id": "SP_OW_Main",
+  "mesh_revision": "050cf0d463106a76454c5a264c6062d62edad436c4b11eecd0a1c3960e4fe8a7",
+  "setup_id": 20019,
+  "device": "special:100001001002:20019",
+  "link_id": "SMHook|special:100001001002:20019|type2",
+  "point_id": 1238,
+  "hook_type": 2,
+  "source_mode": "estimated",
+  "source_revision": "93ff6c40043e27a19db47b669c252d8168e86f3c46f7913338e9d2d0eb2e3b55",
+  "offset_xy_cm": 0,
+  "key": "F",
+  "presses": 1,
+  "before": {
+    "feet_cm": [
+      159531.619613,
+      45207.804115,
+      32109.535122
+    ],
+    "surface": 6232084,
+    "selected": {
+      "selection": "selected",
+      "selected_id": 1238,
+      "id_type": "move_point",
+      "usable": true,
+      "kind": "hook",
+      "source": "valid_prompt",
+      "setup_id": null,
+      "runtime_id": null,
+      "point_id": 1238,
+      "reason": null,
+      "evidence": {
+        "normal": true,
+        "blocked": false,
+        "hidden": false,
+        "current": -1,
+        "cache": true,
+        "tick": true,
+        "busy": false,
+        "has": true,
+        "count": 1,
+        "unique": 1238,
+        "listed": true,
+        "state": 2,
+        "ui_type": 0,
+        "x": 159093,
+        "y": 45474,
+        "z": 32811,
+        "ascent": false,
+        "descent": false,
+        "spline": false,
+        "menu": true,
+        "instance": null
+      }
+    },
+    "stationary": false,
+    "camera_deg": [
+      143.272489,
+      13.650211
+    ],
+    "aim_cm": [
+      159092.594037,
+      45474.467714,
+      32810.654804
+    ],
+    "configured_target_cm": [
+      158842.594037,
+      45474.467714,
+      32706.332653
+    ],
+    "expected_feet_cm": [
+      158842.59033203125,
+      45474.468994140625,
+      32713.827514648438
+    ],
+    "expected_surface": 6159525
+  },
+  "initial_trigger": {
+    "surface": 6232084,
+    "feet_cm": [
+      159470.9228515625,
+      45195.25451660156,
+      32122.711181640625
+    ],
+    "arrival": "trigger",
+    "radius_xy_cm": 35,
+    "tolerance_z_cm": 20,
+    "require_grounded": true,
+    "aim_xyz_cm": [
+      159092.594037,
+      45474.467714,
+      32810.654804
+    ]
+  },
+  "timing": {
+    "from_selection_ms": 38.756,
+    "final_sample_age_ms": 9.437,
+    "speed_before_f_cm_s": 126.284,
+    "stationary_before_f": false
+  },
+  "first_air_ms": 358.274,
+  "first_ground": {
+    "elapsed_ms": 1208.379,
+    "feet_cm": [
+      158840.279071,
+      45475.364192,
+      32708.060588
+    ],
+    "surface": 6159525,
+    "error_xy_cm": 2.4743
+  },
+  "settled": {
+    "elapsed_ms": 1659.607,
+    "feet_cm": [
+      158807.115516,
+      45488.206888,
+      32708.060588
+    ],
+    "grounded": true,
+    "stationary": true,
+    "busy": false
+  },
+  "actual_stop_surface": 6159525,
+  "measured_check": {
+    "surface_ok": true,
+    "error_xy_cm": 38.042,
+    "delta_z_cm": -5.7669,
+    "position_ok": false
+  },
+  "slide_xy_cm": 35.5634,
+  "relocated": true,
+  "approach": {
+    "origin": [
+      169965.110315,
+      36446.931379,
+      32124.015085
+    ],
+    "planned_cm": 16498.961,
+    "released": true
+  },
+  "continuation": {
+    "start_cm": [
+      158807.115516,
+      45488.206888,
+      32708.060588
+    ],
+    "planned_cm": 558.706,
+    "target_cm": [
+      158815.0,
+      46018.0,
+      32708.06
+    ],
+    "final_cm": [
+      158790.149774,
+      46035.784087,
+      32708.060588
+    ],
+    "error_xy_cm": 30.5607,
+    "stationary": true,
+    "released": true,
+    "next_prompt": {
+      "selection": "selected",
+      "selected_id": 1241,
+      "id_type": "move_point",
+      "usable": true,
+      "kind": "spline_hook",
+      "source": "valid_prompt",
+      "setup_id": null,
+      "runtime_id": null,
+      "point_id": 1241,
+      "reason": null,
+      "evidence": {
+        "normal": true,
+        "blocked": false,
+        "hidden": false,
+        "current": -1,
+        "cache": true,
+        "tick": true,
+        "busy": false,
+        "has": true,
+        "count": 1,
+        "unique": 1241,
+        "listed": true,
+        "state": 2,
+        "ui_type": 3,
+        "x": 158780,
+        "y": 46332,
+        "z": 33176,
+        "ascent": false,
+        "descent": false,
+        "spline": true,
+        "menu": true,
+        "instance": null
+      }
+    },
+    "next_index_match": "special:100001001002:20043",
+    "next_activation": false
+  },
+  "demonstration": {
+    "feet_cm": [
+      159470.923612,
+      45195.253928,
+      32109.554685
+    ],
+    "selected": {
+      "selection": "selected",
+      "selected_id": 1149,
+      "id_type": "move_point",
+      "usable": true,
+      "kind": "hook",
+      "source": "valid_prompt",
+      "setup_id": null,
+      "runtime_id": null,
+      "point_id": 1149,
+      "reason": null,
+      "evidence": {
+        "normal": true,
+        "blocked": false,
+        "hidden": false,
+        "current": -1,
+        "cache": true,
+        "tick": true,
+        "busy": false,
+        "has": true,
+        "count": 1,
+        "unique": 1149,
+        "listed": true,
+        "state": 2,
+        "ui_type": 0,
+        "x": 159093,
+        "y": 45474,
+        "z": 32811,
+        "ascent": false,
+        "descent": false,
+        "spline": false,
+        "menu": true,
+        "instance": null
+      }
+    },
+    "source_sha256": "0d09c364d4bbde8bb1b02491308dc484c211361c7390cccef5c65f2790761dd6",
+    "physical_key_recorded": false
+  },
+  "sha256": {
+    "events.jsonl": "a5ec686de127e7363daa0bd7ce50530701ed69d82f2b70d0b6192a6413a4fc74",
+    "hook.json": "8712634871a3363e9428b48ee49360355cc50424e5d89a62668f7e052462efd3",
+    "final.json": "d3970bd9d089bae4a0b8422b1ba16e791f83730787e6fff2c1184169cb962266"
+  }
+}

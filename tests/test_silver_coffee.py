@@ -41,16 +41,50 @@ def run(monkeypatch):
 
 def test_return_waits_for_free_world_control(run):
     hud = view("UMG_MainUIController_C")
-    run.ui.panels.side_effect = [[view(cc.MENU)], [], [hud], [hud]]
+    run.ui.panels.side_effect = [[view(cc.MENU)], [], [hud], [hud], [hud]]
     scene = dict(map="SP_OW_Main", world_state=1, paused=False)
     player = dict(player_controlled=True, cursor_visible=False, move_input_ignored=False)
     run.ui.host.read.side_effect = [
         (dict(sample_age_ms=10), [scene, dict(player, move_input_ignored=True)]),
         (dict(sample_age_ms=10), [scene, player]),
+        (dict(sample_age_ms=10), [scene, player]),
     ]
     run.return_to_world()
     run.ui.close_menu.assert_called_once_with()
-    assert run.ui.host.read.call_count == 2
+    assert run.ui.host.read.call_count == 3
+
+
+def test_leave_dialog_and_map_load_only_once(run):
+    hud, menu, prompt = map(view, ("UMG_MainUIController_C", cc.MENU, cc.DECISION))
+    run.ui.close_menu.return_value = menu
+    run.ui.panels.side_effect = [
+        [menu, prompt], [menu, prompt], TargetRuntimeError("umg_root", "loading"),
+        *[[]]*91, [hud], [hud], [hud], [hud], [hud],
+    ]
+    good = (dict(sample_age_ms=10), [dict(map="SP_OW_Main", world_state=1, paused=False),
+                                    dict(player_controlled=True, cursor_visible=False, move_input_ignored=False)])
+    run.ui.host.read.side_effect = [
+        TargetRuntimeError("public_host_rejected", "new scene", {"operation": "data.batch", "reason": "SCENE_CHANGED"}),
+        good, TargetRuntimeError("public_sample_incomplete", "loading"), good, good,
+    ]
+    run.return_to_world()
+    run.ui.confirm_exit.assert_called_once_with(menu, prompt)
+    run.ui.close_menu.assert_called_once_with()
+    run.ui.exit_scene.assert_called_once_with()
+    assert run.ui.host.read.call_count == 5
+
+
+def test_never_retry_stale_or_unknown_exit_click(run):
+    menu, prompt = map(view, (cc.MENU, cc.DECISION))
+    run.ui.close_menu.return_value = menu
+    run.ui.panels.return_value = [menu, prompt]
+    run.ui.confirm_exit.side_effect = TargetRuntimeError("public_host_rejected", "changed",
+                                                       {"operation": "ui.activate", "reason": "SCENE_CHANGED"})
+    with pytest.raises(TargetRuntimeError):
+        run.return_to_world()
+    run.ui.close_menu.assert_called_once_with()
+    run.ui.confirm_exit.assert_called_once_with(menu, prompt)
+    run.ui.exit_scene.assert_not_called()
 
 
 @pytest.mark.parametrize("kind", [cc.MENU, cc.DECISION])

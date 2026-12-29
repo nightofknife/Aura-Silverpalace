@@ -51,9 +51,13 @@ class Menu:
 
 
 class RedVineTask:
-    def __init__(self, target, log=print):
+    def __init__(self, target, log=print, *, skip_short_offer=False, before_claim=None, on_claim=None):
         self.game = LiveCampaign(target, log)
         self.live = self.game.live
+        self.skip_short_offer = skip_short_offer
+        self.before_claim = before_claim
+        self.on_claim = on_claim
+        self.offered_copies = None
 
     def session(self, paid=False):
         return self.live.session(paid=paid)
@@ -184,6 +188,12 @@ class RedVineTask:
                 self._send(raw, "continue")
                 raw = self._wait({"exit"} | OFFERS)
                 continue
+            if copies and result["won"] and last_count is None and 1 <= n <= maximum <= 100 and cost == n * PRICE:
+                self.offered_copies = n
+                # An automatic plan can outlive a previous round's higher limit.
+                # Decline a smaller verified offer. Never downsize a purchase.
+                if self.skip_short_offer and n == maximum and copies > n:
+                    copies = 0
             if not copies or not result["won"]:
                 self._send(raw, "skip")
                 if phase == "offer_exit":
@@ -202,6 +212,8 @@ class RedVineTask:
                     raw = self._wait({phase}, previous=raw, timeout=6)
                     continue
                 before = stamina
+                if self.before_claim is not None:
+                    self.before_claim()
                 self._send(raw, "claim", copies)
                 spent = cost
             # Even when the other button says 跳过并退出, claiming still leads
@@ -212,6 +224,8 @@ class RedVineTask:
     def _confirm(self, result, copies, before, after, spent):
         if before - after != spent:
             raise _error("领取后空闲行程扣费不符，停止且不重发。")
+        if self.on_claim is not None:
+            self.on_claim(spent, copies)
         self.live.log(dict(event="claim_confirmed", round_id=result["round_id"], copies=copies,
                            stamina_before=before, stamina_after=after, stamina_cost=spent))
 
@@ -220,6 +234,7 @@ class RedVineTask:
                 or type(times) is not int or times < 0 or type(copies) is not int or not 1 <= copies <= 100
                 or type(auto_retry) is not bool or type(activity_only) is not bool):
             raise _error("请检查模式、关卡编号、次数、领取份数和自动续打开关。")
+        self.offered_copies = None
         stats = dict(task_mode=mode, auto_retry=auto_retry, rounds=0, retries=0, claims=0,
                      copies_claimed=0, stamina_spent=0, last=None)
         with self.live.target.operation(), self.session(paid=mode == FARM):
@@ -228,6 +243,8 @@ class RedVineTask:
                 stats["navigation"] = trip
             reason, menu = self._rounds(Menu.read(page), stats, stage, times, copies)
             stats.update(reason=reason, stamina=menu.stamina, passed=sorted(menu.passed), state="activity")
+            if activity_only:
+                stats.update(unlocked=sorted(menu.unlocked), offered_copies=self.offered_copies)
             # A parent task that opened the activity owns its exit. Never
             # navigate away in the middle of a retry or on uncertain input.
             if not activity_only and (trip is not None or stats["rounds"]):

@@ -12,6 +12,11 @@ public partial class MainWindow
     TextBox? rewardTarget;
     ComboBox? categoryBox, stageBox, difficultyBox;
     CheckBox? skillBox;
+    static readonly (string Key,string Title,string Note)[] CombatOptions=[
+        ("auto_parry","自动格挡","黄光攻击优先尝试格挡"),
+        ("auto_dodge","自动闪避","躲避红光攻击和无法格挡的黄光攻击"),
+        ("auto_skill","使用技能 E","技能可用时允许释放"),
+        ("auto_ultimate","使用绝技 Q","绝技可用时允许释放")];
 
     static string RewardPlan(int target,TrainingRule rule)
     {
@@ -68,11 +73,7 @@ public partial class MainWindow
         estimatePanel.Children.Add(estimate);
         bool allowSkill=true;
         var switches=Col();
-        foreach(var (key,title,note) in new[]{
-            ("auto_parry","自动格挡","黄光攻击优先尝试格挡"),
-            ("auto_dodge","自动闪避","躲避红光攻击和无法格挡的黄光攻击"),
-            ("auto_skill","使用技能 E","技能可用时允许释放"),
-            ("auto_ultimate","使用绝技 Q","绝技可用时允许释放")})
+        foreach(var (key,title,note) in CombatOptions)
         {
             var box=Toggle(title,note,inputs.GetValueOrDefault(key)!="False",v=>inputs[key]=v.ToString());
             if(key=="auto_skill")skillBox=box;

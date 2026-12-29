@@ -6,6 +6,7 @@ from itertools import chain
 from math import atan2, cos, dist, isfinite, sin, tau
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
+from . import material_timing as timing
 from .device_navigation import MODES, controlled, feet
 from .fast_travel import FastTravelOptions
 from .interaction_map import HookMap
@@ -13,16 +14,21 @@ from .material_grab import MAX_RANGE_CM, SNAIL, high_target
 from .material_index import components
 from .material_movement import _require_stop
 from .material_preview import preflight
+from .material_sand_sites import HEIGHT_CM, SAND, SandSite, read_table
 from .material_sight import Scene
 from .material_stances import BlockedStance
 from .motion_sampler import check_navigation_combat
 
 
-SAND = 41030002
 CORE = 41030003
 TRANSFER_LIMIT = 4
 # A search limit for contact candidates, not an inferred pickup radius.
 CONTACT_SEARCH_CM = 200
+FIRST_SAND_PREDICTIONS = 2
+
+
+class _DeferSand(Exception):
+    """Leave the remaining pin predictions for this point's second visit."""
 
 
 @dataclass(frozen=True)
@@ -30,6 +36,7 @@ class Approach:
     feet: tuple
     region: int
     remote: bool
+    site: SandSite | None = None
 
 
 @dataclass(frozen=True)
@@ -155,7 +162,8 @@ def contact_approaches(nav, point, start, check, *, height, avoid=None, blocked=
     return [g for _, g in sorted(ranked, key=lambda row: row[0])], None
 
 
-def visible_approaches(nav, point, start, grade_at, check, *, height, avoid=None, refine=False, blocked=None):
+def visible_approaches(nav, point, start, grade_at, check, *, height, avoid=None, refine=False, blocked=None,
+                       defer_refinement=False):
     """Check both sides of each obstacle before deduplicating any walk regions."""
     choices = []
     seen = set()
@@ -166,7 +174,11 @@ def visible_approaches(nav, point, start, grade_at, check, *, height, avoid=None
         if grade:
             current = nav.locate(start)
             if current.get("status") == "ok":
-                # The current stance wins ties, but a wider view wins over it.
+                # The centre and shoulder both have a view. Extra clearance is useful
+                # for an estimated stop, but there is no braking drift at rest.
+                if not blocked:
+                    return [Approach(tuple(start), current["region"], True)], None
+                # After a blocked approach prefer a view with extra clearance.
                 choices.append(((0, -grade, 0), Approach(tuple(start), current["region"], True)))
                 seen.add(tuple(start))
     fan = positions(nav, point, start, remote=True, resolve_layers=True, height=height, refine=refine, check=check)
@@ -203,6 +215,10 @@ def visible_approaches(nav, point, start, grade_at, check, *, height, avoid=None
         # Only a high object with sampled but obstructed sight lines needs
         # the tighter fan. Do not spend a second pass on low pickups.
         if seen and not refine:
+            # Reserve the dense 72 x 18 fan for a second pass when another
+            # sand point may already have an unobstructed coarse approach.
+            if defer_refinement:
+                return [], "prediction_deferred"
             return visible_approaches(nav, point, start, grade_at, check,
                                       height=height, avoid=avoid, refine=True, blocked=blocked)
         return [], "no_visible_stance" if seen else "no_surface"
@@ -279,14 +295,23 @@ class Access:
         return self.devices if b in self.reachable(a, self.devices) else None
 
 
-def choose(nav, candidates, start, pins, access, check, *, avoid=None, previews=None, failed_walks=()):
+def choose(nav, candidates, start, pins, access, check, *, avoid=None, previews=None, failed_walks=(),
+           pin_regions=None):
     """Compare physical approach regions first. Preview never moves the player."""
     travel = FastTravelOptions()
     anchors = [(None, start, 0.)] + [
         (key, pos, travel.seconds + travel.min_saving) for key, pos in pins.items()
         if dist(start, pos) > 150
     ]
-    regions = {pin: nav.locate(pos).get("region") for pin, pos, _ in anchors}
+    # Free pin coordinates are fixed for the current map. The actor's actual
+    # feet must still be located afresh on each decision.
+    regions = {} if pin_regions is None else pin_regions
+    sources = {None: nav.locate(start).get("region")}
+    for pin, pos, _ in anchors[1:]:
+        if pin not in regions:
+            check()
+            regions[pin] = nav.locate(pos).get("region")
+        sources[pin] = regions[pin]
     cache = {} if previews is None else previews
 
     def preview(pin, origin, goal, devices):
@@ -298,7 +323,7 @@ def choose(nav, candidates, start, pins, access, check, *, avoid=None, previews=
             if disabled in visited:
                 continue
             visited.add(disabled)
-            if disabled and not access.permits(regions[pin], goal.region, devices, disabled):
+            if disabled and not access.permits(sources[pin], goal.region, devices, disabled):
                 continue
             key = (tuple(origin), tuple(goal.feet), tuple(devices), disabled)
             if key not in cache:
@@ -331,12 +356,22 @@ def choose(nav, candidates, start, pins, access, check, *, avoid=None, previews=
         seen.add(goal.region)
         tried = True
         best = None
-        for pin, origin, overhead in sorted(anchors, key=lambda a: dist(a[1], goal.feet)/700 + a[2]):
+        usable = [(pin, origin, overhead, modes) for pin, origin, overhead in anchors
+                  if (modes := access.modes(sources[pin], goal.region)) is not None]
+        bounds = {}
+        if (len(usable) > 3 and any(modes for _, _, _, modes in usable)
+                and hasattr(nav, "arrival_bounds")):
+            # Include lifts and hooks in the optimistic bound. Straight-line
+            # walking estimates alone could wrongly discard a useful shortcut.
+            origins = [origin for _, origin, _, _ in usable]
+            info = nav.arrival_bounds(origins, goal.feet, **_options(access.devices))
+            values = info.get("seconds", ())
+            if (info.get("status") == "ok" and len(values) == len(usable)
+                    and all(type(t) in (int, float) and isfinite(t) and t >= 0 for t in values)):
+                bounds = {a[0]: max(0, t - TRANSFER_LIMIT - .1) for a, t in zip(usable, values)}
+        for pin, origin, overhead, devices in sorted(usable, key=lambda a: dist(a[1], goal.feet)/700 + a[2]):
             check()
-            devices = access.modes(regions[pin], goal.region)
-            if devices is None:
-                continue
-            if best and overhead + (0 if devices else dist(origin, goal.feet)/710) >= best.seconds:
+            if best and overhead + (bounds.get(pin, 0) if devices else dist(origin, goal.feet)/710) >= best.seconds:
                 continue
             if pin is None and dist(origin, goal.feet) <= 20:
                 return Trip(goal, None, (), 0.), None
@@ -346,7 +381,7 @@ def choose(nav, candidates, start, pins, access, check, *, avoid=None, previews=
             if r.get("reason") == "incomplete_corridor" or r.get("endpoint") == "goal":
                 seen.discard(goal.region)
             if (r.get("status") != "ok" and devices != access.devices
-                    and access.edges.get(access.components.get(regions[pin]))):
+                    and access.edges.get(access.components.get(sources[pin]))):
                 # Weak components may contain a one-way walk. A shortcut can still connect them.
                 devices = access.devices
                 r = preview(pin, origin, goal, devices)
@@ -368,6 +403,7 @@ def choose(nav, candidates, start, pins, access, check, *, avoid=None, previews=
 
 class MaterialNavigator:
     on_prediction = None
+    can_finish = None
 
     def __init__(self, session, nav, guard):
         self.session, self.nav, self.guard = session, nav, guard
@@ -377,12 +413,41 @@ class MaterialNavigator:
         self.pins = None
         self.previous = {}
         self.rejected = {}
+        self.deferred_sand = set()
+        self.pin_regions = {}
         self.contact_attempted = set()
         self.height = None
 
     @cached_property
     def scene(self):
         return Scene.open(self.nav, self.guard.check_manual_keys)
+
+    @cached_property
+    def sand_sites(self):
+        return self._sites(other=False)
+
+    @cached_property
+    def other_sites(self):
+        return self._sites(other=True)
+
+    def _sites(self, *, other):
+        info = getattr(getattr(self,"nav",None), "info", None)
+        if not isinstance(info, dict) or "mesh_revision" not in info:
+            return {}
+        try:
+            return read_table(info,other=other)
+        except ValueError:
+            # Older or isolated maps can still use their own dynamic geometry.
+            timing.mark("site_table_unavailable", other=other)
+            return {}
+
+    def site_for(self, point):
+        height = getattr(self, "height", None)
+        if (type(height) not in (float,int) or not isfinite(height) or abs(height-HEIGHT_CM) > .5
+                or not hasattr(point, "item")):
+            return None
+        site = (self.sand_sites if point.item == SAND else self.other_sites).get(point.id)
+        return site if site and site.item == point.item and site.xyz == tuple(point.xyz) else None
 
     def stand(self):
         with self.session.ground_samples() as (sampler, epoch):
@@ -413,38 +478,73 @@ class MaterialNavigator:
         grade = self.scene.target(point).grade(feet, self.height)
         return grade == 3 if prefer_open else grade > 0
 
-    def candidates(self, point, start, *, remote=False):
+    def candidates(self, point, start, *, remote=False, defer_refinement=False):
         if self.height is None:
             raise TargetRuntimeError("material_height", "选点前需要确认角色高度。")
         avoid = self.previous.get(point.id)
         blocked = avoid if isinstance(avoid, BlockedStance) else None
         if blocked:
             avoid = None
+        site = self.site_for(point)
+        if site is not None:
+            # Preserve the baked preference and use alternatives only after
+            # a rejected position or evidence of a live obstacle.
+            choices = []
+            for stand in site.stands:
+                if stand.remote != remote or remote and point.id in self.contact_attempted:
+                    continue
+                if blocked and blocked.margin(stand.feet, self.height) <= 0:
+                    continue
+                if avoid is not None and dist(stand.feet, avoid) <= max(45,stand.radius_cm):
+                    continue
+                choices.append(Approach(stand.feet, stand.region, remote, site))
+            if choices:
+                return choices, None
+            return [], "no_visible_stance" if remote else "no_contact_stance"
         if not remote:
             return contact_approaches(self.nav, point, start, self.guard.check_manual_keys,
                                       height=self.height, avoid=avoid, blocked=blocked)
         if point.item == SNAIL or point.id in self.contact_attempted:
             return [], "no_contact_stance"
         return visible_approaches(self.nav, point, start, lambda p: self.scene.target(point).grade(p, self.height),
-                                  self.guard.check_manual_keys, height=self.height, avoid=avoid, blocked=blocked)
+                                  self.guard.check_manual_keys, height=self.height, avoid=avoid, blocked=blocked,
+                                  defer_refinement=defer_refinement)
 
     def _anchors(self):
         if self.pins is None:
+            timing.mark("pins_start")
             snapshot = self.session.fast_travel_points(self.nav)
             if (not snapshot["ready"] or snapshot["map_id"] != "SP_OW_Main"
                     or snapshot["generation"] != self.guard.service["generation"]):
                 raise TargetRuntimeError("material_pins", "未确认当前主世界传送点。")
             self.pins = {p["id"]: p["feet_cm"] for p in snapshot["points"]
                          if p["unlocked"] is True and p["surface"] is not None}
+            timing.mark("pins_ready", pins=len(self.pins))
         return self.pins
 
     def plan(self, point, start):
         self.guard.check_manual_keys()
         predictions = 0
+        sand = getattr(point, "item", None) == SAND
+        first_pass = sand and point.id not in self.deferred_sand and point.id not in self.previous
+        site = self.site_for(point)
+        if site is not None:
+            timing.mark("site_table_hit", item=point.item, areas=len(site.stands), aim=site.aim)
+            # Inside an approved high pickup area there is nothing to route.
+            # Never repeat an unsuccessful grab at the same position.
+            area = site.area(start)
+            if (area and point.id not in self.previous and point.id not in self.contact_attempted
+                    and high_target(point, start[2], self.height)
+                    and in_reach((*start[:2],start[2]+self.height/2), point.xyz)):
+                self.previous[point.id] = tuple(start)
+                return Trip(Approach(tuple(start), area.region, True, site), None, (), 0.), None
 
         def checking():
             nonlocal predictions
+            if first_pass and predictions >= FIRST_SAND_PREDICTIONS:
+                raise _DeferSand
             predictions += 1
+            timing.mark("prediction_start", prediction=predictions)
             if predictions > 1 and self.on_prediction is not None:
                 self.on_prediction(point, predictions)
 
@@ -453,24 +553,41 @@ class MaterialNavigator:
         reason = "no_contact_stance"
         failed_walks, previews = set(), {}
         for remote in (False, True):
-            candidates, why = self.candidates(point, start, remote=remote)
+            timing.mark("candidates_start", remote=remote)
+            candidates, why = self.candidates(point, start, remote=remote, defer_refinement=first_pass)
+            timing.mark("candidates_end", remote=remote, count=len(candidates), reason=why)
             if not candidates:
+                if why == "prediction_deferred":
+                    self.deferred_sand.add(point.id)
+                    return None, why
                 if why == "no_visible_stance" and reason != "navigation_no_route":
                     reason = why
                 continue
+            # A sight-validated stance at the current feet needs neither a
+            # teleport catalog read nor corridor estimates for distant pins.
+            if remote and candidates[0].remote and candidates[0].feet == tuple(start):
+                self.previous[point.id] = candidates[0].feet
+                return Trip(candidates[0], None, (), 0.), None
             # A cheap corridor preview is sufficient for ordering pins. Before
             # committing a teleport, require the actual fixed-walker prediction.
             pins = dict(self._anchors())
             while True:
+                timing.mark("preview_start", pins=len(pins))
                 trip, reason = choose(self.nav, candidates, start, pins, self.access, self.guard.check,
-                                      previews=previews, failed_walks=failed_walks)
+                                      previews=previews, failed_walks=failed_walks,
+                                      pin_regions=getattr(self, "pin_regions", None))
+                timing.mark("preview_end", pin=trip.pin if trip else None, reason=reason)
                 if not trip:
                     break
                 trip = with_alternatives(trip, candidates, before_travel=trip.pin is not None)
                 if trip.pin is not None:
                     pin, rejected = trip.pin, len(failed_walks)
-                    trip = preflight(self.nav, trip, pins[pin], self.access.observed, self.guard.check_manual_keys,
-                                     failed_walks=failed_walks, rejected=self.rejected, on_prediction=checking)
+                    try:
+                        trip = preflight(self.nav, trip, pins[pin], self.access.observed, self.guard.check_manual_keys,
+                                         failed_walks=failed_walks, rejected=self.rejected, on_prediction=checking)
+                    except _DeferSand:
+                        self.deferred_sand.add(point.id)
+                        return None, "prediction_deferred"
                     if trip is None:
                         # Only a newly identified downstream failure can yield
                         # a different ordered route from this very same pin.
@@ -502,6 +619,10 @@ class MaterialNavigator:
         if trip.pin is not None:
             self.session.fast_travel(self.nav, trip.pin)
             start = self.stand()
+            timing.mark("landing_stable", feet=start)
+        if not trip.links and self.can_finish and self.can_finish(start):
+            timing.mark("already_in_reach", feet=start)
+            return
         # Submit one ordered trip from the actual landing. DeviceTravel owns
         # approach, prompt validation, contact recovery and post-flight replans.
         if trip.links or not trip.alternatives:

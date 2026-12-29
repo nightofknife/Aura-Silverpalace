@@ -1,8 +1,9 @@
 """Bounded antique-coin top ups. Only the coffee and Red Vine reward paths are eligible."""
 from time import monotonic, sleep
 
+from .....aura_base.src.platform.contracts import TargetRuntimeError
 from .. import dungeon_query, pin_unlock_query, umg_query
-from .reader import check
+from .reader import ReadUnavailable, check
 
 SOURCES = {"auto": ("coffee", "red_vine"), "coffee": ("coffee",), "red_vine": ("red_vine",)}
 COSTS = {"coffee": 4, "red_vine": 5}
@@ -24,10 +25,22 @@ if p then return 'X/guide' end
 
 _MENU = umg_query._ROOT + umg_query._EMPTY_POPUP + """
 local screen
+local selector
+if coffee then
+ for _,p in ipairs(panels) do
+  if p.kind==kind then
+   if selector then return 'X/duplicate' end
+   selector=p
+  end
+ end
+end
 for _,p in ipairs(panels) do
  local k=p.kind
  if p.name=='Image_DisableInput' or p.layer=='CanvasPanel_LayerLoading' then return 'wait'
  elseif k==kind and not screen then screen=p.widget
+ elseif coffee and selector and selector.layer=='CanvasPanel_LayerDefault'
+  and p.layer==selector.layer and p.z==selector.z and p.rank<selector.rank
+  and (k=='UMG_CoffeeMake_Main_C' or k=='UMG_CoffeeMake_Achievement_C') then
  elseif k=='UMG_MainUIController_C' then return 'wait'
  elseif not coffee and k=='UMG_Balatro_OutsideTheGame_V2_C' then
  elseif k=='UMG_BottomPopupPanel_C' and emptyPopup(p) then
@@ -44,9 +57,63 @@ local group=top.WBP_Common_Btn_CloseGroup
 local b=group and group.Btn_ClickArea
 if not b or not b:IsVisible() or not b:GetIsEnabled() or b:GetVisibility()~=0
  or not b:IsA(UE.UButton:StaticClass()) then return 'wait' end
-if not closeMenu then return 'ready' end
-b.OnClicked:Broadcast()
-return 'sent'
+"""
+
+
+# After a paid round the PC client can retain the old workbench and
+# achievement layer behind the selector, then prompt on exit. This is a
+# different decision from abandoning a round or forfeiting settlement.
+_COFFEE_DIALOG = umg_query._ROOT + umg_query._WIDGET_HELPERS + """
+local selected,menu
+for _,p in ipairs(panels) do
+ if p.layer=='CanvasPanel_LayerLoading' or p.name=='Image_DisableInput' then return 'wait'
+ elseif p.kind=='UMG_Popup_Decision_C' then
+  if selected or p.layer~='CanvasPanel_LayerDialogue' then return 'X/dialog' end
+  selected=p
+ elseif p.kind=='UMG_IntelligenceCenter_LevelSelect_C' then
+  if menu then return 'X/duplicate' end
+  menu=p
+ elseif p.kind:find('Settlement') or p.kind=='UMG_ConfirmAndPauseUI_Main_C' then return 'X/busy' end
+end
+if not selected then return menu and 'wait' or 'closed' end
+if not menu or selected.z<=menu.z then return 'X/menu' end
+local title=find(selected.widget,{'UMG_Popup_Top_Decision','TextBlock_Title'})
+local body=find(selected.widget,{'TextBlock_Content'})
+local back=find(selected.widget,{'UMG_Popup_Bottom_Button','Btn_2','Text_Info'})
+local heading=find(menu.widget,{'UMG_Common_Top','WBP_Common_Title','Txt_System'})
+if not title or not body or not back or not heading then return 'wait' end
+if tostring(heading:GetText())~='咖啡工坊' or tostring(title:GetText())~='结束经营'
+ or tostring(body:GetText())~='是否退出咖啡工坊？' or tostring(back:GetText())~='返回'
+ then return 'X/terms' end
+local paths={{'UMG_Popup_Bottom_Button','Btn_1'}}
+local kind=selected.kind
+local verifiedClearHit=true
+local expected=hex('退出')
+""" + umg_query._BUTTON
+_COFFEE_EXIT = "local function dialog() " + _COFFEE_DIALOG + """
+return 'ready'
+end
+local result=dialog()
+if result=='X/root' then return 'wait' end
+return result
+"""
+_CONFIRM_EXIT = _COFFEE_DIALOG + " button.OnClicked:Broadcast() return 'sent'"
+
+# After leaving the café the world, main widget and pawn can disappear for
+# several seconds. A transition may be observed, never advanced with input.
+_COFFEE_WORLD = "local function world() " + umg_query._ROOT + """
+for _,p in ipairs(panels) do
+ if p.layer=='CanvasPanel_LayerLoading' or p.name=='Image_DisableInput'
+  or p.name=='Image_BottomMovieShow' or p.kind=='UMG_IntelligenceCenter_LevelSelect_C'
+  or p.kind=='UMG_CoffeeMake_Achievement_C' or p.kind=='UMG_CoffeeMake_Main_C'
+  or p.kind=='UMG_Popup_Decision_C' then return 'wait' end
+end
+""" + _WORLD.removeprefix(umg_query._ROOT) + """
+return 'world'
+end
+local result=world()
+if result=='X/world' or result=='X/player' or result=='X/root' then return 'wait' end
+return result
 """
 
 
@@ -99,17 +166,50 @@ return 'sent'
         return "ready"
 
     @staticmethod
-    def menu_query(game):
+    def menu_query(game, *, close=False):
         _, _, _, kind, title = ENTRY[game]
         return (f"local kind,title='{kind}','{title}' local coffee={'true' if game == 'coffee' else 'false'} "
-                + _MENU)
+                + _MENU + (" b.OnClicked:Broadcast() return 'sent'" if close else " return 'ready'"))
+
+    def finish_coffee_exit(self):
+        until = monotonic() + 60
+        checking_dialog, stable = True, 0
+        while monotonic() < until:
+            try:
+                value = self.reader.request(self.account + (_COFFEE_EXIT if checking_dialog else _COFFEE_WORLD))
+            except ReadUnavailable:
+                value = "wait"
+            except TargetRuntimeError as exc:
+                if exc.code != "growth_unavailable" or exc.detail.get("cause") != "Bridge timed out.":
+                    raise
+                value = "wait"
+            if checking_dialog and value == "ready":
+                sent = self.reader.request(self.account + _CONFIRM_EXIT, write=True)
+                check(sent == "sent", "未确认咖啡退场提示，未重复提交")
+                checking_dialog = False
+            elif checking_dialog and value == "closed":
+                checking_dialog = False
+            elif not checking_dialog and value == "world":
+                stable += 1
+                if stable >= 2:
+                    self.reader.verify()
+                    return
+            else:
+                check(value == "wait", "咖啡退场未就绪")
+                stable = 0
+            sleep(.25)
+        raise ValueError("咖啡退场后未确认大世界控制权，未重复提交")
 
     def leave(self):
         self.wait(self.screen, "ready")
-        result = self.reader.request(self.account + "local closeMenu=true " + self.screen,
-                                     write=True, transition="world")
+        coffee = self.screen == self.menu_query("coffee")
+        check(coffee or self.screen == self.menu_query("red_vine"), "小游戏入口已变化")
+        result = self.reader.request(self.account + self.menu_query("coffee" if coffee else "red_vine", close=True),
+                                     write=True, transition=None if coffee else "world")
         check(result == "sent", "未确认退出小游戏")
         sleep(.65)
+        if coffee:
+            return self.finish_coffee_exit()
         self.wait(_WORLD + "return 'world'", "world")
 
     def play(self, game):

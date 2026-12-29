@@ -34,7 +34,8 @@ class CoffeeTask:
                 return int(token[1])
         raise TargetRuntimeError("coffee_stage", "所选关卡或空闲行程消耗无法确认，未开局。")
 
-    def run(self, mode, stage=1, times=1, metric="单量", target=100, settlement="退出", *, single_cost=None):
+    def run(self, mode, stage=1, times=1, metric="单量", target=100, settlement="退出", *, single_cost=None,
+            refresh_targets=False):
         if single_cost is not None and (mode != "自动刷任务" or times != 1
                                         or type(single_cost) is not int or not 1 <= single_cost <= 20):
             raise ValueError("限额补币只允许单局日常营业")
@@ -56,6 +57,8 @@ class CoffeeTask:
                 if navigation is not None:
                     stats["navigation"] = navigation
             result = self._rounds(stats, stage, times, goal, settlement, single_cost)
+            if refresh_targets and single_cost is not None and result["claims"]:
+                result["targets"] = self._stars(self.game.ensure_menu("daily"))
             if single_cost is None:
                 try:
                     self.game.return_to_world()
@@ -92,7 +95,7 @@ class CoffeeTask:
                 cost = self._choose(menu, stage)
                 if mode == "自动刷任务":
                     if single_cost is not None and cost != single_cost:
-                        return dict(stats, reason="cost_changed", stage=stage)
+                        return dict(stats, reason="cost_changed", stage=stage, cost=cost)
                     balance = int(self.game.ui.send("balance"))
                     if balance < cost:
                         return dict(stats, reason="insufficient_stamina", stage=stage, balance=balance, cost=cost)

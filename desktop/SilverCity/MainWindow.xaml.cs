@@ -93,7 +93,7 @@ public partial class MainWindow : Window
             else if(HostPane.IsVisible){SetHostPane(false);hostButton?.Focus();e.Handled=true;}
             else if(DrawerLayer.IsVisible){HideConnection();e.Handled=true;}
         };
-        worker.CatalogReady=()=>{if(page is "combat" or "training" or "growth")Navigate(page);};
+        worker.CatalogReady=()=>{if(page is "combat" or "training" or "growth" or "auto_play")Navigate(page);};
         if (File.Exists(LogFile))
             lastMessage=File.ReadLines(LogFile).LastOrDefault()??lastMessage;
         Hint.Text=StartupInfo.Instructions;
@@ -221,6 +221,7 @@ public partial class MainWindow : Window
         if (running) { timer.Restart(); Elapsed.Text = "00:00:00"; }
         else timer.Stop();
         UpdateGrowthControls();
+        updateAutoPlay?.Invoke();
         updateAssist?.Invoke();
         updateMarkers?.Invoke();
         UpdateChrome();
@@ -259,12 +260,13 @@ public partial class MainWindow : Window
         var settings=args as Dictionary<string,object>;
         bool submit=Routes.ContainsKey(command) &&
             settings?.GetValueOrDefault("preview") is not true &&
-            (command!="growth" || Equals(settings?.GetValueOrDefault("mode"),"execute"));
-        bool active=submit||command is "chests" or "collections" or "materials" or "rewards" or "growth";
+            (command!="growth" || Equals(settings?.GetValueOrDefault("mode"),"execute")) &&
+            (command!="auto_play" || settings?.GetValueOrDefault("mode") is "execute" or "continuous");
+        bool active=submit||command is "chests" or "collections" or "materials" or "rewards" or "growth" or "auto_play";
         bool trackReceipt=!changingGame && command is not ("assist" or "markers");
         stopping=false;
         current=command switch {
-            "markers"=>"地图标注",
+            "markers"=>"地图标注","auto_play"=>"自动玩游戏",
             "start_game"=>"启动游戏","close_game"=>"关闭游戏",
             "coffee"=>"咖啡工坊","vine"=>"红藤秘弈","resume"=>"红藤续局",
             "training"=>"关卡历练","combat"=>"当前战斗","growth"=>"角色养成","assist"=>"实时防御",
@@ -319,6 +321,8 @@ public partial class MainWindow : Window
                     if(stopping||closing)throw new OperationCanceledException();
                     if(!session.SameSession(startup))throw new InvalidOperationException(ChangedSession);
                 }
+                if(command=="auto_play")InvalidateGrowth();
+                else InvalidateAutoPlay();
                 work.Begin(command,current,args,"正在确认游戏状态…");
                 began=true;
                 Log(current,"开始运行  "+Describe(args));
@@ -341,6 +345,7 @@ public partial class MainWindow : Window
             if(command=="rewards")ShowRewardResults(result);
             if(command=="materials")ShowMaterials(result);
             if(command=="growth")ShowGrowth(result);
+            if(command=="auto_play")ShowAutoPlay(result);
             if(type=="error" && result.Text("detail").Length>0)
             {
                 try {File.AppendAllText(Path.Combine(data,"诊断日志.txt"),$"{DateTime.Now:u}  {command}\n{result.Text("detail")}\n");}
@@ -375,6 +380,7 @@ public partial class MainWindow : Window
             if(began){work.EndUnexpected(Hint.Text,false);if(trackReceipt)FinishReceipt();}
             if(command=="materials")SetMaterialMessage(Hint.Text);
             if(command=="growth")GrowthError(Hint.Text);
+            if(command=="auto_play")AutoPlayError(Hint.Text);
         }
         catch(Exception ex)
         {
@@ -382,8 +388,10 @@ public partial class MainWindow : Window
             if(began)work.EndUnexpected(failure,trackReceipt);
             if(command=="materials")SetMaterialMessage(failure,true);
             if(command=="growth")GrowthError(failure);
+            if(command=="auto_play")AutoPlayError(failure);
             if(!worker.Ready || command=="status")
             {
+                InvalidateAutoPlay();
                 connection=null;
                 SetConnection(false,failure,"检查失败");
                 UpdateConnectionPage();
@@ -427,7 +435,7 @@ public partial class MainWindow : Window
 
     void BeginReceipt(string command)
     {
-        if(command is not ("training" or "growth" or "rewards" or "coffee" or "vine"))return;
+        if(command is not ("training" or "growth" or "rewards" or "coffee" or "vine" or "auto_play"))return;
         File.WriteAllText(ReceiptPath,$"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {current}");
     }
 
@@ -448,6 +456,10 @@ public partial class MainWindow : Window
     static string Describe(object? args)
     {
         if (args is not Dictionary<string,object> settings) return "";
+        int index=Array.IndexOf(AutoGameKeys,settings.GetValueOrDefault("games") as string);
+        if(index>=0)
+            return (settings["mode"] is "continuous"?"持续托管":"执行一轮")+
+                $"  ·  保留 {settings["reserve_energy"]} 精力  ·  {AutoGameNames[index]}  ·  "+(settings["buy_property"] is true?"自动购地":"不购地");
         if (settings.ContainsKey("mistletoe")) return DescribeMaterials(settings);
         if (settings.TryGetValue("difficulty",out var tier))
             return $"{settings["category"]}  {settings["stage"]}  第 {tier} 阶  ·  目标 {settings["target"]} 份";

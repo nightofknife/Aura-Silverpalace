@@ -29,7 +29,7 @@ HOST_NAME = "AuraHost.exe"
 HOST_SHA256 = "e1722ac43a2ca3309ce8f3bcd4d08f0ceeab4fac535c39abe87a50b1da820171"
 LEGACY_HOST_SHA256 = "46b9b3f83f922f5e0181cdc72276bf5230e0c3e861cbd8aba65d4a3d47a53f7e"
 PLAN_FILES = ("config.yaml", "tasks/coffee_workshop.yaml", "tasks/red_vine.yaml", "tasks/daily_rewards.yaml",
-              "tasks/start_game.yaml", "tasks/close_game.yaml",
+              "tasks/start_game.yaml", "tasks/close_game.yaml", "tasks/auto_play.yaml",
               "tasks/collect_materials.yaml", "tasks/growth_plan.yaml", "tasks/growth_resources.yaml",
               "src/services/red_vine/red_vine_joint.npz")
 
@@ -157,7 +157,8 @@ def navigation_sources():
         PLAN / "data/traffic": ("sp_ow_main.npz",),
         PLAN / "data/hunt-atlas": ("alert.json", "clusters.json"),
         PLAN / "data/terrain": (revision + ".json.gz",),
-        PLAN / "data/collection-atlas": ("coordinates.json", f"materials-{revision}.npz"),
+        PLAN / "data/collection-atlas": ("coordinates.json", f"materials-{revision}.npz",
+                                         f"sand-stances-{revision}.json", f"material-stances-{revision}.json"),
         DEFAULT_PC_NAVIGATION: (
             "navigation-index.json", "walk-main.detour", "navigation-anchors.json", "navigation-vaults.json",
             "navigation-rapid-ascents.json", "navigation-rapid-descents.json", "movement-links.json",

@@ -87,7 +87,8 @@ public partial class MainWindow
 
     static string StepName(string command)=>command switch
     {
-        "start_game"=>"启动游戏","close_game"=>"关闭游戏",
+        "start_game"=>"启动游戏","close_game"=>"关闭游戏","auto_play"=>"自动玩游戏",
+        "buy_property"=>"购置地产","red_vine"=>"红藤秘弈","stock"=>"资源储备",
         "growth"=>"角色养成","collect_materials" or "materials"=>"采集材料",
         "training" or "farm_dungeon_materials"=>"关卡历练","farm_case_review"=>"重案回顾",
         "coffee"=>"咖啡工坊","vine"=>"红藤秘弈","resume"=>"红藤续局","combat"=>"当前战斗",
@@ -104,17 +105,22 @@ public partial class MainWindow
         "launcher_exit"=>"退出启动器","cleanup"=>"清理残留",
         "assist_config"=>"设置","assist_idle"=>"观察","assist_wait"=>"待战","assist_pause" or "assist_conflict"=>"等待",
         "marker_view"=>"标注","marker_pin"=>"手动传送","marker_pause"=>"等待","marker_blocked"=>"待重试","marker_approach"=>"手动接近",
-        "start"=>"启动","checking"=>"检查","walking" or "travel"=>"移动","grabbing" or "credited"=>"采集",
+        "start" or "starting"=>"启动","submitting"=>"执行","checking"=>"检查","walking" or "travel"=>"移动","grabbing" or "credited"=>"采集",
         "checked" or "verified"=>"核对","planning" or "predicting" or "replan"=>"规划","entrance" or "loading"=>"进场",
         "reward" or "claim_confirmed"=>"领奖","paid"=>"已扣费","settled"=>"结算","battle"=>"战斗",
         "retry"=>"续打","opponent"=>"目标","vine_travel" or "vine_landed" or "vine_entered"=>"进场",
         "round"=>"对局","start_round"=>"开局","stopping" or "stopped"=>"停止","result" or "finished"=>"结果",
-        "error"=>"异常","supply"=>"补料","upgrade"=>"养成",_=>"进度"
+        "error"=>"异常","supply"=>"补料","upgrade"=>"养成","waiting"=>"等待恢复",_=>"进度"
     };
 
     void RefreshDashboard(bool position)
     {
         if(boardStage==null || boardSummary==null || boardEvents==null)return;
+        if(work.Command=="auto_play")
+        {
+            if(!position)AutoPlayDashboard();
+            return;
+        }
         if(position)
         {
             routeMap?.Update(work.Map);
@@ -204,7 +210,7 @@ public partial class MainWindow
         }
         if(!work.Active)
         {
-            rows.Children.Add(Space(Info(work.Message),14));
+            if(work.Command!="auto_play")rows.Children.Add(Space(Info(work.Message),14));
             var again=Bare("返回任务设置  ›",()=>Navigate(Routes[work.Command]));
             var dismiss=Bare("回到工作台",()=>{work.Dismiss();Job.Text=Hint.Text="";Navigate("home");});
             rows.Children.Add(Space(Pair(dismiss,again),8));

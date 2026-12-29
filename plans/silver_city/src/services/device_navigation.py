@@ -22,9 +22,15 @@ def feet(state):
 
 def controlled(state, *, require_stop=True):
     """Use moving frames for acquisition. Initial and post-flight checks require rest."""
+    ev = (state.get("interaction") or {}).get("evidence") or {}
+    return (controlled_motion(state, require_stop=require_stop)
+            and ev.get("normal") is True and ev.get("busy") is False)
+
+
+def controlled_motion(state, *, require_stop=False):
+    """A fresh controllable motion frame alone may request braking, never an interaction."""
     c, s = state.get("control") or {}, state.get("support") or {}
     sample = state.get("sample") or {}
-    ev = (state.get("interaction") or {}).get("evidence") or {}
     return (state.get("quality") == "ready" and _xyz(feet(state))
             and (not require_stop or state.get("stationary") is True)
             and (state.get("world") or {}).get("map_id") == "SP_OW_Main"
@@ -34,8 +40,7 @@ def controlled(state, *, require_stop=True):
             and type(sample.get("read_ms")) in (int, float) and 0 <= sample["read_ms"] <= 150
             and s.get("grounded") is True and s.get("falling") is False and c.get("context") == "world"
             and c.get("can_move") is True and c.get("can_look") is True and c.get("local_pawn") is True
-            and c.get("player_controlled") is True and c.get("paused") is False and c.get("cursor_visible") is False
-            and ev.get("normal") is True and ev.get("busy") is False)
+            and c.get("player_controlled") is True and c.get("paused") is False and c.get("cursor_visible") is False)
 
 
 def in_zone(pos, zone):

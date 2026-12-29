@@ -55,8 +55,7 @@ def verify_navigation():
     print(f"Verified mesh {expected}, {info['road_network']['lanes']} lanes and terrain")
 
 
-def main():
-    source = release.BUILD / (release.NAME + ".zip")
+def verify_archive(source):
     with zipfile.ZipFile(source) as archive:
         names = archive.namelist()
         expected = {release.NAME + "/" + item for item in (
@@ -84,6 +83,10 @@ def main():
                 raster.verify()
         verify_data(archive)
 
+
+def main():
+    source = release.BUILD / (release.NAME + ".zip")
+    verify_archive(source)
     verify_navigation()
     tag = "V" + release.VERSION.removesuffix(".0")
     output = release.BUILD / f"Aura-Silverpalace-{tag}-win64.zip"

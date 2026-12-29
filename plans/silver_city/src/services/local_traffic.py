@@ -76,6 +76,9 @@ class LocalTraffic:
         if self._public:
             self.reader.__enter__()
         try:
+            if self._public and self.reader.host.info.get("schema_version") == "2026-12-29.33":
+                from .public_ground_frames import GroundFrames
+                self.slots = ObservationSlots(frames=GroundFrames(self.reader.host))
             self._worker.start()
         except BaseException:
             if self._public:
@@ -93,13 +96,21 @@ class LocalTraffic:
 
     def _run(self):
         try:
+            frames = self.slots.frames
             while not self._done.is_set():
                 begin = monotonic()
                 now = self.clock()
                 if self._narrow_until is not None and now >= self._narrow_until:
                     self.reader = EnvironmentReader(self._pid, query=WALK_QUERY)
                     self._narrow_until = None
-                scene = self._host.environment() if self._host is not None else self.reader.read()
+                if frames is not None:
+                    packet = frames.take()
+                    if packet is None:
+                        break
+                    now = packet[0]
+                    scene = self.reader.received(*packet)
+                else:
+                    scene = self._host.environment() if self._host is not None else self.reader.read()
                 if self._done.is_set():
                     break
                 before = self.frames
@@ -108,7 +119,7 @@ class LocalTraffic:
                     choice = self._latest[-1] if self.frames != before else None
                     self.reader.observe_plan(choice, reason=self._rejection, elapsed_ms=1000*(self.clock()-now),
                                              predictions=self.predictor.last)
-                if self._done.is_set() or not self.slots.wait(begin):
+                if self._done.is_set() or (frames is None and not self.slots.wait(begin)):
                     break
         except Exception as exc:
             self._failure = getattr(exc, "code", type(exc).__name__)
@@ -321,7 +332,9 @@ class LocalTraffic:
         return True
 
     def report(self):
+        shared = self.slots.frames
         return dict(observations=self.frames, rejected=self.rejected, detours=self.detours,
+                    **({"combined_reads": shared.sent, "queue_replaced": shared.skipped} if shared else {}),
                     searches=self.search.count, bypasses=self.search.accepted,
                     **({"public": self.reader.report()} if self._public else {}),
                     yields=self.yields, min_conflict_cm=self.min_conflict_cm,

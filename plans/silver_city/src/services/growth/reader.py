@@ -164,6 +164,10 @@ def parse_snapshot(raw, cat):
     return uid, Snapshot(sha256(uid.encode()).hexdigest()[:20], int(world), roles, stock)
 
 
+class ReadUnavailable(ValueError):
+    """Read response missing during a transition. Never a write or identity error."""
+
+
 @dataclass
 class Reader:
     target: object
@@ -204,9 +208,11 @@ class Reader:
         result = bridge_io.exchange(self.pid, dungeon_query._line(script), operation="growth", kind="growth",
                                     timeout_ms=1600, mutating=write)
         raw = result.get("result")
-        check(result.get("ok") is True and isinstance(raw, str) and raw
-              and result.get("generation", self.generation) == self.generation
-              and result.get("pid", self.pid) == self.pid, "桥接未返回完整养成数据，请核对游戏状态")
+        check(result.get("generation", self.generation) == self.generation
+              and result.get("pid", self.pid) == self.pid, "游戏进程或桥接会话发生变化")
+        if result.get("ok") is not True or not isinstance(raw, str) or not raw:
+            error = ValueError if write else ReadUnavailable
+            raise error("桥接未返回完整养成数据，请核对游戏状态")
         check(not raw.startswith("X/"), f"游戏状态不符合养成要求 {raw[:54]}")
         if transition and raw == "sent":
             menu_cursor.settle(self, transition)

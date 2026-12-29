@@ -1,6 +1,8 @@
 """Bind an entire ground trip to one public PC host and scene epoch."""
 from __future__ import annotations
 
+from time import monotonic
+
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from .motion_sampler import MotionSampler
 from .public_walk import HostMotionReader, decode_motion
@@ -8,12 +10,18 @@ from .public_walk import HostMotionReader, decode_motion
 
 class _StandReader(HostMotionReader):
     def read(self):
+        started = monotonic()
         meta, rows = self.host.read("scene.get", "player.get", "camera.get", "input.bindings")
         world, player, camera, bindings = rows
         pose, raw = decode_motion(meta, [world, player, camera])
         game = bindings.get("game_state") or {}
+        control = bindings.get("control") or {}
         self.evidence = {
             "source": "public:scene.get+input.bindings",
+            # Include the full request latency as well as the host sample age.
+            "observed_at": started - meta["sample_age_ms"] / 1000,
+            "input_idle": (control.get("can_acquire") is True and control.get("active") is False
+                           and control.get("owned") is False and control.get("held_actions") == []),
             "normal": (world.get("map") == "SP_OW_Main" and world.get("world_state") == 1
                        and world.get("in_combat") is False and world.get("paused") is False),
             "busy": not (game.get("available") is True and game.get("can_act") is True

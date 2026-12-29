@@ -5,14 +5,18 @@ from time import monotonic, sleep
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
 from . import background_camera, bridge_io
-from .camera_controller import Turn
+from .camera_controller import Turn, wrap
 from .drive_look import quantize_look
+from .material_timing import current
 
 
 # Conservative operating envelope, not a claim about the game's maximum.
 # A PC sample from the street to an elevated chimney succeeded at 1171 cm.
 MAX_RANGE_CM = 1200
 SNAIL = 41030004
+# Normal mode only sets up the turn. Focus has its own camera and aim feedback.
+SETUP_TOLERANCE_DEG = 3.
+FOCUS_LIMIT_DEG = 35.
 
 
 def high_target(point, feet_z, height):
@@ -185,18 +189,32 @@ class Grab:
     def release(self):
         # Cancellation must not suppress an owned release.
         failure = None
-        for _ in range(2):
+        rec = current()
+        for attempt in (1, 2):
             try:
                 self.bound()
+                if rec is not None:
+                    rec.mark("grab_release", release_attempt=attempt)
                 reply = bridge_io.exchange(self.guard.pid, b"KEY_RELEASE LK_Key_Mouse0 450\n",
                                            operation="grab_release", kind="materials",
                                            timeout_ms=800, mutating=True)
                 if (reply.get("ok") is True and reply.get("released") is True
                         and reply.get("command") == "key_release" and reply.get("key") == "LK_Key_Mouse0"):
+                    if rec is not None:
+                        rec.mark("grab_released", release_attempt=attempt)
                     return
             except TargetRuntimeError as exc:
                 failure = exc
         raise TargetRuntimeError("grab_release_unknown", "未确认抓取左键已松开，停止后续输入。") from failure
+
+    def _mark_changes(self, rec, baseline, frame):
+        # Credit and disappearance can arrive in different frames, including after release.
+        if not self._credit_seen and frame.count > baseline:
+            self._credit_seen = True
+            rec.mark("grab_credit", count=frame.count, gained=frame.count-baseline)
+        if not self._instance_seen and not frame.available:
+            self._instance_seen = True
+            rec.mark("grab_instance_changed", status=frame.status, stat=frame.stat)
 
     def hold(self, before, trace=None):
         """Return a reason only. The caller must independently audit bag and instance."""
@@ -206,25 +224,37 @@ class Grab:
         moved_look = False
         active = False
         owned = False
+        rec = current()
+        self._credit_seen = self._instance_seen = False
         try:
             self.bound()
             self.guard.check_manual_keys()
+            if rec is not None:
+                rec.mark("grab_press", count=before.count, distance_cm=dist(before.position, self.point.xyz))
             started = monotonic()
             owned = True  # An unacknowledged press may already have been applied.
             result = self._exchange(press, press=True)
             if result in ("blocked", "not_ready", "contact_required"):
                 owned = False
+                if rec is not None:
+                    rec.mark("grab_press_ack", accepted=False, reason=result)
                 if result == "contact_required":
                     return result
                 if result == "not_ready":
                     return "instance_not_ready"
                 raise TargetRuntimeError("grab_changed", "按下前状态变化，未提交抓取。")
             _parse(result)
+            if rec is not None:
+                rec.mark("grab_press_ack", accepted=True)
             while True:
                 sleep(.04)
                 now = self.frame()
                 elapsed = monotonic() - started
                 dp, dy = now.error(aim_point(self.point))
+                if rec is not None:
+                    if not active and now.mode == "focus" and now.held:
+                        rec.mark("grab_focus", yaw_error_deg=dy, pitch_error_deg=dp)
+                    self._mark_changes(rec, before.count, now)
                 if trace:
                     trace(elapsed, now, dp, dy)
                 if now.count > before.count:
@@ -238,11 +268,18 @@ class Grab:
                         return "focus_lost"
                     continue
                 active = True
-                if elapsed < .42 or max(abs(dp), abs(dy)) < .65:
+                error = max(abs(dp), abs(dy))
+                if error < .65:
                     continue
-                if max(abs(dp), abs(dy)) > 35:
+                if error > FOCUS_LIMIT_DEG:
+                    # A transient shoulder-camera transition may settle on its own.
+                    # Do not steer a large discrepancy or delay a usable Focus frame.
+                    if elapsed < .42:
+                        continue
                     return "aim_changed"
                 self.guard.check_manual_keys()
+                if rec is not None and not moved_look:
+                    rec.mark("grab_first_adjust", yaw_error_deg=dy, pitch_error_deg=dp)
                 moved_look = True
                 self.guard.send("look", (quantize_look(dp/6), quantize_look(dy/10)))
         finally:
@@ -257,6 +294,9 @@ class Grab:
     def run(self, session, trace=None):
         if self.point.item == SNAIL:
             return "contact_required"
+        rec = current()
+        if rec is not None:
+            rec.mark("grab_observe")
         first = self.frame()
         if not first.idle:
             raise TargetRuntimeError("grab_busy", "进入采集前已有其他瞄准操作。")
@@ -272,17 +312,43 @@ class Grab:
         if abs(pitch) > 65:
             return "outside_range"
         # Normal camera stops at +35 degrees. Fine aim in Focus can continue above it.
-        session.turn_camera(Turn(mode="point", x=x, y=y, pitch=min(34., max(-45., pitch)), tolerance=1.25),
-                            auto_release_alt=False)
+        pitch = min(34., max(-45., pitch))
+        yaw = degrees(atan2(y-first.position[1], x-first.position[0]))
+        aligned = max(abs(wrap(yaw-first.yaw)), abs(wrap(pitch-first.pitch))) <= SETUP_TOLERANCE_DEG
+        skip_turn = aligned and self.guard.camera and max(map(abs, first.error((x, y, z)))) <= FOCUS_LIMIT_DEG
+        if rec is not None:
+            rec.mark("grab_aim_start", skipped=skip_turn, yaw_error_deg=wrap(yaw-first.yaw),
+                     pitch_error_deg=wrap(pitch-first.pitch), distance_cm=dist(first.position, self.point.xyz))
+        if skip_turn:
+            # Keep the same compact-HUD, window and service checks even when we
+            # can skip the precision controller and its extra camera settling reads.
+            background_camera.BackgroundCamera(session, auto_release_alt=False).check()
+        else:
+            session.turn_camera(Turn(mode="point", x=x, y=y, pitch=pitch, tolerance=SETUP_TOLERANCE_DEG),
+                                auto_release_alt=False)
+        if rec is not None:
+            rec.mark("grab_turn_end", skipped=skip_turn)
         before = self.frame()
+        if rec is not None:
+            rec.mark("grab_aim_end", skipped=skip_turn, yaw_error_deg=wrap(yaw-before.yaw),
+                     pitch_error_deg=wrap(pitch-before.pitch))
+            self._credit_seen = self._instance_seen = False
+            self._mark_changes(rec, first.count, before)
         if not before.idle or dist(first.position, before.position) > 5:
             raise TargetRuntimeError("grab_changed", "瞄准时角色状态或位置已改变。")
         if not before.available or before.count != first.count:
             return "instance_changed"
+        if skip_turn and max(map(abs, before.error((x, y, z)))) > FOCUS_LIMIT_DEG:
+            return "aim_changed"
         reason = self.hold(before, trace)
         deadline = monotonic()+1.2
         while monotonic() < deadline:
-            sleep(.05)
-            if self.frame().idle:
+            frame = self.frame()
+            if rec is not None:
+                self._mark_changes(rec, before.count, frame)
+            if frame.idle:
+                if rec is not None:
+                    rec.mark("grab_idle", count=frame.count, reason=reason)
                 return reason
+            sleep(.04)
         raise TargetRuntimeError("grab_not_idle", "释放后未确认退出瞄准，停止后续输入。")

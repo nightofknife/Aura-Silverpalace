@@ -159,10 +159,14 @@ button=bar.Btn_1.Btn_ClickArea
     return reward_query.realty_button(src, click=click)
 
 
-def _buy(task, state, house):
+def _buy(task, state, house, before=None):
     task.wait(dungeon_query.LANDING, {"world"})
     task.request(open_detail(state, house), write=True)
     task.wait(reward_query.PAGE, {"property_detail"})
+    # The first button can already spend currency. Persist the quote first.
+    if before is not None:
+        before(dict(action="buy_property", id=house["id"], name=house["name"], currency=house["currency"],
+                    price=house["price"], balance=state["balances"][house["currency"]]))
     task.press(purchase, state, house)
 
     # Some buildings may settle immediately. Never press the purchase button
@@ -194,7 +198,7 @@ def _counts(state):
     return dict(owned=owned, unowned=len(houses)-owned, pending=pending, balances=state["balances"])
 
 
-def run(task, report, preview):
+def run(task, report, preview, *, before=None, confirmed=None):
     state = read(task)
     report["before"] = report["after"] = _counts(state)
     bought = set()
@@ -203,11 +207,13 @@ def run(task, report, preview):
         if key in bought:
             raise TargetRuntimeError("rewards_changed", "已购地产再次显示可买，请核对产权。")
         task.progress(f"正在购买{house['name']}，售价 {house['price']:,} {CURRENCIES[house['currency']]}")
-        state = _buy(task, state, house)
+        state = _buy(task, state, house, before)
         bought.add(key)
         report["receipts"].append(dict(action="buy_property", id=key, name=house["name"],
                                        currency=house["currency"], price=house["price"]))
         report["after"] = _counts(state)
+        if confirmed is not None:
+            confirmed(dict(report["receipts"][-1], balance=state["balances"][house["currency"]]))
         task.progress(f"已确认购买{house['name']}，共 {len(bought)} 处")
         if task.wait(reward_query.PAGE, {"property_detail", "world"}) == "property_detail":
             task.request(reward_query.close("property_detail"), write=True, transition="world")

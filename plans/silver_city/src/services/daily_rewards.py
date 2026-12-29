@@ -6,7 +6,7 @@ from ....aura_base.src.platform.contracts import TargetRuntimeError
 from . import bridge_io, dungeon_query, house_dispatch, house_purchase, reward_query as query
 from .background_window import SilverCityWindow
 from .growth.reader import Reader
-from .world_menu import Shortcut, WorldMenu
+from .world_menu import Shortcut, ShortcutUnavailable, WorldMenu
 
 NAMES = {"daily": "日常", "battle_pass": "通行证", "property_income": "房产投资"}
 PENDING_FIELDS = {"mission": "missions", "tier": "tiers", "events": "events", "levels": "slots"}
@@ -149,13 +149,20 @@ def describe(group, report, preview):
     return "已领 " + "、".join(parts[key] for key in steps)
 
 
+class _UnloadedPass(TargetRuntimeError):
+    """A known pass period still has no data after opening its own page."""
+
+
 class RewardTask:
-    def __init__(self, target, progress=None, *, reader=None):
+    def __init__(self, target, progress=None, *, reader=None, before_purchase=None, after_purchase=None):
         self.target = target
         self.binding = target.binding.pid, target.binding.hwnd
         self.progress = progress or (lambda message: None)
         self.reader = reader
         self.generation = None
+        self.before_purchase = before_purchase
+        self.after_purchase = after_purchase
+        self._submitted = False
 
     def check(self):
         scope = current_operation_scope()
@@ -206,6 +213,7 @@ class RewardTask:
     def wait(self, data, expected, *, pass_control=False):
         end = monotonic() + (25 if data == query.PAGE else 6)
         consecutive = 0
+        previous = None
         while True:
             try:
                 result = self.request(data)
@@ -215,8 +223,11 @@ class RewardTask:
                 if not (pass_control and exc.code == "rewards_rejected" and exc.detail.get("reason") == "X/bounds"):
                     raise
                 result = "X/bounds"
+            if result != previous:
+                consecutive = 0
             consecutive = consecutive + 1 if result in expected else 0
-            if consecutive >= (2 if pass_control else 1):
+            previous = result
+            if consecutive >= (2 if pass_control or data == query.READY_DAILY else 1):
                 return result
             if monotonic() >= end:
                 raise TargetRuntimeError("rewards_timeout", "未找到预期的奖励页面或按钮。",
@@ -229,10 +240,12 @@ class RewardTask:
         if group == "battle_pass" and raw == "unloaded":
             if allow_unloaded:
                 return raw, dict(unloaded=True, pending=None)
-            end = monotonic() + 5
+            end = monotonic() + 10
             while raw == "unloaded" and monotonic() < end:
                 sleep(.15)
                 raw = self.request(probe)
+            if raw == "unloaded":
+                raise _UnloadedPass("rewards_data", "侦探行令尚未加载，无法确认可领取的奖励。")
         try:
             return raw, parse(group, raw)
         except ValueError as exc:
@@ -244,7 +257,11 @@ class RewardTask:
         probe = build(*args, click=False, **kwargs)
         if self.wait(probe, expected, pass_control=pass_control) == "cooldown":
             return False
-        self.request(build(*args, click=True, **kwargs), write=True)
+        command = build(*args, click=True, **kwargs)
+        if build is not query.pass_tab and not (build is query.button and args[:1] == ("menu",)):
+            # Includes the *first* purchase click: it may already spend.
+            self._submitted = True
+        self.request(command, write=True)
         return True
 
     def click(self, action, raw, threshold=0):
@@ -252,8 +269,11 @@ class RewardTask:
                           pass_control=action in ("events", "battle_pass"))
 
     def open(self, group, raw):
-        key = self.request(query.shortcut(group))
         valid = {"daily": {"f2"}, "battle_pass": set("abcdefghijklmnopqrstuvwxyz"), "property_income": {"esc"}}
+        probe = query.shortcut(group)
+        key = self.request(probe)
+        if key == "wait":
+            key = self.wait(probe, valid[group])
         if key not in valid[group]:
             raise TargetRuntimeError("rewards_key", "无法确认奖励入口快捷键。")
         shortcut = {
@@ -266,10 +286,12 @@ class RewardTask:
         page = self.wait(query.PAGE, {"daily", "guide"} if group == "daily" else
                          {"menu", group} if group == "property_income" else {"events", group})
         if page == "guide":
-            self.request(query.OPEN_DAILY, write=True)
+            if self.wait(query.READY_DAILY, {"ready", "daily"}) == "ready":
+                self.request(query.OPEN_DAILY, write=True)
         elif page == "menu":
             self.click("menu", raw)
-        return self.wait(query.PAGE, {group, "events"} if group == "battle_pass" else {group})
+        return self.wait(query.PAGE, {group, "events"} if group == "battle_pass" else {group},
+                         pass_control=group == "battle_pass")
 
     def _receipt_snapshot(self, group, deadline):
         # After a realty payout the server timestamp and the local counters
@@ -343,7 +365,13 @@ class RewardTask:
         if preview or (not unloaded and not any(state[PENDING_FIELDS[step]] for step in steps)):
             return
         page = self.open(group, raw)
-        raw, state = self.read(group)
+        try:
+            raw, state = self.read(group)
+        except _UnloadedPass:
+            # No claim was attempted on this page. Only its verified close
+            # control may return us to the world. A failed close stays fatal.
+            self.close(group, page)
+            raise
         report["after"] = state
         if unloaded:
             report["before"] = state
@@ -397,7 +425,8 @@ class RewardTask:
                     page = None
                 self.progress("正在检查地产和余额")
                 purchase = report["purchase"] = dict(receipts=[])
-                house_purchase.run(self, purchase, preview)
+                house_purchase.run(self, purchase, preview, before=self.before_purchase,
+                                   confirmed=self.after_purchase)
                 parts.append(purchase["summary"])
             elif step == "dispatch":
                 _, rows = house_dispatch.read(self)
@@ -437,8 +466,31 @@ class RewardTask:
                           buy_property=buy_property, **steps)
         return self.run_plan({key: plan[key] for key in groups if key in plan}, preview)
 
+    def _failure(self, cause, result, uid):
+        error = cause if isinstance(cause, TargetRuntimeError) else TargetRuntimeError("rewards_navigation", str(cause))
+        if (not isinstance(cause, (ShortcutUnavailable, _UnloadedPass)) or self._submitted
+                or any(r["receipts"] or r.get("purchase", {}).get("receipts") for r in result["groups"].values())):
+            return error
+        from .growth.resources import _world
+        try:
+            self.verify()
+            self.reader.verify()
+            _world(self.reader)
+            sleep(.15)
+            _world(self.reader)
+            self.verify()
+            self.reader.verify()
+        except (ValueError, TargetRuntimeError) as verification:
+            if isinstance(verification, TargetRuntimeError):
+                return verification
+            return TargetRuntimeError("rewards_navigation", str(verification))
+        if self.reader.uid != uid:
+            return TargetRuntimeError("rewards_account", "游戏账号已改变。")
+        return TargetRuntimeError("rewards_deferred", str(cause), dict(submitted=False, returned_to_world=True))
+
     def run_plan(self, plan, preview):
         result = dict(preview=preview, groups={})
+        self._submitted = False
         with self.target.operation():
             self.verify()
             if not self.reader:
@@ -447,6 +499,7 @@ class RewardTask:
             self.reader.verify()
             if not self.reader.uid.isdecimal() or int(self.reader.uid) == 0:
                 raise TargetRuntimeError("rewards_account", "未确认游戏账号。")
+            uid = self.reader.uid
             self.wait(dungeon_query.LANDING, {"world"})
             for group, steps in plan.items():
                 name = NAMES[group]
@@ -458,8 +511,12 @@ class RewardTask:
                     else:
                         self.regular_steps(group, report, preview)
                         report["summary"] = describe(group, report, preview)
-                except TargetRuntimeError as exc:
-                    if "purchase" in report and "summary" not in report["purchase"]:
+                    self.verify()
+                except (TargetRuntimeError, ValueError) as cause:
+                    exc = self._failure(cause, result, uid)
+                    if exc.code == "rewards_deferred":
+                        message = "入口或数据尚未就绪，未提交领取或购买，已确认回到大世界"
+                    elif "purchase" in report and "summary" not in report["purchase"]:
                         purchase = report["purchase"]
                         message = purchase["summary"] = ("地产检查未完成" if preview else
                                                         f"已确认购买 {len(purchase['receipts'])} 处，请核对游戏")
@@ -469,8 +526,9 @@ class RewardTask:
                         message = "状态未确认" if preview else f"已确认 {len(report['receipts'])} 次，任务中断"
                     report["summary"] = "。".join(filter(None, (report.get("summary"), message)))
                     exc.detail.update(daily_rewards=result, group=group)
-                    raise
-            self.verify()
+                    if exc is cause:
+                        raise
+                    raise exc from cause
         result["message"] = " · ".join(f"{NAMES[k]} {v['summary']}" for k, v in result["groups"].items())
         return result
 

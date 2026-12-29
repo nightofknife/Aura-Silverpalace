@@ -43,11 +43,25 @@ def rig(monkeypatch):
     monkeypatch.setattr(grab, "monotonic", lambda: time[0])
     monkeypatch.setattr(grab, "sleep", lambda dt: time.__setitem__(0, time[0]+dt))
     monkeypatch.setattr(grab.background_camera, "_status", lambda pid: {"generation": 7})
-    guard = SimpleNamespace(pid=1, service={"generation": 7}, check_manual_keys=lambda: None,
+    guard = SimpleNamespace(pid=1, camera=True, service={"generation": 7}, check_manual_keys=lambda: None,
                             bound=lambda: None, send=lambda k, v: events.append((k, v)))
-    session = SimpleNamespace(turn_camera=lambda *a, **kw: events.append("turn"))
+    turns = []
+
+    def turn(goal, *, auto_release_alt):
+        assert not auto_release_alt
+        turns.append(goal)
+        events.append("turn")
+
+    session = SimpleNamespace(turn_camera=turn)
+
+    def hud_check(target, *, auto_release_alt):
+        assert target is session and not auto_release_alt
+        return SimpleNamespace(check=lambda: events.append("hud"))
+
+    monkeypatch.setattr(grab.background_camera, "BackgroundCamera", hud_check)
     rig = SimpleNamespace(guard=guard, session=session, frames=frames, events=events,
-                          owner=grab.Grab(guard, HIGH, 77), release_failures=0, press=line(IDLE))
+                          owner=grab.Grab(guard, HIGH, 77), release_failures=0, press=line(IDLE),
+                          clock=time, turns=turns)
 
     def exchange(pid, data, *, operation, mutating, **kwargs):
         assert pid == 1
@@ -80,8 +94,64 @@ def test_hold_follows_camera_until_credit_and_returns_idle(rig):
     rig.frames.extend([AIM, replace(AIM, count=3, status=3, stat=3), replace(IDLE, count=3, status=3)])
     assert rig.owner.run(rig.session) == "bag_increased"
     assert rig.events[:2] == ["turn", "down"] and rig.events[-2:] == ["up", ("look", (0., 0.))]
+    assert rig.turns[0].tolerance == 3.
     assert rig.events[2][1][0] < 0 and rig.events[2][1][1] < 0
     assert not rig.frames
+
+
+def test_near_turn_keeps_hud_check_and_skips_precision_settle(rig):
+    aligned = replace(IDLE, yaw=-92, pitch=13.5)
+    rig.frames.extend([aligned, aligned, replace(HIGH_AIM, count=3), replace(aligned, count=3)])
+    assert rig.owner.run(rig.session) == "bag_increased"
+    assert rig.events == ["hud", "down", "up"]
+    assert not rig.turns and not rig.frames
+    assert rig.clock[0] == pytest.approx(.04)  # immediate idle read after release
+
+
+def test_near_turn_checks_binding_and_stock_again_before_press(rig, monkeypatch):
+    aligned = replace(IDLE, yaw=-92, pitch=13.5)
+    rig.frames.extend([aligned, replace(aligned, count=3)])
+    assert rig.owner.run(rig.session) == "instance_changed"
+    assert rig.events == ["hud"]
+
+    def blocked(*a, **kw):
+        raise m.TargetRuntimeError("camera_alt_active", "expanded")
+
+    monkeypatch.setattr(grab.background_camera, "BackgroundCamera", blocked)
+    rig.frames.append(aligned)
+    with pytest.raises(m.TargetRuntimeError, match="expanded"):
+        rig.owner.run(rig.session)
+    assert rig.events == ["hud"]
+
+
+def test_near_turn_does_not_press_after_camera_drift(rig):
+    aligned = replace(IDLE, yaw=-92, pitch=13.5)
+    rig.frames.extend([aligned, replace(aligned, yaw=-15)])
+    assert rig.owner.run(rig.session) == "aim_changed"
+    assert rig.events == ["hud"]
+
+
+def test_first_confirmed_focus_frame_can_steer_and_late_idle_waits(rig):
+    focus = replace(HIGH_AIM, yaw=-90.)
+    rig.frames.extend([IDLE, IDLE, replace(focus, held=False), focus, replace(focus, count=3),
+                       replace(focus, held=False), replace(IDLE, count=3)])
+    assert rig.owner.run(rig.session) == "bag_increased"
+    assert rig.events[:2] == ["turn", "down"]
+    assert rig.events[2][0] == "look" and rig.events[2][1][1] < 0
+    assert rig.events[3:] == ["up", ("look", (0., 0.))]
+    assert rig.clock[0] == pytest.approx(.16) and not rig.frames
+
+
+def test_focus_start_with_excessive_angle_never_steers_away(rig):
+    rig.frames.extend([replace(HIGH_AIM, yaw=90.)]*16)
+    assert rig.owner.hold(IDLE) == "aim_changed"
+    assert rig.events == ["down", "up"]
+
+
+def test_high_target_credit_can_still_take_over_two_seconds(rig):
+    rig.frames.extend([HIGH_AIM]*55 + [replace(HIGH_AIM, count=3)])
+    assert rig.owner.hold(IDLE) == "bag_increased"
+    assert rig.clock[0] > 2.2 and rig.events == ["down", "up"]
 
 
 def test_deadline_and_esc_both_release(rig):

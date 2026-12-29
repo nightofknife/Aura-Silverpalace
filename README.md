@@ -12,6 +12,7 @@
 
 | 路径 | 职责 |
 | --- | --- |
+| [自动游戏 → 自动玩游戏](docs/auto-play.md) | 按可选角色顺序升级、突破，剩余精力自动备料。分配咖啡和红藤行程，收取奖励并尽早购地。支持执行一轮和持续托管。 |
 | [桌面助手](desktop/README.md) | 在「目标托管」规划角色养成，在「指定任务」选择历练、采集、咖啡、红藤或日常奖励。工作台显示任务进度和预算。 |
 | [启动游戏](plans/silver_city/tasks/start_game.yaml) 和 [关闭游戏](plans/silver_city/tasks/close_game.yaml) | 启动并确认角色进入大世界。退出时关闭客户端、启动器并清理已核实的残留进程。 |
 | [角色养成](docs/pc-character-growth.md) | 通过 Aura 任务规划角色等级、突破和技能，按预算调用[养成资源任务](docs/pc-growth-resources.md)。默认只预览。 |

@@ -20,6 +20,106 @@ exports:
     replace: null
     description: 白银之城窗口取帧、后台移动与镜头、虚拟指针、后台按钮、按键和可选的手柄操作
   actions:
+  - name: auto_play
+    module: plans.silver_city.src.actions.auto_play_actions
+    function: auto_play
+    public: false
+    read_only: false
+    timeout: null
+    description: 按角色目标自动养成并备料，分配精力和行程，收取奖励并按设置购买地产。默认只计算。
+    parameters:
+    - name: mode
+      type: Any
+      required: false
+      default: plan
+    - name: goals
+      type: Any
+      required: false
+      default: ''
+    - name: use_saved
+      type: Any
+      required: false
+      default: false
+    - name: games
+      type: Any
+      required: false
+      default: auto
+    - name: coffee_min
+      type: Any
+      required: false
+      default: 0
+    - name: vine_min
+      type: Any
+      required: false
+      default: 0
+    - name: reserve_energy
+      type: Any
+      required: false
+      default: 0
+    - name: buy_property
+      type: Any
+      required: false
+      default: true
+    - name: confirmed
+      type: Any
+      required: false
+      default: false
+    - name: category
+      type: Any
+      required: false
+      default: ''
+    - name: stage
+      type: Any
+      required: false
+      default: ''
+    - name: difficulty
+      type: Any
+      required: false
+      default: 0
+    - name: target
+      type: Any
+      required: false
+      default: 0
+    - name: multiplier
+      type: Any
+      required: false
+      default: 2
+    - name: max_energy
+      type: Any
+      required: false
+      default: 0
+    - name: auto_parry
+      type: Any
+      required: false
+      default: true
+    - name: auto_dodge
+      type: Any
+      required: false
+      default: true
+    - name: auto_skill
+      type: Any
+      required: false
+      default: true
+    - name: auto_ultimate
+      type: Any
+      required: false
+      default: true
+    - name: mistletoe
+      type: Any
+      required: false
+      default: 0
+    - name: sand
+      type: Any
+      required: false
+      default: 0
+    - name: core
+      type: Any
+      required: false
+      default: 0
+    - name: snail
+      type: Any
+      required: false
+      default: 0
   - name: background_camera
     module: plans.silver_city.src.actions.camera_actions
     function: background_camera
@@ -893,6 +993,12 @@ exports:
     description: 从战斗中启动。黄光优先格挡，红光闪避，蓝光尝试打断。打开菜单或脱战即停止。
     role: user_task
     domain: 自动战斗
+  - id: auto_play
+    title: 自动玩游戏
+    source: tasks/auto_play.yaml
+    description: 优先提升指定角色，剩余精力自动备料，分配咖啡与红藤行程，领取日常并尽早买齐地产。默认只计算。
+    role: user_task
+    domain: 自动游戏
   - id: background_button
     title: 后台按钮
     source: tasks/background_button.yaml
@@ -1093,4 +1199,4 @@ exports:
     domain: 导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-29T07:54:01Z'
+  generated_at: '2026-12-29T15:40:26Z'

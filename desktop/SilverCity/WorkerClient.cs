@@ -98,6 +98,8 @@ sealed class WorkerClient : IDisposable
             await ConnectAsync();
             if (stopRequested) throw new OperationCanceledException();
             if (command=="growth"&&!Supports("growth"))throw new IOException("当前后台未提供养成任务，请完整更新运行库。");
+            if (command=="auto_play" && (!Supports(command) || !Supports("run_id")))
+                throw new IOException("当前后台未提供自动玩游戏，请完整更新运行库。");
             if (command=="assist" && (!Supports(command) || !Supports("run_id")))
                 throw new IOException("当前后台不支持实时辅助，请完整更新运行库。");
             if (command=="markers" && (!Supports(command) || !Supports("run_id")))

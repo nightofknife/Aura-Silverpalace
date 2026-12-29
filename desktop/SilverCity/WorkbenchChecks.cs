@@ -55,6 +55,8 @@ public partial class MainWindow
         DisplayStatus(new("69","验证","",true,"侦探 · 已连接（离线回放）"),false);
         await VerifyAssist(save);
         await VerifyMarkers(save);
+        if(!worker.Supports("auto_play"))throw new InvalidOperationException("后台未提供自动玩游戏。");
+        await VerifyAutoPlay(save);
         Job.Text="";
         var parameters=new Dictionary<string,object>{
             ["max_energy"]=120,["reserve_energy"]=30,["max_hunts"]=12,["max_reviews"]=0,
@@ -164,6 +166,189 @@ public partial class MainWindow
             await save("willow-plain");
             Check(!TitleArt.IsVisible && !WindowTrim.IsVisible,"关闭装饰后仍有金边");
         }
+    }
+
+    async Task VerifyAutoPlay(Func<string,Task> save)
+    {
+        if(verify==null)throw new InvalidOperationException();
+        static void Check(bool ok,string why)
+        {
+            if(!ok)throw new InvalidOperationException("自动玩游戏回放失败，"+why);
+        }
+        static IEnumerable<T> Find<T>(DependencyObject root) where T:DependencyObject
+        {
+            if(root is T match)yield return match;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+                foreach(var item in Find<T>(VisualTreeHelper.GetChild(root,i)))yield return item;
+        }
+        void Press(string name)=>Find<Button>(Body).Single(b=>b.Content as string==name)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        T Field<T>(string name) where T:Control=>Find<T>(Body).Single(b=>AutomationProperties.GetName(b)==name);
+        bool InvalidPlan()
+        {
+            try{autoPlay.Arguments("plan");return false;}
+            catch(ArgumentException){return true;}
+        }
+        Button Action(string name)=>actions.Single(b=>b.Content as string==name);
+        var roles=new[]{new{id=1501,name="侦探",level=40},new{id=1502,name="艾什莉",level=50}};
+        int autoIndex=Nav.Children.IndexOf(menu["auto_play"]),growthIndex=Nav.Children.IndexOf(menu["growth"]);
+        string SectionAt(int index)=>((Nav.Children[index] as StackPanel)?.Children[0] as TextBlock)?.Text??"";
+        Check(autoIndex>0 && growthIndex==autoIndex+2 && SectionAt(autoIndex-1)=="自动游戏" &&
+            SectionAt(growthIndex-1)=="目标托管","自动游戏与目标托管需要分组");
+        Navigate("growth");
+        Check(Crumb.Text.EndsWith("目标托管    ›    角色养成"),"角色养成分组不符");
+        Navigate("home");
+        await save("auto-play-home");
+        Press("自动玩游戏   ›");
+        Check(page=="auto_play" && Crumb.Text.EndsWith("自动游戏    ›    自动玩游戏"),"首页自动游戏入口不符");
+        ShowAutoPlay(JsonSerializer.SerializeToElement(new{type="result",mode="inspect",inspection="read",
+            energy=240,stamina=13,roles,saved=new{goals=""},growth_goals="1502=60 1501=50",pending=false,
+            message="已读取当前账号。",summary="可购地产 2 处，当前可领活跃奖励 1 项。"}));
+        var initial=autoPlay.Arguments("plan");
+        Check((string)initial["goals"]=="" && initial["buy_property"] is true &&
+            (string)initial["games"]=="auto" && !Action("持续托管").IsEnabled,"默认设置");
+        Check(initial["category"] is "" && initial["stage"] is "" && initial["difficulty"] is 0 &&
+            initial["target"] is 0 && initial["max_energy"] is 0 && initial["multiplier"] is 2 &&
+            CombatOptions.All(o=>initial[o.Key] is true) && MaterialKinds.All(m=>initial[m.Key] is 0),"旧存档默认历练或采集设置错误");
+        await save("auto-play-stock");
+        Press("导入角色养成");
+        Check((string)autoPlay.Arguments("save")["goals"]=="1502=60 1501=50","未保留角色顺序");
+        Press("清空目标");
+        Check((string)autoPlay.Arguments("plan")["goals"]=="","清空后仍有角色");
+        Press("导入角色养成");
+        ShowAutoPlay(JsonSerializer.SerializeToElement(new{type="result",mode="plan",approval="approved",
+            energy=240,stamina=13,planned_rounds=4,planned_copies=8,planned_energy=240,message="已生成计划。",
+            summary="艾什莉  Lv.50 → 60\n侦探  Lv.40 → 50\n\n普通历练最多可领取 8 份，优先补足突破材料。奖励到账后重新计算。\n\n可购地产 2 处。先收取证券和情报收益，完成续派后购买。"}));
+        Navigate("settings");Navigate("auto_play");
+        Check(Action("执行一轮").IsEnabled && Action("持续托管").IsEnabled &&
+            (string)autoPlay.Arguments("continuous")["approval"]=="approved","切页丢失计划");
+        await save("auto-play-plan");
+        var width=Width;
+        Width=MinWidth;
+        await save("auto-play-compact");
+        Field<TextBox>("保留精力").Text="30";
+        Check(!Action("执行一轮").IsEnabled && !Action("持续托管").IsEnabled && (int)autoPlay.Arguments("plan")["reserve_energy"]==30,
+            "改动后仍可执行旧计划");
+        var select=Field<ComboBox>("空闲行程分配");
+        autoPlay.Coffee="3";autoPlay.Vine="1";
+        select.SelectedIndex=3;
+        var off=autoPlay.Arguments("plan");
+        Check((int)off["coffee_min"]==0 && (int)off["vine_min"]==0,"已关闭游戏仍会消费行程");
+        select.SelectedIndex=0;
+        Width=width;
+        Press("关卡历练");
+        var category=Field<ComboBox>("历练分类");
+        var stage=Field<ComboBox>("历练关卡");
+        Check(!stage.IsEnabled && !category.Items.Contains(TrainingCatalog.CaseReview),"自动分配或重案过滤错误");
+        category.SelectedItem="日常筹备";
+        stage.SelectedItem="资金筹集";
+        category.SelectedIndex=0;
+        Check(autoPlay.Arguments("plan")["stage"] is "" && !stage.IsEnabled,"切回自动分配后仍有固定关卡");
+        category.SelectedItem="日常筹备";
+        stage.SelectedItem="资金筹集";
+        Field<ComboBox>("难度").SelectedIndex=6;
+        Field<ComboBox>("奖励倍率").SelectedIndex=0;
+        Field<TextBox>("目标奖励份数").Text="-1";
+        Check(InvalidPlan(),"允许负数奖励份数");
+        Field<TextBox>("目标奖励份数").Text="5";
+        Field<TextBox>("精力上限").Text="10000";
+        Check(InvalidPlan(),"允许超出范围的精力上限");
+        Field<TextBox>("精力上限").Text="180";
+        var skill=Field<CheckBox>("使用技能 E");
+        skill.IsChecked=false;
+        skill.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await save("auto-play-training");
+        Press("材料采集");
+        Field<TextBox>("可回收白砂").Text="1.2";
+        Check(InvalidPlan(),"允许非整数采集数量");
+        int quantity=1;
+        foreach(var item in MaterialKinds)Field<TextBox>(item.Title).Text=(quantity++).ToString();
+        await save("auto-play-gather");
+        var saved=autoPlay.Arguments("save");
+        Check(saved["category"] is "日常筹备" && saved["stage"] is "资金筹集" && saved["difficulty"] is 6 &&
+            saved["multiplier"] is 1 && saved["auto_skill"] is false && saved["auto_ultimate"] is true &&
+            saved["target"] is 5 && saved["max_energy"] is 180 && saved["mistletoe"] is 1 &&
+            saved["sand"] is 2 && saved["core"] is 3 && saved["snail"] is 4,"历练或采集设置未进入保存请求");
+        ShowAutoPlay(JsonSerializer.SerializeToElement(new{type="result",mode="inspect",inspection="after",
+            roles,saved,energy=240,stamina=13,message="已读取当前账号。"}));
+        bool SameSettings(string mode)
+        {
+            var request=autoPlay.Arguments(mode);
+            return saved.All(p=>p.Key is "inspection" or "mode" || Equals(request[p.Key],p.Value));
+        }
+        Check(SameSettings("plan"),"读取后计划参数与保存内容不符");
+        void Plan()=>ShowAutoPlay(JsonSerializer.SerializeToElement(new{type="result",mode="plan",approval="batch",
+            energy=240,stamina=13,planned_rounds=5,planned_copies=5,planned_energy=150,message="已生成计划。",
+            summary="艾什莉  Lv.50 → 60\n侦探  Lv.40 → 50\n\n只刷资金筹集 · 六阶，保留 30 精力。\n\n目标采集金枝槲寄生 1 个、可回收白砂 2 个、短效电激核心 3 个、小罐螺 4 个。"}));
+        Plan();
+        Press("关卡历练");
+        var args=autoPlay.Arguments("continuous");
+        var prompt=AutoResourceConfirmation(args);
+        Check(Action("持续托管").IsEnabled && SameSettings("continuous") && SameSettings("execute") &&
+            prompt.Contains("资金筹集") && prompt.Contains("六阶") && prompt.Contains("180 精力") &&
+            prompt.Contains("5 场 · 5 份 · 150 精力") && prompt.Contains("小罐螺 ×4") && !prompt.Contains("使用技能 E"),
+            "确认内容或执行参数与计划不符");
+        await save("auto-play-batch");
+        Field<TextBox>("精力上限").Text="181";
+        Check(!Action("执行一轮").IsEnabled,"改动历练预算后仍可启动");
+        Field<TextBox>("精力上限").Text="180";
+        Plan();
+        Press("材料采集");
+        Field<TextBox>("小罐螺").Text="0";
+        Check(!Action("持续托管").IsEnabled,"改动采集目标后仍可启动");
+        Field<TextBox>("小罐螺").Text="4";
+        Plan();
+        Width=MinWidth;
+        autoPlay.Inspection="";
+        work.Begin("auto_play","自动玩游戏",args,"开始托管");
+        SetBusy(true,true);
+        Navigate("home");
+        OnProgress("auto_play",JsonSerializer.SerializeToElement(new{type="progress",task="auto_play",run_id=work.RunId,seq=1,
+            phase="waiting",step="auto_play",energy=90,stamina=2,energy_spent=150,stamina_spent=13,coffee_claims=2,
+            training_rounds=4,training_copies=4,run_energy_spent=120,collected_mistletoe=1,collected_sand=2,collected_snail=0,
+            vine_claims=1,vine_copies=1,purchases=3,securities_spent=100,coins_spent=10,
+            summary="本次历练 4 场 4 份 · 已用 120 精力\n艾什莉已达到 60 级。侦探还缺突破材料。\n已购 3 处地产。",message="本轮结束，等待资源恢复或新奖励。"}));
+        await save("auto-play-wait");
+        Check(work.Active && Stop.IsEnabled && work.AutoPlay.Number("purchases")==3 &&
+            Crumb.Text.EndsWith("自动游戏    ›    自动玩游戏"),"等待期间丢失分组、收支或停止入口");
+        Width=width;
+        Navigate("auto_play");
+        Check(actions.All(b=>!b.IsEnabled) && autoPlay.Roles.Count(g=>g.Enabled)==2,"运行中丢失设置或允许提交");
+        Navigate("home");
+        await save("auto-play-today");
+        Check(work.StateText=="等待恢复" && work.AutoPlay.Number("energy_spent")==150 &&
+            Find<TextBlock>(Body).Count(t=>t.Text.Contains("本次历练 4 场 4 份 · 已用 120 精力"))==1 &&
+            Find<TextBlock>(Body).Any(t=>t.Text=="今日已采集 金枝槲寄生 ×1、可回收白砂 ×2"),"切页丢失托管进度");
+        work.RequestStop();
+        work.Accept(JsonSerializer.SerializeToElement(new{type="stopped",run_id=work.RunId,seq=2,message="已停止。"}));
+        SetBusy(false,false);
+        Navigate("home");
+        Check(work.State==RunState.Stopped && !Stop.IsEnabled && work.AutoPlay.Number("vine_claims")==1,"停止后丢失进度");
+        await save("auto-play-stopped");
+        work.Begin("auto_play","自动玩游戏",args,"正在开始托管");
+        SetBusy(true,true);
+        work.Accept(JsonSerializer.SerializeToElement(new{type="error",run_id=work.RunId,seq=1,
+            needs_review=true,message="购地扣款或产权尚未确认。"}));
+        SetBusy(false,false);
+        Navigate("home");
+        Check(work.NeedsReview && work.AutoPlay.ValueKind==JsonValueKind.Undefined,"未核对时继承旧计划收支");
+        await save("auto-play-interrupted");
+        work.Dismiss();
+        DismissNotice_Click(DismissNotice,new RoutedEventArgs());
+        Navigate("auto_play");
+        ShowAutoPlay(JsonSerializer.SerializeToElement(new{type="result",mode="inspect",inspection="other",
+            roles,pending_tasks=new[]{"角色养成"},can_reconcile=false,message="单项任务待核对。"}));
+        Check(!Action("查看计划").IsEnabled && !Action("执行一轮").IsEnabled &&
+            Action("我已核对，解除暂停").Visibility==Visibility.Collapsed,"不应在此解除其他任务的待核对记录");
+        ShowAutoPlay(JsonSerializer.SerializeToElement(new{type="result",mode="inspect",inspection="new",
+            roles,saved=new{goals="1502=60",games="coffee",buy_property=false,coffee_min=2},pending=true,can_reconcile=true,
+            message="购地扣费待核对。"}));
+        Check(!Action("执行一轮").IsEnabled && !Action("保存设置").IsEnabled && Action("我已核对，解除暂停").IsEnabled
+            && !autoPlay.Purchase && autoPlay.Coffee=="2" && autoPlay.Games=="coffee","未保护待核对记录");
+        await save("auto-play-review");
+        InvalidateAutoPlay();
+        Check(autoPlay.Inspection=="" && !Action("查看计划").IsEnabled,"连接变化后旧计划仍有效");
+        DismissNotice_Click(DismissNotice,new RoutedEventArgs());
     }
 
     async Task VerifyMarkers(Func<string,Task> save)
