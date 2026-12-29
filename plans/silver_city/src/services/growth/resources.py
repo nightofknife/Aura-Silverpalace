@@ -156,6 +156,8 @@ def _session(config, reader):
 
 
 class Supply:
+    on_resource = None
+
     def __init__(self, config, reader, source, targets, target_xp, preview):
         self.config, self.reader = config, reader
         self.source, self.targets, self.target_xp, self.preview = source, targets, target_xp, preview
@@ -200,7 +202,11 @@ class Supply:
         if missing or self.preview:
             return self.finish("navigation_missing" if missing else "preview")
         with _session(self.config, self.reader) as session:
-            result = collect(session, active)
+            events = {}
+            if self.on_resource:
+                events = dict(on_progress=lambda row: self.on_resource("materials", row, active),
+                              on_map=lambda row: self.on_resource("map", row, active))
+            result = collect(session, active, **events)
         self.details["collection"] = result
         return self.finish("completed" if not self.remaining(self.refresh())[0] else "route_incomplete")
 
@@ -249,7 +255,8 @@ class Supply:
             with _session(self.config, self.reader) as session:
                 # One copy at a time. Do not assume a drop rate or buy a second copy speculatively.
                 batch = run_training(session, category=stage.category, stage=stage.name,
-                                     difficulty=difficulty, target=1, reserve_energy=reserve)
+                                     difficulty=difficulty, target=1, reserve_energy=reserve,
+                                     **training_events(self, stage.name))
             if batch["reason"] == "insufficient_energy" and not batch["copies"]:
                 return self.finish("energy")
             last = batch["last"]
@@ -272,9 +279,15 @@ class Supply:
         return self.finish("completed")
 
 
+def training_events(run, stage):
+    if run.on_resource is None:
+        return {}
+    return {"progress": lambda row: run.on_resource("training", row, stage)}
+
+
 def run_growth_resources(config, source, targets=None, *, target_xp=0, preview=True, budget=None,
                          reserve_energy=0, difficulty=None, groups=None, max_hunts=12, max_reviews=0,
-                         reader=None, accept_ingredients=False, discover=False):
+                         reader=None, accept_ingredients=False, discover=False, on_resource=None):
     """targets means desired inventory increase. Energy budgets default to zero."""
     from ..background_window import SilverCityWindow
     from ..reward_query import GROUPS
@@ -310,6 +323,7 @@ def run_growth_resources(config, source, targets=None, *, target_xp=0, preview=T
     target = reader.target if reader is not None else SilverCityWindow.create(config.target)
     with target.operation():
         run = Supply(config, reader if reader is not None else Reader(target), source, targets, target_xp, preview)
+        run.on_resource = on_resource
         if source == "daily_rewards":
             return run.rewards([k for k in ("property_income", "daily", "battle_pass") if k in groups])
         if source == "collect_materials":

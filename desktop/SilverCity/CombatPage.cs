@@ -1,13 +1,12 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 
 namespace Aura.SilverCity;
 
 public partial class MainWindow
 {
-    bool currentFight, confirmingTraining;
+    bool currentFight;
     Action? updateCombatEstimate;
     FrameworkElement? combatForm;
     TextBox? rewardTarget;
@@ -40,7 +39,7 @@ public partial class MainWindow
 
     void CombatPage()
     {
-        PageTitle("自动战斗","保持游戏窗口失焦且未最小化。请先关闭游戏内的进攻辅助和辅助化解。");
+        PageTitle(currentFight?"当前战斗":"关卡历练",currentFight?"只接管当前一场战斗":"设置本次任务，开始前核对消耗");
         var catalog=worker.Training;
         if (catalog==null)
         {
@@ -49,33 +48,11 @@ public partial class MainWindow
             return;
         }
         readers.Clear();
-        var content=Col();
-        content.IsEnabled=!running;
-        combatForm=content;
-        Add(content);
-
-        Button Tab(string text,bool solo)
-        {
-            var tab=Click(text,()=>{
-                if (currentFight==solo) return;
-                currentFight=solo;
-                Navigate("combat");
-            });
-            if (currentFight==solo)
-            {
-                tab.Foreground=ColorOf(teal);
-                tab.Background=ColorOf("#DEEFE9");
-                tab.BorderBrush=ColorOf("#5C9A8D");
-                tab.FontWeight=FontWeights.Bold;
-            }
-            tab.Padding=new Thickness(10);
-            return tab;
-        }
-        content.Children.Add(Two(Tab("关卡历练",false),Tab("当前战斗",true)));
-        var section=Col(Txt(currentFight?"接手当前战斗":"历练设置",18,ink,true),
-            Space(Txt(currentFight?"先进入战斗再启动。使用当前角色，脱战或达到 5 分钟时停止。":
-                "从大世界出发，自动传送、寻路、战斗和领奖。未解锁所选难度时停止。",13,muted),6,0,0,18));
-        var start=Command(currentFight?"开始战斗":"开始历练",async ()=>{
+        var section=Col(SprigHeading(currentFight?"战斗设置":"任务设置"));
+        var estimate=Col(SprigHeading(currentFight?"接管范围":"执行预估"));
+        var estimatePanel=new DockPanel();
+        var start=Command(currentFight?"开始战斗":"核对并开始",async ()=>{
+            if(ExplainInvalidOrder())return;
             var args=ReadParameters();
             if (currentFight)
             {
@@ -83,51 +60,62 @@ public partial class MainWindow
                 return;
             }
             string cost=TrainingConfirmation(catalog,args);
-            confirmingTraining=true;
-            try
-            {
-                if (MessageBox.Show(this,cost+"\n\n确定开始历练？","确认精力消耗",MessageBoxButton.YesNo,
-                        MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
-            }
-            finally { confirmingTraining=false; }
-            await Run("training",args,confirmed:true);
+            var approval=ConfirmTask(cost+"\n\n确定开始历练？","确认精力消耗");
+            if(approval!=null)await Run("training",args,approved:approval);
         },true);
-        var switches=new UniformGrid {Rows=1,Columns=4};
-        var skill=skillBox=new CheckBox();
+        DockPanel.SetDock(start,Dock.Bottom);
+        estimatePanel.Children.Add(Space(start,24));
+        estimatePanel.Children.Add(estimate);
         bool allowSkill=true;
-        foreach (var (key,title) in new[] {("auto_parry","自动格挡"),("auto_dodge","自动闪避"),
-                                           ("auto_skill","技能 E"),("auto_ultimate","绝技 Q")})
+        var switches=Col();
+        foreach(var (key,title,note) in new[]{
+            ("auto_parry","自动格挡","黄光攻击优先尝试格挡"),
+            ("auto_dodge","自动闪避","躲避红光攻击和无法格挡的黄光攻击"),
+            ("auto_skill","使用技能 E","技能可用时允许释放"),
+            ("auto_ultimate","使用绝技 Q","绝技可用时允许释放")})
         {
-            var box=key=="auto_skill"?skill:new CheckBox();
-            box.Content=title;
-            box.IsChecked=inputs.GetValueOrDefault(key)!="False";
-            box.Click+=(_,_)=>inputs[key]=box.IsChecked.ToString()!;
+            var box=Toggle(title,note,inputs.GetValueOrDefault(key)!="False",v=>inputs[key]=v.ToString());
+            if(key=="auto_skill")skillBox=box;
             readers[key]=()=>box.IsChecked==true && (key!="auto_skill" || allowSkill);
-            switches.Children.Add(box);
+            if(switches.Children.Count>0)switches.Children.Add(new Border{Height=1,Background=ColorOf(Willow.Rule)});
+            switches.Children.Add(Space(box,8,0,0,8));
         }
-        const string ordinary="黄光优先格挡，无法格挡时闪避。红光只闪避。E 与 Q 共用 5 秒间隔。";
-        var actionsNote=Txt(ordinary,13,muted);
-        var note=Txt("仅操作本场战斗，不进本、不领奖。",13,muted);
+        var limitsNote=Txt("",14,muted);
+        var actionsNote=Txt("技能 E 与绝技 Q 共用 5 秒间隔。",13,muted);
         if (!currentFight)
-            AddTrainingControls(section,catalog,start,rule=>{
+        {
+            AddTrainingControls(section,estimate,catalog,start,rule=>{
                 // The weekly restriction never overwrites the saved combat preference.
                 allowSkill=rule.AutoSkill;
-                skill.IsEnabled=allowSkill;
-                skill.IsChecked=allowSkill && inputs.GetValueOrDefault("auto_skill")!="False";
-                actionsNote.Text=allowSkill?ordinary:"使用普攻和已勾选的绝技 Q。技能 E 已关闭，不开启游戏内辅助。";
-                note.Text=rule.Multiplier==1
-                    ? $"每周最多领取 {rule.Limit} 份，周奖励次数或精力不足时停止，不自动补充。"
-                    : "精力只够一份时领取 ×1，不足一份时停止。";
+                skillBox!.IsEnabled=allowSkill;
+                skillBox.IsChecked=allowSkill && inputs.GetValueOrDefault("auto_skill")!="False";
+                actionsNote.Text=allowSkill?"技能 E 与绝技 Q 共用 5 秒间隔。":"重案回顾仅使用普攻和已勾选的绝技 Q，技能 E 已禁用。";
+                limitsNote.Text=rule.Multiplier==1
+                    ? $"每周最多领取 {rule.Limit} 份。周奖励次数或精力不足时停止。"
+                    : "按奖励份数计费。优先双倍领取，只够一份时单领。精力不足时停止。";
             });
-        section.Children.Add(Space(new Border {Height=1,Background=ColorOf("#DFE8E5")},currentFight?0:19,0,0,17));
-        section.Children.Add(Txt("战斗动作",15,ink,true));
-        section.Children.Add(Space(switches,12));
-        section.Children.Add(Space(actionsNote,10));
-        section.Children.Add(Space(Pair(Space(note,right:12),start),22));
-        content.Children.Add(Space(Panel(section,padding:23),16));
+            section.Children.Add(Space(Divider(),11,0,0,8));
+            section.Children.Add(SectionHeading("战斗选项"));
+        }
+        else
+        {
+            estimate.Children.Add(Space(Txt("仅限本场",27,teal,true),24));
+            estimate.Children.Add(CaptionValue("操作角色","当前角色"));
+            estimate.Children.Add(CaptionValue("最长持续","5 分钟"));
+            estimate.Children.Add(CaptionValue("自动领奖","关闭"));
+            limitsNote.Text="进入战斗后再开始。脱战或达到时间上限时停止，不会进入下一场。";
+        }
+        estimate.Children.Add(Space(limitsNote,21));
+        section.Children.Add(Space(switches,5));
+        section.Children.Add(Space(actionsNote,4));
+        section.Children.Add(Space(Info((currentFight?"":"从大世界出发，自动传送、寻路、战斗和领奖。未解锁时停止，不自动降阶或补充精力。")+
+            "请关闭游戏内的进攻辅助和辅助化解，保持游戏窗口失焦且未最小化。"),12));
+        combatForm=Split(Panel(section,padding:25),Panel(estimatePanel,Willow.Wash),breakpoint:862);
+        combatForm.IsEnabled=!running;
+        Add(combatForm);
     }
 
-    void AddTrainingControls(StackPanel form,TrainingCatalog catalog,Button start,Action<TrainingRule> applyRule)
+    void AddTrainingControls(StackPanel form,StackPanel estimate,TrainingCatalog catalog,Button start,Action<TrainingRule> applyRule)
     {
         var categories=catalog.Categories.Keys.ToArray();
         var category=categoryBox=new ComboBox {ItemsSource=categories};
@@ -140,21 +128,15 @@ public partial class MainWindow
         readers["category"]=()=>Category();
         readers["stage"]=()=>(string)stage.SelectedItem;
         readers["difficulty"]=()=>level.SelectedIndex+1;
-        var selectors=new Grid();
-        void Field(string label,ComboBox editor,double weight,int margin)
+        FrameworkElement Field(string label,ComboBox editor)
         {
             AutomationProperties.SetName(editor,label);
-            var cell=Space(Col(Txt(label,13,ink,true),Space(editor,7)),right:margin);
-            Grid.SetColumn(cell,selectors.ColumnDefinitions.Count);
-            selectors.ColumnDefinitions.Add(new(){Width=new GridLength(weight,GridUnitType.Star)});
-            selectors.Children.Add(cell);
+            editor.MinHeight=39;
+            return Col(Txt(label,13,ink,true),Space(editor,7));
         }
-        Field("分类",category,1,16);
-        Field("关卡",stage,1.25,16);
-        Field("难度",level,.75,0);
-        form.Children.Add(selectors);
+        form.Children.Add(Space(Two(Field("分类",category),Field("关卡",stage)),16));
 
-        var amount=rewardTarget=new TextBox {Width=78,
+        var amount=rewardTarget=new TextBox {MinWidth=70,MinHeight=39,
             TextAlignment=TextAlignment.Center,FontSize=16,MaxLength=10};
         AutomationProperties.SetName(amount,"目标奖励份数");
         bool Read(out int value) => int.TryParse(amount.Text.Trim(),out value) && value>0 && value<=rule.Limit;
@@ -166,7 +148,7 @@ public partial class MainWindow
                 int next=int.TryParse(amount.Text.Trim(),out var n)?(int)Math.Clamp((long)n+delta,1,rule.Limit):1;
                 amount.Text=next.ToString();
             });
-            b.Width=b.Height=36;
+            b.Width=b.Height=39;
             b.Padding=new Thickness(0);
             b.FontSize=19;
             AutomationProperties.SetName(b,delta<0?"减少一份":"增加一份");
@@ -174,14 +156,29 @@ public partial class MainWindow
         }
         var minus=Step(-1);
         var plus=Step(1);
-        var quantity=Col(Txt("目标奖励份数",13,ink,true),Space(Row(minus,Space(amount,left:6,right:6),plus),7));
-        var energy=Txt("",16,teal,true);
-        var plan=Txt("",13,muted);
-        var estimate=Panel(Col(energy,Space(plan,4)),"#EDF6F2",13);
-        var quantityRow=new DockPanel();
-        quantityRow.Children.Add(Space(quantity,right:22));
-        quantityRow.Children.Add(estimate);
-        form.Children.Add(Space(quantityRow,18));
+        var counter=new DockPanel();
+        DockPanel.SetDock(plus,Dock.Right);
+        counter.Children.Add(minus);counter.Children.Add(plus);counter.Children.Add(Space(amount,left:6,right:6));
+        var quantity=Col(Txt("目标奖励份数",13,ink,true),Space(counter,7));
+        form.Children.Add(Space(Two(Field("难度",level),quantity),13));
+        var energy=Txt("",30,teal,true);
+        var selection=Txt("",14,muted);
+        estimate.Children.Add(Space(energy,23));
+        estimate.Children.Add(Space(selection,7,0,0,20));
+        TextBlock Value(string label)
+        {
+            var t=Txt("",14,ink,true);
+            t.MaxWidth=174;
+            var line=new Border{Child=Pair(Txt(label,14,muted),t),Padding=new(0,11,0,11),
+                BorderBrush=ColorOf(Willow.Rule),BorderThickness=new(0,1,0,0)};
+            estimate.Children.Add(line);
+            return t;
+        }
+        var times=Value("预计场次");
+        var copies=Value("奖励份数");
+        var order=Value("领取顺序");
+        var price=Value("单份费用");
+        void UpdateSelection()=>selection.Text=$"{stage.SelectedItem}  ·  {level.SelectedItem}";
         void UpdateEstimate()
         {
             inputs[Setting("rewardTarget")]=amount.Text;
@@ -189,12 +186,17 @@ public partial class MainWindow
             minus.IsEnabled=!valid || n>1;
             plus.IsEnabled=n<rule.Limit;
             start.IsEnabled=!busy && valid;
-            amount.BorderBrush=ColorOf(valid?"#C4D5D0":"#A03F32");
-            energy.Foreground=ColorOf(valid?teal:"#A03F32");
-            energy.Text=valid?$"预计消耗 {(long)n*rule.Price} 精力":Invalid();
-            plan.Text=rule.Multiplier==1
-                ? (valid?$"共 {RewardPlan(n,rule)}，":"")+$"每份 {rule.Price} 精力。"
-                : valid?$"共 {RewardPlan(n,rule)}":$"每份消耗 {rule.Price} 精力，优先领取 ×2。";
+            amount.BorderBrush=ColorOf(valid?Willow.Rule:Willow.Wine);
+            energy.Foreground=ColorOf(valid?teal:Willow.Wine);
+            long cost=(long)n*rule.Price;
+            energy.FontSize=!valid?16:cost>999999?22:30;
+            energy.Text=valid?$"{cost} 精力":Invalid();
+            times.Text=valid?$"{((long)n+rule.Multiplier-1)/rule.Multiplier} 场":"—";
+            copies.Text=valid?$"{n} 份":"—";
+            order.Text=!valid?"—":rule.Multiplier==1||n==1?"每场 ×1":
+                n%2==0?"每场 ×2":n==3?"×2、×1":$"×2 共 {n/2} 场，最后 ×1";
+            price.Text=$"{rule.Price} 精力";
+            UpdateSelection();
         }
         void LoadStages()
         {
@@ -211,8 +213,8 @@ public partial class MainWindow
             UpdateEstimate();
         }
         category.SelectionChanged+=(_,_)=>{if(category.SelectedIndex>=0)LoadStages();};
-        level.SelectionChanged+=(_,_)=>{if(level.SelectedIndex>=0) inputs[Setting("tier")]=(string)level.SelectedItem;};
-        stage.SelectionChanged+=(_,_)=>{if(stage.SelectedIndex>=0) inputs["stage-"+Category()]=(string)stage.SelectedItem;};
+        level.SelectionChanged+=(_,_)=>{if(level.SelectedIndex>=0) inputs[Setting("tier")]=(string)level.SelectedItem;UpdateSelection();};
+        stage.SelectionChanged+=(_,_)=>{if(stage.SelectedIndex>=0) inputs["stage-"+Category()]=(string)stage.SelectedItem;UpdateSelection();};
         amount.TextChanged+=(_,_)=>UpdateEstimate();
         updateCombatEstimate=UpdateEstimate;
         LoadStages();

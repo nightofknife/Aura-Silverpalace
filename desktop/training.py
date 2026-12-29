@@ -1,10 +1,9 @@
 """Portable desktop entry points for manual combat and paid world training."""
 from contextlib import closing
-from pathlib import Path
-import sys
 
 from plans.silver_city.src.services.bridge_adapter_service import SilverCityBridgeAdapter
 from plans.silver_city.src.services.background_window import SilverCityWindow
+from plans.silver_city.src.services.runtime_paths import navigation_node as node_binary
 from plans.silver_city.src.services import case_review_query as review
 from plans.silver_city.src.services.combat import SoloOptions, run_combat
 from plans.silver_city.src.services.daily_preparation import interaction_goal, run_training
@@ -55,15 +54,6 @@ def validate(command, args, confirmed):
     return {**{k: args[k] for k in fields}, "options": SoloOptions(**switches)}
 
 
-def node_binary():
-    if not getattr(sys, "frozen", False):
-        return "node"
-    binary = Path(sys._MEIPASS) / "navigation/node.exe"
-    if not binary.is_file():
-        raise RuntimeError("缺少寻路运行库，请完整解压助手。")
-    return str(binary)
-
-
 def verify():
     """Offline route check, including the model and the packaged Node worker."""
     from plans.aura_base.src.platform.windows.wgc_session import PersistentWgcSession
@@ -96,6 +86,13 @@ def progress(event):
               "planning": "加载寻路地图", "travel": "传送至入口", "entrance": "确认关卡与难度",
               "battle": "自动战斗中", "reward": f"返回互动点领取 ×{multiplier} 奖励"}
     return f"第 {number} 场  ·  {status[phase]}  ·  已领 {copies}/{target} 份"
+
+
+def snapshot(event):
+    """Forward only the numeric batch state and the original phase."""
+    fields = ("target", "rounds", "copies", "energy_spent", "multiplier")
+    return dict(phase=event["phase"], message=progress(event),
+                training=dict({key: event[key] for key in fields}, price=event.get("price", PRICE)))
 
 
 def _current_fight(cfg, options):
@@ -139,7 +136,7 @@ def execute(command, cfg, pid, args, notify):
                 raise RuntimeError("请让游戏保持失焦且未最小化。")
 
         check_window()
-        result = run_training(session, **args, node=node_binary(), progress=lambda e: notify(progress(e)))
+        result = run_training(session, **args, node=node_binary(), progress=notify)
         text = {"insufficient_energy": "精力不足，已停止",
                 "weekly_limit": "本周可领取次数已用完，已停止"}.get(result["reason"], "历练完成")
         return dict(**result, message=text+"  ·  {rounds} 场  ·  已领 {copies}/{target} 份  ·  消耗 {energy_spent} 精力".format(**result))

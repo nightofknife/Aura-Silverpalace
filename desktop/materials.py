@@ -5,7 +5,7 @@ import json
 from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from plans.silver_city.src.services import material_collection as collection
 from plans.silver_city.src.services.bridge_adapter_service import SilverCityBridgeAdapter
-from desktop import training
+from desktop import training, route_map
 
 
 STAGES = {"preview": "仅检查，未执行采集", "start": "开始采集", "planning": "规划路线",
@@ -70,8 +70,9 @@ def _row(data, preview):
 
 class Run:
     """Keep a per-request copy of confirmed counts through cancellation and cleanup."""
-    def __init__(self, send):
+    def __init__(self, send, *, map_enabled=False):
         self.send = send
+        self.route = route_map.RouteStream(send) if map_enabled else None
         self.preview = False
         self.targets = {}
         self.last = {}
@@ -91,6 +92,9 @@ class Run:
             heading += " · " + REASONS[reason]
         self.last = dict(complete=complete, preview=self.preview, stage=stage, materials=rows,
                          item=item, point_id=report.get("point_id"), reason=reason)
+        if self.route is not None and not self.preview:
+            self.last["map"] = self.route.observe(report)
+            self.last["material_key"] = next((k for k,v in collection.FIELDS.items() if v==item), "")
         return self.display(heading, item)
 
     def display(self, heading, active=None):
@@ -127,8 +131,9 @@ class Run:
             else:
                 if target.is_foreground() or target.is_minimized():
                     raise RuntimeError("请让游戏保持失焦且未最小化。")
+                options = {"on_map": self.route} if self.route else {}
                 report = collection.collect(session, self.targets, node=training.node_binary(),
-                                            on_progress=self.progress)
+                                            on_progress=self.progress, **options)
             result = self.snapshot(report)
             _checkpoint()
             return result

@@ -2,16 +2,16 @@
 from collections import Counter
 from hashlib import sha256
 import json
-from pathlib import Path
 from time import monotonic, sleep
 
+from .runtime_paths import cache_dir
 from . import convert_materials_query as query
 from .convert_materials_query import MENU, PRODUCTS, SOURCE, TRACKED, source_for
 from .growth.skills import BASE_BOOKS, STORY
 from .growth.reader import Reader
 from .world_menu import WorldMenu
 
-PENDING = Path(__file__).resolve().parents[2] / "data/cache/convert_materials"
+PENDING = cache_dir("convert_materials")
 
 
 def _counts(data, *, budget=False):

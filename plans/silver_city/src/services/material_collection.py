@@ -306,6 +306,7 @@ class _PickupReceived(Exception):
 
 class MaterialRun:
     on_progress = None
+    on_map = None
     latest = None
     edge_position = None
     moved = False
@@ -373,7 +374,10 @@ class MaterialRun:
         self.moved = True
         blocked = None
         try:
-            self.navigator.travel(trip, start)
+            if self.on_map is None:
+                self.navigator.travel(trip, start)
+            else:
+                self.navigator.travel(trip, start, on_event=self.on_map)
         except _PickupReceived:
             return "picked"
         except TargetRuntimeError as exc:
@@ -421,7 +425,8 @@ class MaterialRun:
         return Grab(self.guard, point, now.pawn).run(self.session)
 
 
-def collect(session, targets, *, navigation_data=None, public_host_pid=None, node=None, on_progress=None):
+def collect(session, targets, *, navigation_data=None, public_host_pid=None, node=None, on_progress=None,
+            on_map=None):
     """Use one verified public host and one fixed walker throughout this harvest."""
     points = selected_points(targets)
     with session.target.operation(), background_movement.stop_channel(session.target) as stop:
@@ -433,8 +438,15 @@ def collect(session, targets, *, navigation_data=None, public_host_pid=None, nod
                 options["node"] = node
             with FastestPlanner(actor=FixedWalker(), **options) as nav:
                 run = MaterialRun(session, nav, guard, points, targets, public_host_pid)
-                run.on_progress = on_progress
-                return harvest(points, targets, run.scan, run.visit, on_progress=on_progress,
+                run.on_map = on_map
+
+                def publish(report):
+                    if on_map is not None and run.latest is not None:
+                        report = dict(report, player_cm=run.latest.position)
+                    on_progress(report)
+
+                run.on_progress = publish if on_progress else None
+                return harvest(points, targets, run.scan, run.visit, on_progress=run.on_progress,
                                last_confirmed=lambda: run.latest)
         finally:
             session.release_all()

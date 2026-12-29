@@ -132,7 +132,16 @@ public partial class MainWindow
             row.Count.Opacity=row.Selected ? 1 : .5;
         }
         materialCheck.IsEnabled=materialStart.IsEnabled=!busy && selected.Length>0 && invalid==null;
-        materialRefill.IsEnabled=!busy && materialRows.Any(r=>r.Refill!=null);
+        materialRefill.IsEnabled=!busy && !materialSessionChanged && materialRows.Any(r=>r.Refill!=null);
+    }
+
+    bool materialSessionChanged;
+    void InvalidateMaterialRefill()
+    {
+        if(materialRows.All(row=>row.Requested==null))return;
+        materialSessionChanged=true;
+        materialRefill.IsEnabled=false;
+        SetMaterialMessage("连接已变化。已保留上次确认值，请先重新检查背包并设置新目标。",true);
     }
 
     void FillMaterialShortages()
@@ -150,9 +159,10 @@ public partial class MainWindow
 
     async Task StartMaterials(bool preview)
     {
-        if (busy || closing || !materialStart.IsEnabled) return;
+        if (busy || closing || inspecting || !materialStart.IsEnabled || ExplainInvalidOrder()) return;
         var args=ReadParameters();
         args["preview"]=materialPreview=preview;
+        materialSessionChanged=false;
         materialGainLabel.Text="本次新增";
         foreach (var row in materialRows) row.Begin();
         SetMaterialMessage(preview ? "正在检查可采点位和背包数量…" : "正在确认角色位置和可采点位…");
@@ -175,7 +185,7 @@ public partial class MainWindow
 
     void MaterialsPage()
     {
-        PageTitle("收集材料","在大世界中采集可再生材料。游戏窗口需失焦且未最小化，按 Esc 可停止。");
+        PageTitle("材料采集","从大世界开始 · 游戏窗口失焦且未最小化");
         if (materialForm==null)
         {
             materialCheck=Click("只检查",async ()=>await StartMaterials(true));
@@ -183,7 +193,7 @@ public partial class MainWindow
             materialRefill=Click("填入补采缺口",FillMaterialShortages);
             materialRefill.HorizontalAlignment=HorizontalAlignment.Left;
             materialRefill.ToolTip="按上次已确认的缺口调整勾选和数量，不会自动启动。";
-            var table=Col(Pair(Txt("采集目标",17,ink,true),materialSelection),
+            var table=Col(Pair(SprigHeading("采集目标"),materialSelection),
                 Space(Txt("目标是本次至少新增的数量，允许多捡。填 0 会尝试采完该材料的全部可达点位。",13,muted),6),
                 Space(MaterialGrid(Txt("材料",12,muted),Txt("目标新增",12,muted),Txt("可采点",12,muted),
                                    materialGainLabel,Txt("进度",12,muted)),20,0,0,5));
@@ -196,12 +206,12 @@ public partial class MainWindow
                 row.Count.GotKeyboardFocus+=(_,_)=>row.Count.SelectAll();
                 var line=MaterialGrid(row.Choice,Space(row.Count,right:16),row.Available,
                                       Col(row.Gain,row.Inventory),row.Status);
-                table.Children.Add(new Border {Child=line,BorderBrush=ColorOf("#E6EEEB"),
+                table.Children.Add(new Border {Child=line,BorderBrush=ColorOf(Willow.Rule),
                     BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(0,10,0,10)});
             }
             table.Children.Add(Space(materialValidation,3,0,0,10));
             table.Children.Add(Pair(materialRefill,Row(materialCheck,Space(materialStart,left:10))));
-            materialForm=Col(Panel(table),Space(Panel(materialStatus,"#E7F1ED",15),14),
+            materialForm=Col(Panel(table),Space(Panel(materialStatus,Willow.Wash,16),14),
                 Space(Txt("只检查不会移动角色。可采点位仍需寻路确认，采集进度以背包实际新增为准。",13,muted),12));
         }
         foreach (var row in materialRows)

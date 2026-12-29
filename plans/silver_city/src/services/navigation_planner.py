@@ -39,6 +39,9 @@ class NavigationPlanner:
             raise FileNotFoundError(f"Missing navigation-index.json in {data}. Install the navigation data "
                                     "or build it following docs/research/pc-precision-navigation.md")
         self._data = data
+        if node == "node":
+            from .runtime_paths import navigation_node
+            node = navigation_node()
         self.node = node
         self._lock = Lock()
         self._process = subprocess.Popen(

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="261" height="54" viewBox="0 0 87 18" color="#976d2f" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round">
+    <defs>
+     <linearGradient id="metal" x1="0" y1="0" x2="1" y2=".7">
+      <stop stop-color="#876027"/><stop offset=".31" stop-color="#bd934b"/><stop offset=".54" stop-color="#9c7232"/><stop offset=".8" stop-color="#c6a65a"/><stop offset="1" stop-color="#895f23"/>
+     </linearGradient>
+     <path id="blade" fill="url(#metal)" stroke="none" fill-rule="evenodd" d="M0 0Q7-10 22-8Q14-7 10-3Q6 0 0 0ZM2-1Q7-5 15-7Q8-6 2-1Z"/>
+     <path id="bud" stroke="none" fill="url(#metal)" d="M0 0Q1-5 7-5L10-7L8-3Q6 1 0 0Z"/>
+     <path id="diamond" fill="currentColor" stroke="none" d="M-4 0Q-.5-.5 0-5Q.5-.5 4 0Q.5.5 0 5Q-.5.5-4 0Z"/>
+     <g id="petal"><path d="M0-1C-2-5-4-6 0-12C4-6 2-5 0-1Z" fill="#ecd396" stroke-width=".85"/><path d="M0-3V-7" stroke-width=".7"/></g>
+     <g id="bloom">
+       <use href="#petal" transform="rotate(0)"/><use href="#petal" transform="rotate(45)"/><use href="#petal" transform="rotate(90)"/><use href="#petal" transform="rotate(135)"/><use href="#petal" transform="rotate(180)"/><use href="#petal" transform="rotate(225)"/><use href="#petal" transform="rotate(270)"/><use href="#petal" transform="rotate(315)"/>
+       <circle r="3.2" stroke-width=".9" fill="#f8ecd1"/><circle r="1.45" fill="currentColor" stroke="none"/>
+     </g>
+    </defs>
+     <path d="M1 10H40C54 10 56 2 63 5Q66 6 65 9Q63 12 61 9M5 13Q35 14 45 10" stroke-width=".95"/>
+     <use href="#blade" transform="translate(33 9) rotate(5) scale(.81)"/>
+     <use href="#blade" transform="translate(44 11) rotate(-7) scale(.86 -.86)"/>
+     <use href="#blade" transform="translate(64 12) rotate(-3) scale(.9)"/>
+     <use href="#diamond" transform="translate(71 4) scale(.6)"/>
+     <circle r="1" cx="61" cy="14" fill="currentColor" stroke="none"/>
+    </svg>

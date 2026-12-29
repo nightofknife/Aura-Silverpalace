@@ -5,9 +5,14 @@ namespace Aura.SilverCity;
 static class JsonFields
 {
     public static string Text(this JsonElement item, string key) =>
-        item.TryGetProperty(key, out var v) ? v.ToString() : "";
+        item.ValueKind==JsonValueKind.Object && item.TryGetProperty(key, out var v) ? v.ToString() : "";
     public static bool Flag(this JsonElement item, string key) =>
-        item.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+        item.ValueKind==JsonValueKind.Object && item.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+    public static int? Number(this JsonElement item,string key) =>
+        item.ValueKind==JsonValueKind.Object && item.TryGetProperty(key,out var v) && v.ValueKind==JsonValueKind.Number
+        && v.TryGetInt32(out var number) ? number : null;
+    public static JsonElement Field(this JsonElement item,string key) =>
+        item.ValueKind==JsonValueKind.Object && item.TryGetProperty(key,out var v) ? v : default;
 }
 
 internal sealed record GameConnection(string Pid, string Version, string Reason, bool Ready, string Message)
