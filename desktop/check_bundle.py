@@ -18,10 +18,7 @@ def digest(stream):
 def verify_data(archive):
     files = [directory / name for directory, names in release.navigation_sources().items()
              for name in names]
-    files.extend(release.PLAN / name for name in (
-        "config.yaml", "tasks/coffee_workshop.yaml", "tasks/red_vine.yaml",
-        "tasks/daily_rewards.yaml", "tasks/collect_materials.yaml",
-        "src/services/red_vine/red_vine_joint.npz"))
+    files.extend(release.PLAN / name for name in release.PLAN_FILES)
     for path in files:
         entry = f"{release.NAME}/运行库/_internal/{path.relative_to(release.ROOT).as_posix()}"
         with (path.open("rb") if path.is_file() else gzip.open(str(path) + ".gz")) as src, \

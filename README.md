@@ -7,6 +7,7 @@
 | 路径 | 职责 |
 | --- | --- |
 | [桌面助手](desktop/README.md) | 在大世界页面检查和采集材料、领取日常奖励或启动自动战斗。关卡历练支持普通关卡和重案回顾。 |
+| [启动游戏](plans/silver_city/tasks/start_game.yaml) 和 [关闭游戏](plans/silver_city/tasks/close_game.yaml) | 后台启动并确认角色进入大世界。退出时关闭客户端、启动器并清理已核实的残留进程。 |
 | [角色养成](docs/pc-character-growth.md) | 通过 Aura 任务规划角色等级、突破和技能，按预算调用[养成资源任务](docs/pc-growth-resources.md)。默认只预览。 |
 | [日常奖励收取](docs/daily-rewards.md) | 检查或领取城市地产、城中漫游和侦探行令奖励。 |
 | [材料采集](plans/silver_city/tasks/collect_materials.yaml) | 多选可再生材料，按背包增量核对采集结果。 |
@@ -33,6 +34,17 @@
 白银之城使用 `runtime.provider: bridge`。[适配器](plans/silver_city/src/services/bridge_adapter_service.py) 在 Aura 进程中运行，通过 WGC 读取游戏画面，向游戏窗口投递按键，通过 Windows 无障碍接口调用按钮。目标进程、路径片段和窗口类见 [config.yaml](plans/silver_city/config.yaml)。
 
 [键鼠输入路径与接入点评估](docs/research/input-routing.md) 追踪了 1.0.0.17 版的界面控制器、原生输入中心和实际按键结果，附有[脚本调用位置与测量数据](docs/research/input-observations.json)。
+
+## 启动游戏和关闭游戏
+
+桌面版在「指定任务」中选择。命令行在管理员终端执行下方对应的一条命令。启动前请先运行配套的 AuraHost，保持账号已登录。关闭任务可以在客户端或宿主已退出时单独运行。命令行提交关闭任务会直接请求退出，请先保存进度。
+
+~~~powershell
+& .\.venv\Scripts\python.exe cli.py run silver_city tasks:start_game.yaml
+& .\.venv\Scripts\python.exe cli.py run silver_city tasks:close_game.yaml
+~~~
+
+启动任务最多等待 5 分钟。只有连续两次确认大世界主界面、地图和角色可控状态才返回 `world_ready`。关闭任务会退出官方启动器，按进程身份、安装路径和签名清理残留，保留常驻宿主。详见[桌面操作说明](desktop/README.md#启动游戏和关闭游戏)。
 
 ## Aura 任务适配器的支持范围
 

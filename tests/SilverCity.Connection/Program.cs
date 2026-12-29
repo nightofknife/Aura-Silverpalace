@@ -44,6 +44,16 @@ try
 }
 catch (OperationCanceledException) {cancelled=true;}
 Assert(cancelled,"Cancellation");
+var host = new HostStatus("ready","",new HostIdentity(4,2),Compatible:true);
+var waitingForGame = StartupInfo.Evaluate(host,[]);
+Assert(waitingForGame.Allows("start_game") && waitingForGame.Allows("close_game"),"No client");
+var early = StartupInfo.Evaluate(host,[new(10,1)]);
+Assert(!early.Allows("start_game") && early.Allows("close_game"),"Invalid startup order");
+var correct = StartupInfo.Evaluate(host,[new(10,3)]);
+Assert(correct.Allows("start_game") && correct.Allows("close_game"),"Reuse a running client");
+Assert(!correct.SameSession(StartupInfo.Evaluate(host,[new(10,4)])),"Recycled client PID");
+var multiple = StartupInfo.Evaluate(host,[new(10,3),new(12,4)]);
+Assert(!multiple.Allows("start_game") && !multiple.Allows("close_game"),"Multiple clients");
 Assert(!OfficialLauncher.IsOfficial(Environment.ProcessPath!),"Unrelated executable");
 if (OfficialLauncher.Locate() is string path)
 {

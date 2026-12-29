@@ -16,7 +16,7 @@ from plans.aura_base.src.platform.runtime_config import resolve_runtime_config
 from plans.silver_city.src.services.background_window import SilverCityWindow
 from plans.silver_city.src.services.coffee_modes import CoffeeTask
 from plans.silver_city.src.services.coffee_workshop import Workshop
-from plans.silver_city.src.services import daily_rewards
+from plans.silver_city.src.services import daily_rewards, game_lifecycle
 from plans.silver_city.src.services.info_controller import SilverInfoService
 from plans.silver_city.src.services.info_hook_backend import HookInfoController
 from plans.silver_city.src.services.red_vine.campaign import Campaign
@@ -48,7 +48,9 @@ FINISH = {
     "unfinished": "检测到未完成的存档，请选择「继续存档」", "completed": "本局已完成",
     "cost_changed": "费用发生变化，已停止", "progress_unconfirmed": "通关状态未确认，已停止",
 }
+GAME_TASKS = ("start_game", "close_game")
 TASKS = {"coffee": "coffee_workshop", "vine": "red_vine", "rewards": "daily_rewards",
+         **{name: name for name in GAME_TASKS},
          "materials": "collect_materials"}
 
 
@@ -80,6 +82,8 @@ def check_input(command, args, confirmed=False):
         if not valid:
             raise ValueError(f"参数 {key} 不在允许范围内。")
         result[key] = value
+    if command in GAME_TASKS:
+        return result
     if command == "materials":
         if not any(result[k] for k in materials.collection.FIELDS):
             raise ValueError("请选择至少一种材料。")
@@ -113,6 +117,10 @@ def probe():
 
 def self_check():
     cfg = config()
+    if getattr(sys, "frozen", False):
+        from comtypes.gen import UIAutomationClient
+        if not UIAutomationClient.IUIAutomation:
+            raise ValueError("缺少启动器控件接口。")
     if cfg.provider != "bridge" or not all(cfg.input.windows.get(key) is True for key in
                                            ("background_keyboard", "background_movement", "background_camera")):
         raise ValueError("游戏运行配置不完整。")
@@ -176,11 +184,43 @@ def vine_event(row):
         send("progress", message=f"本轮目标 {row['target']} 分")
 
 
+def _bound_process(req, key):
+    """Match the WPF snapshot even if Windows has already recycled its PID."""
+    import psutil
+    pid, ticks = req.get(key+"_pid"), req.get(key+"_started")
+    if type(pid) is not int or pid <= 0 or type(ticks) is not int:
+        raise ValueError("缺少有效的进程信息，请重新检查连接。")
+    try:
+        process = psutil.Process(pid)
+        # WPF sends UTC DateTime ticks. psutil reports floating-point Unix seconds.
+        if abs(process.create_time() - (ticks-621355968000000000)/10_000_000) <= .00001:
+            return process
+    except psutil.Error:
+        pass
+    raise ValueError("游戏或宿主实例已变化，请重新检查连接。")
+
+
+def _game_task(req):
+    def report(phase, message):
+        send("progress", phase=phase, message=message)
+
+    if req["command"] == "start_game":
+        host = _bound_process(req, "host")
+        game = _bound_process(req, "game") if req.get("game_pid") is not None else None
+        return game_lifecycle.start_game(config(), host=host, expected=game, progress=report)
+    if req.get("confirmed") is not True:
+        raise ValueError("请先确认关闭游戏和启动器。")
+    game = _bound_process(req, "game") if req.get("game_pid") is not None else None
+    return game_lifecycle.close_game(config(), expected=game, progress=report)
+
+
 def execute(req, *, material_run=None):
     command = req["command"]
     args = check_input(command, req.get("args", {}), req.get("confirmed"))
     if command == "check":
         return self_check()
+    if command in GAME_TASKS:
+        return _game_task(req)
     if command in ("combat", "training"):
         # The bound public host verifies the target. No legacy status gate.
         return training.execute(command, config(), None, args, lambda msg: send("progress", message=msg))
@@ -247,6 +287,8 @@ def run_one(req, stop):
                 return "result", result
             return "result", execute(req)
     except asyncio.CancelledError:
+        if req["command"] in GAME_TASKS:
+            return "stopped", dict(message="已停止等待，已发出的启动或退出请求不会撤销。")
         if gathering:
             return "stopped", gathering.interrupted("已停止，请核对最近一次入包情况。")
         return "stopped", dict(message="已停止。请核对游戏当前页面及结算状态。")
@@ -296,7 +338,7 @@ def serve():
             active = None
             send(kind, **payload)
 
-    send("ready", stages=sorted(ROOMS), training=training.catalog())
+    send("ready", stages=sorted(ROOMS), training=training.catalog(), capabilities=["game_lifecycle"])
     try:
         for line in sys.stdin:
             req = json.loads(line)
