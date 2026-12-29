@@ -23,6 +23,8 @@ sealed class Options
     public bool OpenAfterRefresh { get; set; } = true;
     public string Map3D { get; set; } = "";
     public string LastGoal { get; set; } = "";
+    public Dictionary<string,bool> RewardEnabled { get; set; } = new();
+    public Dictionary<string,string> RewardOrder { get; set; } = new();
 }
 
 public partial class MainWindow : Window

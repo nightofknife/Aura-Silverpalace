@@ -1,5 +1,5 @@
 """Offline model, UI and dispatch tests. No game process or window is opened."""
-from itertools import count
+from itertools import count, permutations
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -21,14 +21,30 @@ def test_task_and_desktop_defaults():
     assert task["meta"]["title"] == "日常奖励收取"
     assert task["steps"]["collect"]["action"] == "daily_rewards"
     validate = InputValidator(None).validate_inputs_against_meta
-    defaults = dict(daily=True, battle_pass=True, property_income=True, preview=False)
+    defaults = dict(daily=True, battle_pass=True, property_income=True, preview=False, buy_property=True,
+                    income=True, dispatch=True, mission=True, tier=True, events=True, levels=True,
+                    group_order="property_income,daily,battle_pass", property_order="income,dispatch,buy_property",
+                    daily_order="mission,tier", battle_pass_order="events,levels")
     assert validate(task["meta"]["inputs"], {}) == (True, defaults)
-    assert worker.check_input("rewards", {}) == defaults
+    assert worker.check_input("rewards", {}, confirmed=True) == defaults
+    assert task["steps"]["collect"]["params"] == {k: "{{ inputs." + k + " }}" for k in defaults}
+    with pytest.raises(ValueError, match="确认"):
+        worker.check_input("rewards", {})
+    purchase = dict(daily=False, battle_pass=False, property_income=True, buy_property=True)
+    assert worker.check_input("rewards", purchase | {"preview": True})["buy_property"]
+    with pytest.raises(ValueError, match="购买地产"):
+        worker.check_input("rewards", purchase)
+    assert worker.check_input("rewards", purchase, confirmed=True)["buy_property"]
+    with pytest.raises(ValueError, match="至少开启"):
+        worker.check_input("rewards", purchase | {"property_income": False}, confirmed=True)
+    assert not worker.check_input("rewards", {"property_income": False})["property_income"]
+    assert list(rewards.reward_plan(property_income=False)) == ["daily", "battle_pass"]
+    assert list(rewards.reward_plan()) == ["property_income", "daily", "battle_pass"]
     for args in ({"daily": 1}, {"preview": "false"}, {"extra": True}, dict.fromkeys(q.GROUPS, False)):
         with pytest.raises(ValueError):
             worker.check_input("rewards", args)
     with pytest.raises(TargetRuntimeError):
-        rewards.selected_groups(False, False, False, True)
+        rewards.run_rewards(None, daily=False, battle_pass=False, property_income=False, preview=True)
 
 
 @pytest.mark.parametrize("group,raw", [
@@ -53,6 +69,7 @@ def test_rollover_or_unrelated_updates_are_not_receipts():
 
 _SCENE = """
 make_node=node
+make_controller=controller
 _SP.NetWork={GetPlayerUID=function()return 123 end}
 UE.USlateBlueprintLibrary.LocalToViewport=function(_,g,v)return {X=v.X,Y=v.Y+(g.y or 0)} end
 panel.kind='UMG_MainUIController_C'
@@ -156,6 +173,7 @@ function menu()
   wrap.Text_State=text('当前可领取')
   wrap.Text_CumulativeEarnings=text(tostring(income))
   wrap.Btn_Claim=widget(wrap,'Income_C','当前可领取',function()
+   if creditIncome then funds[6]=funds[6]+income end
    income=0 intel=0 house.LastClaimTime=os.time()
   end)
   widget(panel,'Upgrade_C','升级',function()error('upgrade')end)
@@ -286,7 +304,8 @@ def test_manifest_loads_action_with_the_same_parameters(monkeypatch):
     monkeypatch.setattr(module, "resolve_runtime_config", lambda c: c)
     monkeypatch.setattr(module, "run_rewards", mock)
     assert getattr(module, action["function"])("cfg", preview=True, daily=False) == {"preview": True}
-    mock.assert_called_once_with("cfg", daily=False, battle_pass=True, property_income=True, preview=True)
+    defaults = {p["name"]: p["default"] for p in action["parameters"]}
+    mock.assert_called_once_with("cfg", **(defaults | {"daily": False, "preview": True}))
 
 
 def test_guide_resolves_daily_tab_by_module_and_localized_name(game):
@@ -459,8 +478,7 @@ def test_locked_pass_track_and_incomplete_event_are_skipped(game):
     game.keys.press_key.assert_not_called()
 
 
-def test_property_combined_receipt_cooldown_and_claim_order(game):
-    assert rewards.selected_groups(True, True, True, False) == ["property_income", "daily", "battle_pass"]
+def test_property_combined_receipt_and_cooldown(game):
     result = game.task.run(["property_income"], False)["groups"]["property_income"]
     assert result["receipts"] == [dict(action="property_income", decrease=810, intel_decrease=30)]
     game.lua.execute("income=88 intel=6")
@@ -508,12 +526,73 @@ def test_realty_waits_for_separate_intel_acknowledgement(game, monkeypatch):
     assert not game.writes and not game.keys.press_key.called
 
 
+@pytest.mark.parametrize("recover", [True, False])
+def test_income_invalid_model_after_click_never_repeats_claim(game, recover):
+    game.lua.execute("""
+    invalidReads=0
+    house.GetTotalCurrentIncome=function()
+     if house.LastClaimTime>0 and invalidReads<limit then
+      invalidReads=invalidReads+1 return -1
+     end
+     return income
+    end
+    """)
+    game.lua.globals().limit = 4 if recover else 1000
+    if recover:
+        report = game.task.run(["property_income"], False)["groups"]["property_income"]
+        assert report["receipts"] == [dict(action="property_income", decrease=810, intel_decrease=30)]
+        assert game.lua.globals().invalidReads == 4
+    else:
+        with pytest.raises(TargetRuntimeError) as error:
+            game.task.run(["property_income"], False)
+        assert error.value.code == "input_result_unknown"
+        assert error.value.detail["reason"] == "X/model"
+    assert game.lua.globals().clicks == 2  # Open realty once, press claim once.
+
+
+def test_income_model_before_click_is_still_strict(game):
+    game.lua.execute("house.GetTotalCurrentIncome=function()return -1 end")
+    with pytest.raises(TargetRuntimeError) as error:
+        game.task.run(["property_income"], False)
+    assert error.value.detail["reason"] == "X/model" and not game.writes
+
+
+@pytest.mark.parametrize("recover", [True, False])
+def test_pass_tab_animation_waits_only_on_read_probes(game, recover):
+    game.lua.execute("""
+    bp.events[1].claimed=false
+    for _,s in ipairs(bp.rewards[1].slots) do s.claimed=true end
+    badFrames=0
+    local base=UE.USlateBlueprintLibrary.LocalToViewport
+    UE.USlateBlueprintLibrary.LocalToViewport=function(world,g,v)
+     local point=base(world,g,v)
+     if g==claim and panel.UMG_Common_Top.WBP_Common_Title.Txt_System:GetText()=='纪事'
+      and badFrames<limit then
+       if v.X==0 then badFrames=badFrames+1 end
+       point.Y=point.Y+9999
+     end
+     return point
+    end
+    """)
+    game.lua.globals().limit = 3 if recover else 1000
+    if recover:
+        report = game.task.run(["battle_pass"], False)["groups"]["battle_pass"]
+        assert game.lua.globals().badFrames == 3
+        assert [row["action"] for row in report["receipts"]] == ["events"]
+        assert game.lua.globals().clicks == 2
+    else:
+        with pytest.raises(TargetRuntimeError) as error:
+            game.task.run(["battle_pass"], False)
+        assert error.value.code == "rewards_timeout" and error.value.detail["actual"] == "X/bounds"
+        assert game.lua.globals().clicks == 1  # Tab only.
+
+
 _DISPATCH_SCENE = """
 assignments={
  [11]={HouseID=11,DispatchState=3,StartDispatchTime=10,EndDispatchTime=20,DispatchedCharacterList={101,102}},
  [12]={HouseID=12,DispatchState=3,StartDispatchTime=10,EndDispatchTime=20,DispatchedCharacterList={103}},
  [13]={HouseID=13,DispatchState=2,StartDispatchTime=10,EndDispatchTime=10,DispatchedCharacterList={104}},
- [14]={HouseID=14,DispatchState=3,StartDispatchTime=10,EndDispatchTime=os.time()+300,DispatchedCharacterList={105}}}
+ [14]={HouseID=14,DispatchState=2,StartDispatchTime=10,EndDispatchTime=os.time()+300,DispatchedCharacterList={105}}}
 snapshot={}
 _SP.ModuleManager.CurrentModule.SubModules.House.SubSystems.HouseDispatch={
  GatAllDispatchInfoConst=function()return assignments end,
@@ -526,18 +605,29 @@ function menu()
  local enter=entry.OnClicked.Broadcast
  entry.OnClicked.Broadcast=function()
   enter()
-  widget(panel,'HouseDispatchClaim_C','一键领取派遣收益',function()
+  local e=make_node('UMG_RS_Btn_Deploy',panel)
+  panel.UMG_RS_Btn_Deploy=e
+  e.Text_ClaimTips=text('协助完成，可领取奖励')
+  e.Btn_Click=widget(e,'HouseDispatchClaim_C','协助完成，可领取奖励',function()
+   local report=make_node('report',layer,'UMG_RealtySystem_Popup_Settlement_V2_C',768)
+   local c=make_controller(report,52)
+   c.PatrolOverviewUIDataList={}
+   report.UMG_BattleResults_Title_Victory={Text_Title=text('协助报告')}
    for _,id in ipairs({11,12}) do
     snapshot[id]=assignments[id].DispatchedCharacterList
-    if not partial or id==11 then assignments[id].DispatchState=2 end
+    table.insert(c.PatrolOverviewUIDataList,{HouseID=id,HouseDispatchInfo=assignments[id]})
+    if not partial or id==11 then assignments[id]={HouseID=id,DispatchState=1} end
    end
    if changed then snapshot[11]={111,102} end
-   widget(panel,'HouseDispatchRepeat_C','再次派遣',function()
+   if mismatch then c.PatrolOverviewUIDataList[1].HouseID=99 end
+   report.Btn_1={Text_Info=text('一键协助')}
+   report.Btn_1.Btn_ClickArea=widget(report,'HouseDispatchRepeat_C','一键协助',function()
     for id,team in pairs(snapshot) do
      local v=assignments[id]
-     v.DispatchState=3 v.StartDispatchTime=os.time() v.EndDispatchTime=os.time()+43200
+     v.DispatchState=2 v.StartDispatchTime=os.time() v.EndDispatchTime=os.time()+43200
      v.DispatchedCharacterList=team
     end
+    report.vis=1
    end)
   end)
  end
@@ -570,13 +660,13 @@ def test_dispatch_repeat_once_with_same_teams(game, cooldown):
     assert not game.writes
 
 
-@pytest.mark.parametrize("flag", ["changed", "partial"])
+@pytest.mark.parametrize("flag", ["changed", "partial", "mismatch"])
 def test_dispatch_never_repeat_after_unconfirmed_claim_or_changed_team(game, flag):
     game.lua.execute(_DISPATCH_SCENE + flag + "=true house.LastClaimTime=os.time()")
     with pytest.raises(TargetRuntimeError) as error:
         game.task.run(["property_income"], False)
     report = error.value.detail["daily_rewards"]["groups"]["property_income"]
-    assert len(report["receipts"]) == int(flag == "changed")
+    assert len(report["receipts"]) == int(flag != "partial")
     assert game.lua.globals().clicks == 2
 
 
@@ -597,3 +687,304 @@ def test_unreadable_dispatch_does_not_disable_passive_income(game):
     report = game.task.run(["property_income"], False)["groups"]["property_income"]
     assert "派遣状态未知" in report["summary"]
     assert [r["action"] for r in report["receipts"]] == ["property_income"]
+
+
+_ESTATES = """
+local mods=_SP.ModuleManager.CurrentModule.SubModules
+local hm=mods.House
+funds={[6]=100,[17]=932912}
+local dt={P_HouseTable={},P_MoneyTable={[6]={MoneyType=6,ItemID=21000000},[17]={MoneyType=17,ItemID=21100008}}}
+_SP.DataManager={DataTableMap=dt}
+mods.PlayerDetailDataModule={GetItemCount=function(_,id)return funds[id==21000000 and 6 or 17] end}
+mods.Popup=mods.RealtySystem
+stock={}
+house.HouseData=stock
+local function add(id,kind,name,price,owned,locked)
+ local coin=kind==5 and 17 or 6
+ stock[id]={HouseID=id,HouseType=kind,Price=price,PriceMoneyType=coin,name=name,owned=owned,locked=locked,
+   IsToBePurchased=function(self)return not self.owned end}
+ dt.P_HouseTable[id]={ID=id,HouseType=kind,Price=price,PriceMoneyType=coin}
+end
+add(1,3,'地标甲',80)
+add(2,2,'街区',50)
+add(3,1,'中心',20,false,true)
+add(4,5,'青藤小居',800000)
+add(5,5,'望塔公馆',1500000)
+add(6,3,'地标乙',1,true)
+add(7,4,'情报站',5)
+add(8,2,'条件未满足',1)
+function hm:IsOwnedHouse(id)return stock[id].owned==true end
+function hm:IsUnlockHouse(id)return not stock[id].locked end
+function hm:GetHouseBusinessName(id)return stock[id].name end
+function hm:GetHousePriceMoneyType(id)return stock[id].PriceMoneyType end
+function hm:GetHousePriceMoneyAmount(id)return funds[stock[id].PriceMoneyType] end
+function hm:IsSatisfyHouseBuyPrice(id)return self:GetHousePriceMoneyAmount(id)>=stock[id].Price end
+function hm:IsSatisfyHouseBuyProperty(id)return id~=7 end
+function hm:IsSatisfyHouseBuyUnlockCondition(id)return id~=8 end
+function hm:CheckCanBuyHouse(id)return 0 end
+function hm:GetHousePriceRichImgID(id)
+ return stock[id].HouseType==5 and 'Currency_21100008' or 'Currency_RealtySystem'
+end
+payments=0
+function hm:OpenHouseDetailByID(id)
+ local item=stock[id]
+ local coin=item.PriceMoneyType
+ local typename=({'PrimaryEstate','NearbyEstate','Landmark','IntelEstate','InteriorEstate'})[item.HouseType]
+ clear('UMG_RealtySystem_DetailsScreen_C')
+ panel.UMG_Common_Top={WBP_Common_Title={Txt_System=text('建筑详情'),Txt_Title=text('城市地产')}}
+ local c=make_controller(panel,40)
+ c.CurrencyType=coin
+ c.RealtyDetailSystem={GetHouseID=function()return id end}
+ local e=make_node('estate',panel)
+ panel['UMG_RS_Details_'..typename]=e
+ e.UMG_RS_Show={Text_Name=text(item.name)}
+ e.UMG_RS_Item_Price=make_node('price',e)
+ local price=item.Price==800000 and '800,000' or tostring(item.Price)
+ e.UMG_RS_Item_Price.Text_Price=text(wrongPrice and '999' or price)
+ local buy=make_node('buy',e)
+ e.Btn_Purchasable=buy
+ buy.Text_Info=text(item.HouseType==5 and '购置' or '资助')
+ local function pay()
+  payments=payments+1
+  if not noOwnership then item.owned=true end
+  funds[coin]=funds[coin]-item.Price+(wrongDebit and 1 or 0)
+  if id==2 then stock[3].locked=false end
+ end
+ buy.Btn_ClickArea=widget(buy,'Buy_C','购置',function()
+  if direct and coin==6 then pay() return end
+  local popup=make_node('dialog',layer,'UMG_Popup_Decision_C',999)
+  local controller=make_controller(popup,41)
+  controller.luaObject=wrongOwner and {} or c
+  local terms='是否花费<img id="'..hm:GetHousePriceRichImgID(id)..'"/><Highlight>'..price..
+   '</>购买<Highlight>'..item.name..'</>？'
+  popup.TextBlock_Content=text(wrongTerms or terms)
+  local bar=make_node('buttons',popup)
+  popup.UMG_Popup_Bottom_Button=bar
+  bar.Btn_2={Text_Info=text('取消')}
+  bar.Btn_1={Text_Info=text('确认'),Btn_ClickArea=widget(bar,'Buy_C','确认',function()
+   pay() popup.vis=1
+  end)}
+  if changedBalance then funds[coin]=funds[coin]+1 end
+ end)
+end
+"""
+
+
+@pytest.fixture
+def estates(game, monkeypatch):
+    monkeypatch.setattr(rewards.house_purchase, "sleep", lambda _: None)
+    monkeypatch.setattr(rewards.house_purchase, "monotonic", count(0, .25).__next__)
+    game.lua.execute(_ESTATES)
+    return game
+
+
+def test_property_preview_lists_every_status_without_writes(estates):
+    groups = estates.task.run(["property_income"], True, buy_property=True)["groups"]
+    assert list(groups) == ["property_income"]
+    result = groups["property_income"]["purchase"]
+    assert result["before"] == result["after"] == dict(owned=1, unowned=7, pending=3,
+                                                       balances={6: 100, 17: 932912})
+    assert {x["id"]: x["state"] for x in result["properties"]} == {
+        1: "ready", 2: "ready", 3: "locked", 4: "ready", 5: "funds", 6: "owned", 7: "attribute", 8: "condition"}
+    assert not estates.writes and not estates.keys.press_key.called
+
+
+@pytest.mark.parametrize("direct", ["true", "false"])
+def test_property_rescans_unlocks_and_spends_both_wallets_once(estates, direct):
+    estates.lua.execute("house.LastClaimTime=os.time() direct=" + direct)
+    report = estates.task.run(["property_income"], False, buy_property=True)["groups"]["property_income"]["purchase"]
+    assert [x["id"] for x in report["receipts"]] == [2, 3, 4]
+    assert report["after"] == dict(owned=4, unowned=4, pending=0, balances={6: 30, 17: 132912})
+    assert estates.lua.globals().income == 810 and estates.lua.globals().payments == 3
+    assert estates.query(q.PAGE) == "world"
+    estates.writes.clear()
+    estates.task.run(["property_income"], False, buy_property=True)
+    assert not estates.writes
+
+
+def test_purchase_uses_income_after_dispatch_and_before_daily(estates):
+    estates.lua.execute(_DISPATCH_SCENE + """
+      funds[6]=0 funds[17]=0 creditIncome=true
+      local original=_SP.ModuleManager.CurrentModule.SubModules.House.OpenHouseDetailByID
+      function _SP.ModuleManager.CurrentModule.SubModules.House:OpenHouseDetailByID(id)
+       assert(income==0 and intel==0 and assignments[11].DispatchState==2 and assignments[12].DispatchState==2)
+       assert(dm.DailyMissionInfo.SumActivePoint==20)
+       original(self,id)
+      end
+    """)
+    groups = estates.task.run(["property_income", "daily"], False, buy_property=True)["groups"]
+    assert list(groups) == ["property_income", "daily"]
+    report = groups["property_income"]
+    assert [row["action"] for row in report["receipts"]] == ["property_income", "dispatch_claim", "dispatch_repeat"]
+    assert report["purchase"]["before"]["balances"][6] == 810
+    assert [row["id"] for row in report["purchase"]["receipts"]] == [2, 3, 1]
+    assert report["purchase"]["after"]["balances"][6] == 660
+    assert groups["daily"]["after"]["points"] == 70
+
+
+def test_purchase_requires_parent_and_explicit_opt_in(estates):
+    with pytest.raises(TargetRuntimeError):
+        estates.task.run(["buy_property"], False)
+    with pytest.raises(TargetRuntimeError):
+        estates.task.run(["daily"], False, buy_property=True)
+    assert not estates.writes
+    report = estates.task.run(["property_income"], False)["groups"]["property_income"]
+    assert "purchase" not in report and estates.lua.globals().payments == 0
+
+
+def test_worker_passes_purchase_as_income_option(estates, monkeypatch):
+    from threading import Event
+    from desktop import worker
+
+    monkeypatch.setattr(worker, "send", lambda *args, **kwargs: None)
+    monkeypatch.setattr(worker, "probe", lambda: {"connected": True, "pid": 3})
+    monkeypatch.setattr(rewards.SilverCityWindow, "create", lambda *_: estates.task.target)
+    args = dict(property_income=True, daily=False, battle_pass=False)
+    status, result = worker.run_one(dict(command="rewards", args=args, confirmed=True), Event())
+    assert status == "result" and list(result["groups"]) == ["property_income"]
+    income = result["groups"]["property_income"]
+    assert income["after"]["amount"] == 0
+    assert len(income["purchase"]["receipts"]) == 3
+    assert "本次购买 3 处" in income["summary"]
+
+
+def test_worker_honors_both_order_levels_and_disabled_steps(estates, monkeypatch):
+    from threading import Event
+    from desktop import worker
+
+    monkeypatch.setattr(worker, "send", lambda *args, **kwargs: None)
+    monkeypatch.setattr(worker, "probe", lambda: {"connected": True, "pid": 3})
+    monkeypatch.setattr(rewards.SilverCityWindow, "create", lambda *_: estates.task.target)
+    args = dict(group_order="battle_pass,daily,property_income", daily_order="tier,mission",
+                property_order="buy_property,income,dispatch", dispatch=False, income=False,
+                levels=False, events=True)
+    status, result = worker.run_one(dict(command="rewards", args=args, confirmed=True), Event())
+    assert status == "result"
+    groups = result["groups"]
+    assert list(groups) == ["battle_pass", "daily", "property_income"]
+    assert groups["battle_pass"]["steps"] == ["events"] and not groups["battle_pass"]["receipts"]
+    assert [x["action"] for x in groups["daily"]["receipts"]] == ["tier", "mission", "mission"]
+    assert groups["property_income"]["steps"] == ["buy_property"]
+    assert estates.lua.globals().payments == 3 and estates.lua.globals().income == 810
+
+
+@pytest.mark.parametrize("change", ["stalled=true", "partial=true"])
+def test_incomplete_income_or_dispatch_blocks_purchase(estates, change):
+    estates.lua.execute(_DISPATCH_SCENE + change)
+    with pytest.raises(TargetRuntimeError) as exc:
+        estates.task.run(["property_income"], False, buy_property=True)
+    assert "purchase" not in exc.value.detail["daily_rewards"]["groups"]["property_income"]
+    assert estates.lua.globals().payments == 0
+
+
+@pytest.mark.parametrize("change", ["wrongPrice=true", "wrongTerms='是否购买其他商品？'", "wrongOwner=true",
+                                     "changedBalance=true", "stock[2].Price=60"])
+def test_property_no_payment_when_quote_or_dialog_changes(estates, change):
+    estates.lua.execute(change)
+    with pytest.raises(TargetRuntimeError):
+        estates.task.run(["property_income"], False, buy_property=True)
+    assert estates.lua.globals().payments == 0
+
+
+@pytest.mark.parametrize("change", ["noOwnership=true", "wrongDebit=true"])
+def test_property_never_retries_unknown_payment(estates, change):
+    estates.lua.execute(change)
+    with pytest.raises(TargetRuntimeError) as exc:
+        estates.task.run(["property_income"], False, buy_property=True)
+    assert exc.value.code == "input_result_unknown"
+    report = exc.value.detail["daily_rewards"]["groups"]["property_income"]
+    assert report["receipts"][0]["action"] == "property_income"
+    assert not report["purchase"]["receipts"]
+    assert "已收取房产" in report["summary"] and "请核对游戏" in report["summary"]
+    assert estates.lua.globals().payments == 1
+
+
+@pytest.mark.parametrize("bad", [
+    dict(group_order="property_income,daily,daily"),
+    dict(group_order="daily,battle_pass"),
+    dict(property_order="income,mission,buy_property"),
+    dict(daily_order="tier,events"),
+    dict(battle_pass_order="levels,levels"),
+    dict(group_order=["property_income", "daily", "battle_pass"]),
+    dict(events=1), dict(income=None),
+    dict(income=False, dispatch=False, buy_property=False, daily=False, battle_pass=False),
+])
+def test_reward_plan_rejects_invalid_hierarchy(bad):
+    from desktop import worker
+    with pytest.raises(ValueError):
+        worker.check_input("rewards", bad, confirmed=True)
+    with pytest.raises(ValueError):
+        rewards.reward_plan(**bad)
+
+
+@pytest.mark.parametrize("groups", list(permutations(q.GROUPS)))
+def test_group_order_is_executed_without_crossing_groups(game, groups):
+    plan = rewards.reward_plan(group_order=",".join(groups), buy_property=False, dispatch=False)
+    result = game.task.run_plan(plan, False)
+    assert list(result["groups"]) == list(groups)
+    assert [c.args[0] for c in game.keys.press_key.call_args_list] == [
+        {"daily": "f2", "property_income": "esc", "battle_pass": "l"}[g] for g in groups]
+    assert game.query(q.PAGE) == "world"
+
+
+@pytest.mark.parametrize("order", list(permutations(("income", "dispatch", "buy_property"))))
+def test_all_estate_orders_use_wallet_at_selected_position(estates, order):
+    estates.lua.execute(_DISPATCH_SCENE + "funds[6]=0 funds[17]=0 creditIncome=true")
+    plan = rewards.reward_plan(daily=False, battle_pass=False, property_order=",".join(order))
+    report = estates.task.run_plan(plan, False)["groups"]["property_income"]
+    assert report["steps"] == list(order)
+    earning_first = order.index("income") < order.index("buy_property")
+    assert report["purchase"]["before"]["balances"][6] == (810 if earning_first else 0)
+    assert estates.lua.globals().payments == (3 if earning_first else 0)
+    income = ["property_income"]
+    dispatch = ["dispatch_claim", "dispatch_repeat"]
+    assert [r["action"] for r in report["receipts"]] == (
+        income + dispatch if order.index("income") < order.index("dispatch") else dispatch + income)
+    assert estates.query(q.PAGE) == "world"
+
+
+@pytest.mark.parametrize("step", ["income", "dispatch", "buy_property"])
+def test_each_property_step_runs_independently(estates, step):
+    estates.lua.execute(_DISPATCH_SCENE)
+    flags = {key: key == step for key in ("income", "dispatch", "buy_property")}
+    report = estates.task.run(["property_income"], False, **flags)["groups"]["property_income"]
+    assert report["steps"] == [step]
+    assert (estates.lua.globals().income == 0) == (step == "income")
+    assert ("dispatch" in report) == (step == "dispatch")
+    assert (estates.lua.globals().payments > 0) == (step == "buy_property")
+    assert estates.query(q.PAGE) == "world"
+
+
+@pytest.mark.parametrize("mission,tier,expected", [
+    (True, True, ["tier", "mission", "mission"]),
+    (True, False, ["mission", "mission"]), (False, True, ["tier"]),
+])
+def test_daily_switches_and_reversed_order(game, mission, tier, expected):
+    result = game.task.run(["daily"], False, daily_order="tier,mission", mission=mission, tier=tier)
+    report = result["groups"]["daily"]
+    assert [r["action"] for r in report["receipts"]] == expected
+    assert report["after"]["claimed"] == ([20] if tier else [])
+    assert report["after"]["points"] == (70 if mission else 20)
+
+
+@pytest.mark.parametrize("events,levels,expected", [
+    (True, True, ["battle_pass", "events"]), (True, False, ["events"]), (False, True, ["battle_pass"]),
+])
+def test_pass_switches_and_reversed_order(game, events, levels, expected):
+    game.lua.execute("bp.events[1].claimed=false")
+    result = game.task.run(["battle_pass"], False, battle_pass_order="levels,events", events=events, levels=levels)
+    report = result["groups"]["battle_pass"]
+    assert [r["action"] for r in report["receipts"]] == expected
+    assert game.query(q.PAGE) == "world"
+
+
+def test_only_enabled_previews_are_read_and_no_purchase_confirmation_needed(game):
+    from desktop import worker
+    game.lua.execute("dm.DailyMissionInfo=nil bp.level=0")
+    args = worker.check_input("rewards", dict(preview=True, daily=False, events=False, levels=False,
+                                               dispatch=False, buy_property=False))
+    plan = rewards.reward_plan(**args)
+    assert plan == {"property_income": ["income"]}
+    result = game.task.run_plan(plan, True)
+    assert "派遣" not in result["message"] and "购买" not in result["message"]
+    assert not game.writes and not game.keys.press_key.called

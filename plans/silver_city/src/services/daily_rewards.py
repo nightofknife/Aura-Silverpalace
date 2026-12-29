@@ -1,23 +1,57 @@
-"""Collect earned rewards only. Each dispatch requires a fresh model receipt."""
+"""Daily rewards, in the selected group and step order."""
 from time import monotonic, sleep
 
 from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from ....aura_base.src.platform.contracts import TargetRuntimeError
-from . import bridge_io, dungeon_query, house_dispatch, reward_query as query
+from . import bridge_io, dungeon_query, house_dispatch, house_purchase, reward_query as query
 from .background_window import SilverCityWindow
 from .growth.reader import Reader
 from .world_menu import Shortcut, WorldMenu
 
 NAMES = {"daily": "日常", "battle_pass": "通行证", "property_income": "房产投资"}
+PENDING_FIELDS = {"mission": "missions", "tier": "tiers", "events": "events", "levels": "slots"}
+GROUP_ORDER = "property_income,daily,battle_pass"
+PROPERTY_ORDER = "income,dispatch,buy_property"
+DAILY_ORDER = "mission,tier"
+PASS_ORDER = "events,levels"
+DEFAULT_STEPS = {"property_income": PROPERTY_ORDER.split(","), "daily": DAILY_ORDER.split(","),
+                 "battle_pass": PASS_ORDER.split(",")}
 
 
-def selected_groups(daily, battle_pass, property_income, preview):
-    flags = daily, battle_pass, property_income
-    if any(type(x) is not bool for x in (*flags, preview)) or not any(flags):
-        raise TargetRuntimeError("rewards_options", "请至少选择一类奖励，开关必须是布尔值。")
-    # Claiming real estate income can itself complete a daily mission.
-    return [k for k, enabled in (("property_income", property_income), ("daily", daily),
-                                 ("battle_pass", battle_pass)) if enabled]
+def _order(value, expected):
+    if isinstance(value, str) and len(value) <= 256:
+        keys = [key.strip() for key in value.split(",")]
+        if len(keys) == len(expected) and set(keys) == set(expected):
+            return keys
+    raise ValueError("排序必须包含同一层级的全部项目，不能重复、遗漏或跨类。")
+
+
+def reward_plan(*, daily=True, battle_pass=True, property_income=True, preview=False,
+                income=True, dispatch=True, buy_property=True,
+                mission=True, tier=True, events=True, levels=True, group_order=GROUP_ORDER,
+                property_order=PROPERTY_ORDER, daily_order=DAILY_ORDER, battle_pass_order=PASS_ORDER):
+    groups = {"daily": daily, "battle_pass": battle_pass, "property_income": property_income}
+    switches = dict(income=income, dispatch=dispatch, buy_property=buy_property,
+                    mission=mission, tier=tier, events=events, levels=levels)
+    if any(type(v) is not bool for v in (*groups.values(), *switches.values(), preview)):
+        raise ValueError("奖励开关必须是布尔值。")
+    orders = dict(property_income=property_order, daily=daily_order, battle_pass=battle_pass_order)
+    plan = {}
+    for group in _order(group_order, groups):
+        keys = _order(orders[group], DEFAULT_STEPS[group])
+        steps = [key for key in keys if switches[key]]
+        if groups[group] and steps:
+            plan[group] = steps
+    if not plan:
+        raise ValueError("请至少开启一个大类及其子项。")
+    return plan
+
+
+def _task_plan(**options):
+    try:
+        return reward_plan(**options)
+    except ValueError as exc:
+        raise TargetRuntimeError("rewards_options", str(exc)) from exc
 
 
 def _number(s):
@@ -84,27 +118,35 @@ def receipt(action, before, after):
 
 def describe(group, report, preview):
     before, receipts = report["before"], report["receipts"]
-    if group == "property_income" and (before["cooldown"] or report.get("cooldown")):
-        return f"冷却中，剩余 {before['cooldown']} 秒" if before["cooldown"] else "冷却中"
-    if preview and group == "daily":
-        return f"活跃度 {before['points']}，可领 {len(before['missions'])} 项、{len(before['tiers'])} 档"
-    if preview and group == "property_income":
-        return f"房产 {before['amount']}，情报 {before['intel']}"
-    if preview:
-        return f"{before['level']} 级，可领 {len(before['events'])} 项纪事、{len(before['slots'])} 份奖励"
+    if before.get("unloaded"):
+        return "通行证尚未加载，当前可领数量未知"
     if group == "property_income":
-        receipts = [r for r in receipts if r["action"] == group]
+        if before["cooldown"]:
+            return f"冷却中，剩余 {before['cooldown']} 秒"
+        if report.get("cooldown"):
+            return "冷却中"
+        if preview:
+            return f"房产 {before['amount']}，情报 {before['intel']}"
+        income = next((r for r in receipts if r["action"] == group), None)
+        if not income:
+            return "暂无可领"
+        return "已收取房产和情报收益" if income["intel_decrease"] > 0 else "已收取房产收益"
+    steps = report["steps"]
+    if preview:
+        units = {"mission": "项", "tier": "档", "events": "项纪事", "levels": "份奖励"}
+        prefix = f"活跃度 {before['points']}" if group == "daily" else f"{before['level']} 级"
+        return prefix + "，" + "、".join(f"可领 {len(before[PENDING_FIELDS[k]])} {units[k]}" for k in steps)
     if not receipts:
         return "暂无可领"
     if group == "daily":
         points = sum(r.get("points", 0) for r in receipts)
         tiers = sum(len(r.get("tiers", [])) for r in receipts)
-        return f"活跃度 +{points}，已领 {tiers} 档"
-    if group == "battle_pass":
-        events = sum(len(r.get("events", [])) for r in receipts)
-        slots = sum(len(r.get("slots", [])) for r in receipts)
-        return f"已领 {events} 项纪事、{slots} 份等级奖励"
-    return "已收取房产和情报收益" if receipts[0]["intel_decrease"] > 0 else "已收取房产收益"
+        parts = {"mission": f"活跃度 +{points}", "tier": f"已领 {tiers} 档"}
+        return "，".join(parts[key] for key in steps)
+    events = sum(len(r.get("events", [])) for r in receipts)
+    slots = sum(len(r.get("slots", [])) for r in receipts)
+    parts = {"events": f"{events} 项纪事", "levels": f"{slots} 份等级奖励"}
+    return "已领 " + "、".join(parts[key] for key in steps)
 
 
 class RewardTask:
@@ -161,11 +203,20 @@ class RewardTask:
             settle(self.reader, transition)
         return result
 
-    def wait(self, data, expected):
+    def wait(self, data, expected, *, pass_control=False):
         end = monotonic() + (25 if data == query.PAGE else 6)
+        consecutive = 0
         while True:
-            result = self.request(data)
-            if result in expected:
+            try:
+                result = self.request(data)
+            except TargetRuntimeError as exc:
+                # The pass title switches before the new controls finish sliding in.
+                # Only poll read-only probes. A rejected write is never re-sent.
+                if not (pass_control and exc.code == "rewards_rejected" and exc.detail.get("reason") == "X/bounds"):
+                    raise
+                result = "X/bounds"
+            consecutive = consecutive + 1 if result in expected else 0
+            if consecutive >= (2 if pass_control else 1):
                 return result
             if monotonic() >= end:
                 raise TargetRuntimeError("rewards_timeout", "未找到预期的奖励页面或按钮。",
@@ -173,25 +224,32 @@ class RewardTask:
             sleep(.12)
 
     def read(self, group, *, allow_unloaded=False):
-        raw = self.request(query.inspect(group))
+        probe = query.inspect(group)
+        raw = self.request(probe)
         if group == "battle_pass" and raw == "unloaded":
             if allow_unloaded:
                 return raw, dict(unloaded=True, pending=None)
             end = monotonic() + 5
             while raw == "unloaded" and monotonic() < end:
                 sleep(.15)
-                raw = self.request(query.inspect(group))
+                raw = self.request(probe)
         try:
             return raw, parse(group, raw)
         except ValueError as exc:
             raise TargetRuntimeError("rewards_data", "无法确认可领取的奖励。") from exc
 
-    def click(self, action, raw, threshold=0):
-        expected = {"ready", "cooldown"} if action == "property_income" else {"ready"}
-        if self.wait(query.button(action, raw, threshold), expected) == "cooldown":
+    def press(self, build, *args, pass_control=False, allow_cooldown=False, **kwargs):
+        """Poll only the probe. Revalidate and send exactly once in the click frame."""
+        expected = {"ready", "cooldown"} if allow_cooldown else {"ready"}
+        probe = build(*args, click=False, **kwargs)
+        if self.wait(probe, expected, pass_control=pass_control) == "cooldown":
             return False
-        self.request(query.button(action, raw, threshold, click=True), write=True)
+        self.request(build(*args, click=True, **kwargs), write=True)
         return True
+
+    def click(self, action, raw, threshold=0):
+        return self.press(query.button, action, raw, threshold, allow_cooldown=action == "property_income",
+                          pass_control=action in ("events", "battle_pass"))
 
     def open(self, group, raw):
         key = self.request(query.shortcut(group))
@@ -213,38 +271,50 @@ class RewardTask:
             self.click("menu", raw)
         return self.wait(query.PAGE, {group, "events"} if group == "battle_pass" else {group})
 
-    def confirm(self, group, action, before):
-        end = monotonic()+6
+    def _receipt_snapshot(self, group, deadline):
+        # After a realty payout the server timestamp and the local counters
+        # can briefly disagree. Keep the original pre-click snapshot intact.
         while True:
-            raw, after = self.read(group)
+            try:
+                return self.read(group)
+            except TargetRuntimeError as exc:
+                if not (group == "property_income" and exc.code == "rewards_rejected"
+                        and exc.detail.get("reason") == "X/model"):
+                    raise
+                if monotonic() >= deadline:
+                    raise TargetRuntimeError("input_result_unknown", "房产收益已提交，回执数据未恢复，请核对游戏。",
+                                             {"reason": "X/model"}) from exc
+                sleep(.15)
+
+    def confirm(self, group, action, before):
+        end = monotonic() + (10 if group == "property_income" else 6)
+        while True:
+            raw, after = self._receipt_snapshot(group, end)
             change = receipt(action, before, after)
             if change:
-                # Realty and intel acknowledgements can arrive on different frames.
-                # Keep the first confirmed property delta, never click again for intel.
-                if action == "property_income" and before["intel"] and change["intel_decrease"] <= 0:
-                    until = min(end, monotonic()+3)
-                    while monotonic() < until:
-                        sleep(.15)
-                        raw, updated = self.read(group)
-                        if updated["last_claim"] != after["last_claim"]:
-                            raise TargetRuntimeError("rewards_changed", "地产领取时间再次变化，请核对收益。")
-                        after = updated
-                        change["intel_decrease"] = before["intel"]-after["intel"]
-                        if change["intel_decrease"] > 0:
-                            break
-                return raw, after, dict(action=action, **change)
+                break
             if monotonic() >= end:
                 raise TargetRuntimeError("input_result_unknown", "领取后状态未确认，已停止，请核对游戏。")
             sleep(.15)
 
-    def collect_dispatch(self, report):
+        # Intel can settle later. Preserve the first confirmed realty delta.
+        if action == "property_income" and before["intel"] and change["intel_decrease"] <= 0:
+            claimed_at = after["last_claim"]
+            until = min(end, monotonic() + 3)
+            while change["intel_decrease"] <= 0 and monotonic() < until:
+                sleep(.15)
+                raw, after = self._receipt_snapshot(group, end)
+                if after["last_claim"] != claimed_at:
+                    raise TargetRuntimeError("rewards_changed", "地产领取时间再次变化，请核对收益。")
+                change["intel_decrease"] = before["intel"] - after["intel"]
+        return raw, after, dict(action=action, **change)
+
+    def collect_dispatch(self, report, original):
         raw, rows = house_dispatch.read(self)
-        original = house_dispatch.finished(report["dispatch"]["before"])
         if rows is None or house_dispatch.finished(rows) != original:
             raise TargetRuntimeError("rewards_changed", "派遣已变化，请重新检查。")
         for action in ("dispatch_claim", "dispatch_repeat"):
-            self.wait(house_dispatch.button(action, raw, original), {"ready"})
-            self.request(house_dispatch.button(action, raw, original, click=True), write=True)
+            self.press(house_dispatch.button, action, raw, original)
             end = monotonic() + 6
             while True:
                 raw, rows = house_dispatch.read(self)
@@ -260,45 +330,52 @@ class RewardTask:
             report["receipts"].append(dict(action=action, houses=sorted(original)))
             self.progress(f"派遣已{'领取' if action == 'dispatch_claim' else '续派'} {len(original)} 处")
             sleep(.35)
-            if self.wait(query.PAGE, {"items", "property_income"}) == "items":
-                self.request(query.close("items"), write=True)
-                self.wait(query.PAGE, {"property_income"})
+            self.wait(query.PAGE, {"settlement" if action == "dispatch_claim" else "property_income"})
             if house_dispatch.finished(rows):
                 raise TargetRuntimeError("rewards_changed", "派遣状态已变化，请核对游戏。")
 
-    def collect(self, group, raw, report, *, page=None):
-        if page is None:
-            page = self.open(group, raw)
+    def regular_steps(self, group, report, preview):
+        """Exhaust one selected step at a time. Do not revisit earlier steps."""
+        raw, state = self.read(group, allow_unloaded=True)
+        report["before"] = report["after"] = state
+        steps = report["steps"]
+        unloaded = state.get("unloaded")
+        if preview or (not unloaded and not any(state[PENDING_FIELDS[step]] for step in steps)):
+            return
+        page = self.open(group, raw)
         raw, state = self.read(group)
         report["after"] = state
-        while state["pending"]:
-            if len(report["receipts"]) >= 32:
-                raise TargetRuntimeError("rewards_limit", "超过单类领取次数上限，已停止。")
-            action, tier = group, 0
-            if group == "daily":
-                action = "mission" if state["missions"] else "tier"
-                if action == "tier":
-                    tier = state["tiers"][0]
-            elif group == "battle_pass":
-                action = "events" if state["events"] else "battle_pass"
-                if page != action:
-                    self.request(query.pass_tab(action == "events"), write=True)
+        if unloaded:
+            report["before"] = state
+        for step in steps:
+            action = "battle_pass" if step == "levels" else step
+            field = PENDING_FIELDS[step]
+            while state[field]:
+                if len(report["receipts"]) >= 32:
+                    raise TargetRuntimeError("rewards_limit", "超过单类领取次数上限，已停止。")
+                if group == "battle_pass" and page != action:
+                    self.press(query.pass_tab, action == "events", pass_control=True)
                     page = self.wait(query.PAGE, {action})
-            if not self.click(action, raw, tier):
-                report["cooldown"] = True
-                break
-            raw, state, change = self.confirm(group, action, state)
-            report["receipts"].append(change)
-            report["after"] = state
-            self.progress(f"{NAMES[group]}已确认 {len(report['receipts'])} 次领取")
-            sleep(.35)
-            if self.wait(query.PAGE, {"items", page}) == "items":
-                self.request(query.close("items"), write=True)
-                self.wait(query.PAGE, {page})
-            if group == "property_income":
-                break  # Passive income accrues even while closing the panel.
-        if report.get("dispatch", {}).get("due"):
-            self.collect_dispatch(report)
+                raw, state = self.claim(group, page, action, raw, report)
+        self.close(group, page)
+
+    def claim(self, group, page, action, raw, report):
+        state = report["after"]
+        tier = state["tiers"][0] if action == "tier" else 0
+        if not self.click(action, raw, tier):
+            report["cooldown"] = True
+            return raw, state
+        raw, after, change = self.confirm(group, action, state)
+        report["receipts"].append(change)
+        report["after"] = after
+        self.progress(f"{NAMES[group]}已确认 {len(report['receipts'])} 次领取")
+        sleep(.35)
+        if self.wait(query.PAGE, {"items", page}) == "items":
+            self.request(query.close("items"), write=True)
+            self.wait(query.PAGE, {page})
+        return raw, after
+
+    def close(self, group, page):
         self.wait(query.PAGE, {page})
         self.request(query.close(page), write=True, transition="menu" if group == "property_income" else "world")
         if group == "property_income" and self.wait(query.PAGE, {"menu", "world"}) == "menu":
@@ -307,9 +384,61 @@ class RewardTask:
         self.wait(dungeon_query.LANDING, {"world"})
         self.menu.returned()
 
-    def run(self, groups, preview):
+    def property_steps(self, report, preview):
+        group = "property_income"
+        page = None
+        parts = []
+        for step in report["steps"]:
+            if step == "buy_property":
+                # Purchases enter building details from the world, including
+                # when placed between two actions that use the realty menu.
+                if page:
+                    self.close(group, page)
+                    page = None
+                self.progress("正在检查地产和余额")
+                purchase = report["purchase"] = dict(receipts=[])
+                house_purchase.run(self, purchase, preview)
+                parts.append(purchase["summary"])
+            elif step == "dispatch":
+                _, rows = house_dispatch.read(self)
+                original = house_dispatch.finished(rows or {})
+                due = len(original)
+                report["dispatch"] = dict(before=rows, after=rows, due=due)
+                if rows is None:
+                    parts.append("派遣状态未知")
+                elif preview or not due:
+                    parts.append(f"派遣到期 {due} 处")
+                else:
+                    page = page or self.open(group, self.read(group)[0])
+                    self.collect_dispatch(report, original)
+                    parts.append(f"已领取并按原阵容续派 {due} 处")
+            elif step == "income":
+                raw, state = self.read(group)
+                report["before"] = report["after"] = state
+                if not preview and state["pending"]:
+                    page = page or self.open(group, raw)
+                    raw, state = self.read(group)
+                    report["after"] = state
+                    if state["pending"]:
+                        self.claim(group, page, group, raw, report)
+                    elif state["cooldown"]:
+                        report["cooldown"] = True
+                parts.append(describe(group, report, preview))
+            report["summary"] = "。".join(parts)
+        if page:
+            self.close(group, page)
+
+    def run(self, groups, preview, *, buy_property=False, **steps):
+        """Group-only callers (including growth supply) never implicitly spend."""
+        if (not groups or len(set(groups)) != len(groups) or any(group not in NAMES for group in groups)
+                or (buy_property and "property_income" not in groups)):
+            raise TargetRuntimeError("rewards_options", "请选择有效的奖励分类。")
+        plan = _task_plan(**{key: key in groups for key in NAMES}, preview=preview,
+                          buy_property=buy_property, **steps)
+        return self.run_plan({key: plan[key] for key in groups if key in plan}, preview)
+
+    def run_plan(self, plan, preview):
         result = dict(preview=preview, groups={})
-        messages = []
         with self.target.operation():
             self.verify()
             if not self.reader:
@@ -319,51 +448,38 @@ class RewardTask:
             if not self.reader.uid.isdecimal() or int(self.reader.uid) == 0:
                 raise TargetRuntimeError("rewards_account", "未确认游戏账号。")
             self.wait(dungeon_query.LANDING, {"world"})
-            for group in groups:
+            for group, steps in plan.items():
                 name = NAMES[group]
                 self.progress(f"正在检查{name}奖励")
-                report = result["groups"][group] = dict(receipts=[])
+                report = result["groups"][group] = dict(steps=steps, receipts=[])
                 try:
-                    raw, state = self.read(group, allow_unloaded=True)
-                    page = None
-                    if state.get("unloaded") and not preview:
-                        page = self.open(group, raw)
-                        raw, state = self.read(group)
-                    report["before"] = report["after"] = state
-                    due = 0
                     if group == "property_income":
-                        _, rows = house_dispatch.read(self)
-                        due = len(house_dispatch.finished(rows or {}))
-                        report["dispatch"] = dict(before=rows, after=rows, due=due)
-                    if not preview and (state["pending"] or page or due):
-                        self.collect(group, raw, report, page=page)
-                    info = report["summary"] = ("通行证尚未加载，当前可领数量未知" if state.get("unloaded")
-                                                else describe(group, report, preview))
-                    if group == "property_income":
-                        if rows is None:
-                            info += "，派遣状态未知"
-                        elif preview or not due:
-                            info += f"，派遣到期 {due} 处"
-                        else:
-                            info += f"，已领取并按原阵容续派 {due} 处"
-                        report["summary"] = info
-                    messages.append(f"{name} {info}")
+                        self.property_steps(report, preview)
+                    else:
+                        self.regular_steps(group, report, preview)
+                        report["summary"] = describe(group, report, preview)
                 except TargetRuntimeError as exc:
-                    report["summary"] = "状态未确认" if preview else f"已确认 {len(report['receipts'])} 次，任务中断"
-                    if report["receipts"] and report["receipts"][-1]["action"] == "dispatch_claim":
-                        report["summary"] = "派遣收益已领取，续派未确认，请核对原阵容"
+                    if "purchase" in report and "summary" not in report["purchase"]:
+                        purchase = report["purchase"]
+                        message = purchase["summary"] = ("地产检查未完成" if preview else
+                                                        f"已确认购买 {len(purchase['receipts'])} 处，请核对游戏")
+                    elif report["receipts"] and report["receipts"][-1]["action"] == "dispatch_claim":
+                        message = "派遣收益已领取，续派未确认，请核对原阵容"
+                    else:
+                        message = "状态未确认" if preview else f"已确认 {len(report['receipts'])} 次，任务中断"
+                    report["summary"] = "。".join(filter(None, (report.get("summary"), message)))
                     exc.detail.update(daily_rewards=result, group=group)
                     raise
             self.verify()
-        result["message"] = " · ".join(messages)
+        result["message"] = " · ".join(f"{NAMES[k]} {v['summary']}" for k, v in result["groups"].items())
         return result
 
 
-def run_rewards(config, *, daily=True, battle_pass=True, property_income=True, preview=False, pid=None, progress=None):
-    groups = selected_groups(daily, battle_pass, property_income, preview)
+def run_rewards(config, *, preview=False, pid=None, progress=None, **options):
+    plan = _task_plan(preview=preview, **options)
     if config.provider != "bridge":
         raise TargetRuntimeError("rewards_config", "日常奖励收取需要白银之城桥接。")
     target = SilverCityWindow.create(config.target)
     if pid is not None and target.binding.pid != pid:
         raise TargetRuntimeError("rewards_changed", "游戏进程已改变，请重新连接。")
-    return RewardTask(target, progress).run(groups, preview)
+    return RewardTask(target, progress).run_plan(plan, preview)

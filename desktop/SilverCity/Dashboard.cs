@@ -323,11 +323,18 @@ public partial class MainWindow
             }
         }
         if(work.Command=="combat"){name="接管本场";metric="不领奖";detail="限时 5 分钟";}
+        var rewardSteps=new List<(string Group,string Key)>();
         if(work.Command=="rewards")
         {
-            name="检查与领取";
-            int countSelected=new[]{"daily","battle_pass","property_income"}.Count(k=>work.Arguments.Flag(k));
-            metric=$"已选 {countSelected} 项";
+            foreach(var group in RewardKeys("group_order",work.Arguments.Text("group_order")))
+            {
+                if(!work.Arguments.Flag(group))continue;
+                var field=StepOrderKey(group);
+                foreach(var key in RewardKeys(field,work.Arguments.Text(field)))
+                    if(work.Arguments.Flag(key))rewardSteps.Add((group,key));
+            }
+            name=rewardSteps.Any(s=>s.Key=="buy_property")?"奖励与地产购买":"检查与领取";
+            metric=$"{rewardSteps.Select(s=>s.Group).Distinct().Count()} 类 · {rewardSteps.Count} 项";
         }
         compactProgress=$"{name}  ·  {metric}"+(detail.Length>0?"  ·  "+detail:"");
         var count=Txt(metric,metric.Length>12?17:25,teal,true);
@@ -355,6 +362,10 @@ public partial class MainWindow
                 int goal=item.Number("target")??0;
                 Step(title,goal==0?$"+{item.Number("gained")}  · 清采":$"{item.Number("gained")} / {goal}",title==name);
             }
+        }
+        else if(rewardSteps.Count>0)
+        {
+            foreach(var (group,key) in rewardSteps)Step(RewardTitles[key],RewardTitles[group]);
         }
         else Step(source,work.Active?PhaseName(work.Phase):work.StateText,true);
         if(work.Command=="growth")

@@ -82,6 +82,8 @@ def check_input(command, args, confirmed=False):
         value = args.get(key, f["default"])
         if f["type"] == "boolean":
             valid = type(value) is bool
+        elif command == "rewards" and f["type"] == "string":
+            valid = isinstance(value, str)
         elif f["type"] == "number":
             valid = type(value) is int and f.get("min", 0) <= value <= f.get("max", 2147483647)
         else:
@@ -96,8 +98,9 @@ def check_input(command, args, confirmed=False):
             raise ValueError("请选择至少一种材料。")
         return result
     if command == "rewards":
-        if not any(result[k] for k in daily_rewards.NAMES):
-            raise ValueError("请至少选择一类奖励。")
+        plan = daily_rewards.reward_plan(**result)
+        if "buy_property" in plan.get("property_income", ()) and not result["preview"] and confirmed is not True:
+            raise ValueError("请先确认使用证券和古董币购买地产。")
         return result
     if command == "vine" and result["stage"] not in ROOMS:
         raise ValueError("该关卡编号不存在。")
@@ -137,8 +140,9 @@ def self_check():
     choices = model.hands(hand)
     if not choices or model.version != "joint-value-3":
         raise ValueError("红藤模型校验失败。")
+    previews = {"materials": {"mistletoe": True, "preview": True}, "rewards": {"preview": True}}
     for k in TASKS:
-        check_input(k, {"mistletoe": True, "preview": True} if k == "materials" else {})
+        check_input(k, previews.get(k, {}))
     for key, name in atlas.NAMES.items():
         _, data, _ = atlas.load(ROOT/"地图"/(name+".html"))
         if "snapshot" in data or len(data["points"]) != (3997 if key == "collections" else 511):
@@ -411,8 +415,9 @@ def run_one(req, stop):
             groups = detail.get("daily_rewards", {}).get("groups", {})
             extra["groups"] = groups
             count = sum(len(group["receipts"]) for group in groups.values())
+            count += len(groups.get("property_income", {}).get("purchase", {}).get("receipts", []))
             if group := daily_rewards.NAMES.get(detail.get("group")):
-                message = f"{group}检查中断，已确认领取 {count} 次。{message}"
+                message = f"{group}检查中断，已确认 {count} 次操作。{message}"
         if req.get("command") == "training" and isinstance(detail, dict):
             current = detail.get("daily_preparation", {})
             if current.get("claimed"):

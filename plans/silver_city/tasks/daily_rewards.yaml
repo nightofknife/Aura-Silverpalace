@@ -2,38 +2,104 @@ meta:
   role: user_task
   domain: 大世界
   title: 日常奖励收取
-  description: 从大世界检查或领取城中漫游、通行证和房产投资收益。游戏可在前台或后台运行。不会代做任务、付费或选择自选奖励。
+  description: 按指定的大类和子项顺序检查或执行日常奖励。购买地产默认开启，会使用证券和古董币。
   entry_point: true
   concurrency: exclusive
   inputs:
-    - name: daily
-      title: 日常活跃奖励
-      type: boolean
-      default: true
-      description: 领取已完成事项的活跃度，再领取已达标的活跃奖励。
-    - name: battle_pass
-      title: 通行证奖励
-      type: boolean
-      default: true
-      description: 先收取侦探行令纪事经验，再领取已解锁的等级奖励。
     - name: property_income
       title: 房产投资收益
       type: boolean
       default: true
-      description: 收取房产证券和情报收益（冷却 5 分钟），另领到期派遣收益并按原阵容续派。
+      description: 关闭后跳过该类所有子项。
+    - name: income
+      title: 证券和情报收益
+      type: boolean
+      default: true
+      description: 游戏共用一个领取按钮，冷却 5 分钟。
+    - name: dispatch
+      title: 领取并续派
+      type: boolean
+      default: true
+      description: 领取到期派遣收益，核对原阵容后再次派遣。
+    - name: buy_property
+      title: 购买地产
+      type: boolean
+      default: true
+      description: 按执行到此处时的余额购买，证券和古董币分别从低价买起，直到没有可买的地产。
+    - name: daily
+      title: 日常活跃奖励
+      type: boolean
+      default: true
+      description: 关闭后跳过该类所有子项。
+    - name: mission
+      title: 领取任务活跃度
+      type: boolean
+      default: true
+      description: 领取已完成事项的活跃度。
+    - name: tier
+      title: 领取活跃档位奖励
+      type: boolean
+      default: true
+      description: 领取当前已达标的档位。
+    - name: battle_pass
+      title: 通行证奖励
+      type: boolean
+      default: true
+      description: 关闭后跳过该类所有子项。
+    - name: events
+      title: 领取纪事经验
+      type: boolean
+      default: true
+      description: 领取侦探行令中已完成的纪事经验。
+    - name: levels
+      title: 领取等级奖励
+      type: boolean
+      default: true
+      description: 领取当前已解锁的等级奖励。
+    - name: group_order
+      title: 大类顺序
+      type: string
+      default: property_income,daily,battle_pass
+      description: 逗号分隔，所有大类各写一次。
+    - name: property_order
+      title: 房产投资收益顺序
+      type: string
+      default: income,dispatch,buy_property
+      description: 仅调整证券和情报收益、领取并续派、购买地产的顺序。
+    - name: daily_order
+      title: 日常活跃奖励顺序
+      type: string
+      default: mission,tier
+      description: 仅调整活跃度和档位奖励的顺序。
+    - name: battle_pass_order
+      title: 通行证奖励顺序
+      type: string
+      default: events,levels
+      description: 仅调整纪事经验和等级奖励的顺序。
     - name: preview
       title: 只检查
       type: boolean
       default: false
-      description: 只查询当前可领状态，不打开菜单或领取。
+      description: 只读所选项目，不打开菜单、不领取、不购买。
 
 steps:
   collect:
     action: daily_rewards
     params:
-      daily: "{{ inputs.daily }}"
-      battle_pass: "{{ inputs.battle_pass }}"
       property_income: "{{ inputs.property_income }}"
+      income: "{{ inputs.income }}"
+      dispatch: "{{ inputs.dispatch }}"
+      buy_property: "{{ inputs.buy_property }}"
+      daily: "{{ inputs.daily }}"
+      mission: "{{ inputs.mission }}"
+      tier: "{{ inputs.tier }}"
+      battle_pass: "{{ inputs.battle_pass }}"
+      events: "{{ inputs.events }}"
+      levels: "{{ inputs.levels }}"
+      group_order: "{{ inputs.group_order }}"
+      property_order: "{{ inputs.property_order }}"
+      daily_order: "{{ inputs.daily_order }}"
+      battle_pass_order: "{{ inputs.battle_pass_order }}"
       preview: "{{ inputs.preview }}"
 
 returns:

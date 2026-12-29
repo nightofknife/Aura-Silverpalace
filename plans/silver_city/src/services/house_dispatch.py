@@ -23,12 +23,12 @@ local function assignments()
  if not d or type(d.GatAllDispatchInfoConst)~='function' then return 'unknown' end
  local rows={}
  for id,v in pairs(d:GatAllDispatchInfoConst()) do
-  if v.DispatchState==3 then
+  if v.DispatchState==3 or (v.DispatchState==2 and v.EndDispatchTime~=v.StartDispatchTime) then
    local team=roster(v.DispatchedCharacterList)
    if id~=v.HouseID or not team or type(v.StartDispatchTime)~='number'
     or type(v.EndDispatchTime)~='number' or v.StartDispatchTime<=0
     or v.EndDispatchTime<=v.StartDispatchTime then return 'unknown' end
-   local done=v.EndDispatchTime<=os.time() and d:IsDispatchFinished(id)==true
+   local done=v.DispatchState==3 and v.EndDispatchTime<=os.time() and d:IsDispatchFinished(id)==true
    rows[#rows+1]=table.concat({id,v.StartDispatchTime,v.EndDispatchTime,done and 1 or 0,team},':')
   elseif v.DispatchState~=1 and v.DispatchState~=2 then return 'unknown' end
  end
@@ -75,12 +75,24 @@ def button(action, raw, original, *, click=False):
             raise ValueError
     else:
         raise ValueError
-    src = query._PAGE + " if page~='property_income' then return 'X/page' end " + _MODEL
-    src += f" local action='{action}' if assignments()~='{raw}' then return 'X/changed' end "
+    page = "settlement" if action == "dispatch_repeat" else "property_income"
+    src = query._PAGE + f" if page~='{page}' then return 'X/page' end " + _MODEL
+    src += f" if assignments()~='{raw}' then return 'X/changed' end "
     src += """
-if tostring(w.UMG_Common_Top.WBP_Common_Title.Txt_System:GetText())~='城市地产' then return 'X/title' end
+local vm=_SP.ModuleManager.CurrentModule.SubModules.RealtySystem.ViewModel
+local c=vm:GetWidgetLuaObjectByUserWidget(w)
+if not c or c.WidgetBP~=w or not c.bIsShow or not c.bOnControllerFadeInAnimationEndCalled then return 'wait' end
+local button
 """
-    if action == "dispatch_repeat":
+    if action == "dispatch_claim":
+        src += """
+if tostring(w.UMG_Common_Top.WBP_Common_Title.Txt_System:GetText())~='城市地产' then return 'X/title' end
+local e=w.UMG_RS_Btn_Deploy
+if not e or not e:IsVisible() or not e.Text_ClaimTips:IsVisible()
+ or tostring(e.Text_ClaimTips:GetText())~='协助完成，可领取奖励' then return 'wait' end
+button=e.Btn_Click
+"""
+    else:
         expected = {}
         for house, old in original.items():
             if not re.fullmatch('[1-9][0-9]{0,9}', house) or not all(
@@ -89,16 +101,25 @@ if tostring(w.UMG_Common_Top.WBP_Common_Title.Txt_System:GetText())~='城市地�
             expected[house] = ",".join(old["team"])
         teams = ",".join(f"[{k}]='{v}'" for k, v in expected.items())
         src += " local expected={" + teams + "} " + """
+if tostring(w.UMG_BattleResults_Title_Victory.Text_Title:GetText())~='协助报告'
+ or tostring(w.Btn_1.Text_Info:GetText())~='一键协助' then return 'X/title' end
+button=w.Btn_1.Btn_ClickArea
 local snapshot=d:GetLastDispatchSnapshotConst()
+local reported={}
+for _,row in ipairs(c.PatrolOverviewUIDataList or {}) do
+ local id=row.HouseID
+ if reported[id] or not expected[id] or not row.HouseDispatchInfo
+  or roster(row.HouseDispatchInfo.DispatchedCharacterList)~=expected[id] then return 'X/report' end
+ reported[id]=true
+end
 if type(snapshot)~='table' then return 'X/roster' end
 for id,v in pairs(snapshot) do
- if not expected[id] or roster(v.DispatchedCharacterList or v)~=expected[id] then return 'X/roster' end
+ if not reported[id] or not expected[id] or roster(v.DispatchedCharacterList or v)~=expected[id] then return 'X/roster' end
  expected[id]=nil
 end
 if next(expected) then return 'X/roster' end
 """
-    event = " button.OnClicked:Broadcast() return 'sent'" if click else " return 'ready'"
-    return dungeon_query._line(src + query._FIND + event)
+    return query.realty_button(src, click=click)
 
 
 def read(task):
