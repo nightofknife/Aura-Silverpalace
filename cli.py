@@ -15,6 +15,19 @@ from packages.aura_core.runtime.privilege import AdminPrivilegeRequiredError, en
 from packages.aura_game import EmbeddedGameRunner, SubprocessGameRunner
 
 
+def _configure_stdout_encoding() -> None:
+    """Keep JSON output valid when the Windows console uses a legacy code page."""
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure):
+        try:
+            reconfigure(errors="backslashreplace")
+        except Exception:
+            pass
+
+
+_configure_stdout_encoding()
+
+
 def _make_runner(runner_mode: str):
     if runner_mode == "subprocess":
         return SubprocessGameRunner()
