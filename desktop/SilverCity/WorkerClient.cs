@@ -98,6 +98,8 @@ sealed class WorkerClient : IDisposable
             await ConnectAsync();
             if (stopRequested) throw new OperationCanceledException();
             if (command=="growth"&&!Supports("growth"))throw new IOException("当前后台未提供养成任务，请完整更新运行库。");
+            if (command=="markers" && (!Supports(command) || !Supports("run_id")))
+                throw new IOException("当前后台不支持地图标注，请完整更新运行库。");
             if (command is "start_game" or "close_game" && !Supports("game_lifecycle"))
                 throw new IOException("当前后台未提供游戏启停任务，请完整更新运行库。");
             requestId=Supports("run_id") ? runId??Guid.NewGuid().ToString("N") : null;
@@ -129,6 +131,13 @@ sealed class WorkerClient : IDisposable
             throw;
         }
         finally { dispatched = pending = false; requestId=null; }
+    }
+
+    public void UpdateMarkers(string runId,int revision,object args)
+    {
+        if (!dispatched || stopRequested || requestId!=runId || process is not {HasExited:false})
+            throw new IOException("地图标注连接已变化。");
+        process.StandardInput.WriteLine(JsonSerializer.Serialize(new {command="markers_update",run_id=runId,revision,args}));
     }
 
     public void Stop()

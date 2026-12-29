@@ -76,6 +76,7 @@ public partial class MainWindow
 
     void Dashboard()
     {
+        if(work.Command=="markers" && work.Active){MarkersPage();return;}
         boardStage=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
         boardSummary=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
         boardEvents=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
@@ -90,6 +91,7 @@ public partial class MainWindow
         "growth"=>"角色养成","collect_materials" or "materials"=>"采集材料",
         "training" or "farm_dungeon_materials"=>"关卡历练","farm_case_review"=>"重案回顾",
         "coffee"=>"咖啡工坊","vine"=>"红藤秘弈","resume"=>"红藤续局","combat"=>"当前战斗",
+        "markers"=>"地图标注",
         "rewards" or "daily_rewards"=>"日常奖励","hunt_materials"=>"狩猎材料",
         "synthesize_materials"=>"合成材料","convert_materials"=>"转化材料","shop_exchange"=>"购买材料",
         "skill"=>"提升技能","breakthrough"=>"角色突破","upgrade" or "level"=>"提升等级",
@@ -100,6 +102,7 @@ public partial class MainWindow
     {
         "launcher"=>"启动器","window"=>"等待窗口","login"=>"登录","world"=>"大世界","exiting"=>"等待退出",
         "launcher_exit"=>"退出启动器","cleanup"=>"清理残留",
+        "marker_view"=>"标注","marker_pin"=>"手动传送","marker_pause"=>"等待","marker_blocked"=>"待重试","marker_approach"=>"手动接近",
         "start"=>"启动","checking"=>"检查","walking" or "travel"=>"移动","grabbing" or "credited"=>"采集",
         "checked" or "verified"=>"核对","planning" or "predicting" or "replan"=>"规划","entrance" or "loading"=>"进场",
         "reward" or "claim_confirmed"=>"领奖","paid"=>"已扣费","settled"=>"结算","battle"=>"战斗",
@@ -126,6 +129,7 @@ public partial class MainWindow
             "training"=>$"{args.Text("category")}  ·  {args.Text("stage")}  ·  第 {args.Text("difficulty")} 阶",
             "combat"=>"接管当前一场，结束后不领奖",
             "materials"=>"按背包新增数量核对，路线随现场情况更新",
+            "markers"=>"主城点位与路线指引",
             "rewards"=>"按已确认的领取记录更新",
             _=>args.Text("mode")
         };
@@ -321,6 +325,12 @@ public partial class MainWindow
             {
                 metric="跳过奖励";detail=work.GameRounds is int countDone?$"已完成 {countDone} 局":"";
             }
+        }
+        if(work.Command=="markers" && work.Markers.Field("visited") is {ValueKind:JsonValueKind.Array} visited)
+        {
+            amount=visited.GetArrayLength();
+            total=work.Markers.Number("total")??0;
+            metric=$"{amount} / {total}";detail="已确认访问";
         }
         if(work.Command=="combat"){name="接管本场";metric="不领奖";detail="限时 5 分钟";}
         if(work.Command=="rewards")

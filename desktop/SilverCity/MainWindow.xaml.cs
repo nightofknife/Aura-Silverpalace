@@ -23,6 +23,11 @@ sealed class Options
     public bool OpenAfterRefresh { get; set; } = true;
     public string Map3D { get; set; } = "";
     public string LastGoal { get; set; } = "";
+    public string[] MarkerCategories { get; set; } = ["金枝槲寄生","思维图钉"];
+    public string MarkerDistrict { get; set; } = "";
+    public string MarkerZone { get; set; } = "";
+    public bool MarkerCamera { get; set; } = true;
+    public bool HideCompletedMarkers { get; set; } = true;
 }
 
 public partial class MainWindow : Window
@@ -109,14 +114,15 @@ public partial class MainWindow : Window
         {
             if(!work.Accept(response))return;
             if(!position)Job.Text=work.Title+"  ·  "+(stopping?"正在停止":PhaseName(work.Phase));
-            if(page=="home")RefreshDashboard(position);
+            if(command=="markers")updateMarkers?.Invoke();
+            else if(page=="home")RefreshDashboard(position);
             else if(mapRun==work.RunId && work.Step is "materials" or "collect_materials")routeMap?.Update(work.Map);
         }
         if(position)return;
         if(command=="materials")ShowMaterials(response);
         if(command=="growth")ShowGrowth(response);
         if(!stopping)Hint.ToolTip=Hint.Text=message;
-        if(message.Length!=0)Log(current,message);
+        if(message.Length!=0 && command!="markers")Log(current,message);
     }
 
     void Log(string title, string message)
@@ -202,6 +208,7 @@ public partial class MainWindow : Window
         if (running) { timer.Restart(); Elapsed.Text = "00:00:00"; }
         else timer.Stop();
         UpdateGrowthControls();
+        updateMarkers?.Invoke();
         UpdateChrome();
         UpdateConnectionPage();
     }
@@ -240,8 +247,10 @@ public partial class MainWindow : Window
             settings?.GetValueOrDefault("preview") is not true &&
             (command!="growth" || Equals(settings?.GetValueOrDefault("mode"),"execute"));
         bool active=submit||command is "chests" or "collections" or "materials" or "rewards" or "growth";
+        bool trackReceipt=!changingGame && command!="markers";
         stopping=false;
         current=command switch {
+            "markers"=>"地图标注",
             "start_game"=>"启动游戏","close_game"=>"关闭游戏",
             "coffee"=>"咖啡工坊","vine"=>"红藤秘弈","resume"=>"红藤续局",
             "training"=>"关卡历练","combat"=>"当前战斗","growth"=>"角色养成",
@@ -287,7 +296,7 @@ public partial class MainWindow : Window
             if(submit)
             {
                 var session=startup;
-                if(!changingGame && File.Exists(ReceiptPath))
+                if(trackReceipt && File.Exists(ReceiptPath))
                 {
                     if(!ConfirmOutstanding())throw new OperationCanceledException();
                     ApplyStartup(await Task.Run(()=>hostManager.CheckOrder()));
@@ -297,7 +306,8 @@ public partial class MainWindow : Window
                 work.Begin(command,current,args,"正在确认游戏状态…");
                 began=true;
                 Log(current,"开始运行  "+Describe(args));
-                Navigate("home");
+                if(command=="markers"){updateMarkers?.Invoke();UpdateChrome();}
+                else Navigate("home");
                 BeginReceipt(command);
             }
             if(command=="growth"&&settings?.GetValueOrDefault("mode") is "execute" or "reconcile")
@@ -309,7 +319,7 @@ public partial class MainWindow : Window
             if(began)
             {
                 if(!work.Accept(result))throw new IOException("未能确认本次任务的结束回执。");
-                if(!changingGame)FinishReceipt();
+                if(trackReceipt)FinishReceipt();
             }
             if(command=="rewards")ShowRewardResults(result);
             if(command=="materials")ShowMaterials(result);
@@ -345,14 +355,14 @@ public partial class MainWindow : Window
         {
             Job.Text=current+"  ·  已停止";
             Hint.Text=changingGame?"已取消本次操作。":"已取消启动。";
-            if(began){work.EndUnexpected(Hint.Text,false);if(!changingGame)FinishReceipt();}
+            if(began){work.EndUnexpected(Hint.Text,false);if(trackReceipt)FinishReceipt();}
             if(command=="materials")SetMaterialMessage(Hint.Text);
             if(command=="growth")GrowthError(Hint.Text);
         }
         catch(Exception ex)
         {
             string failure=command=="materials"&&!worker.Ready?"后台中断，请核对背包和当前进度。"+ex.Message:ex.Message;
-            if(began)work.EndUnexpected(failure,!changingGame);
+            if(began)work.EndUnexpected(failure,trackReceipt);
             if(command=="materials")SetMaterialMessage(failure,true);
             if(command=="growth")GrowthError(failure);
             if(!worker.Ready || command=="status")
@@ -437,6 +447,7 @@ public partial class MainWindow : Window
         stopping = true;
         Stop.Content = "正在停止";
         Stop.IsEnabled = false;
+        updateMarkers?.Invoke();
         UpdateChrome();
         if (connectionWait!=null)
         {
@@ -444,7 +455,7 @@ public partial class MainWindow : Window
             connectionWait.Cancel();
             return;
         }
-        Hint.Text = "正在等待当前操作结束并释放输入，请稍候。";
+        Hint.Text = work.Command=="markers"?"正在停止地图标注…":"正在等待当前操作结束并释放输入，请稍候。";
         worker.Stop();
     }
 
