@@ -134,6 +134,17 @@ class PublicTrafficReader:
             elapsed = (monotonic() - start) * 1000
             self.total_ms += elapsed
             self.max_ms = max(self.max_ms, elapsed)
+        return self._decode(meta, rows, start, elapsed)
+
+    def received(self, start, meta, rows):
+        """Count observer queue time as sample age, including thread scheduling."""
+        elapsed = (monotonic() - start) * 1000
+        self.frames += 1
+        self.total_ms += elapsed
+        self.max_ms = max(self.max_ms, elapsed)
+        return self._decode(meta, rows, start, elapsed)
+
+    def _decode(self, meta, rows, start, elapsed):
         try:
             scene = self.decoder.decode(meta, rows, age_ms=elapsed)
         except SceneError as exc:

@@ -66,6 +66,7 @@ def decode_motion(sample, rows):
 class HostMotionReader:
     def __init__(self, host):
         self.host = host
+        self.ground_frames = None
         self.pid, self.generation = host.game_pid, host.epoch
 
     def prepare(self):
@@ -73,6 +74,8 @@ class HostMotionReader:
             raise TargetRuntimeError("motion_target_changed", "Public host scene or game changed.")
 
     def read(self):
+        if self.ground_frames is not None:
+            return decode_motion(*self.ground_frames.read(self.host))
         return decode_motion(*self.host.read("scene.get", "player.get", "camera.get"))
 
 

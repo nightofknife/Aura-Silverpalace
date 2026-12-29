@@ -141,7 +141,9 @@ def test_collection_map_selection_is_explicit_and_local(monkeypatch, bundle):
     monkeypatch.setattr(m.background_movement, "stop_channel", lambda target: nullcontext())
     monkeypatch.setattr(m, "WindowDrive", lambda *args: guard)
     monkeypatch.setattr(m, "FastestPlanner", lambda **kw: nullcontext(kw))
-    monkeypatch.setattr(m, "MaterialRun", lambda _s, nav, *_: SimpleNamespace(scan=lambda: nav, visit=None))
+    movement = SimpleNamespace(harvest=nullcontext)
+    monkeypatch.setattr(m, "MaterialRun", lambda _s, nav, *_: SimpleNamespace(
+        scan=lambda: nav, visit=None, movement=movement))
     monkeypatch.setattr(m, "harvest", lambda ps, targets, scan, visit, **kwargs: scan())
     result = m.collect(session, {41030003: 1}, navigation_data=bundle)
     assert isinstance(result.pop("actor"), m.FixedWalker)
@@ -175,8 +177,9 @@ def test_mixed_quota_counts_incidental_pickup_and_skips_grab(monkeypatch):
     runner = m.MaterialRun.__new__(m.MaterialRun)
     runner.started, runner.first, runner.targets = True, first, {a: 1, c: 1}
     runner.guard = SimpleNamespace(check_manual_keys=lambda: None)
-    runner.navigator = SimpleNamespace(stand=lambda: first.position, plan=lambda p, pos: (p.id, None),
-                                       travel=lambda trip, start: log.append(trip))
+    runner.navigator = SimpleNamespace(stand=lambda: first.position,
+                                       plan=lambda p, pos: (SimpleNamespace(id=p.id, goal=p.xyz), None),
+                                       travel=lambda trip, start: log.append(trip.id))
     monkeypatch.setattr(runner, "scan", lambda: last)
     result = m.harvest(points, runner.targets, lambda: last if log else first, runner.visit)
     assert log == [1] and result["complete"] and result["materials"][m.NAMES[c]]["changed"] == [3]

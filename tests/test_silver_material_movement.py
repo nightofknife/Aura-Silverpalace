@@ -173,7 +173,7 @@ def test_next_visit_uses_actual_feet_once_after_confirmed_edge_credit(monkeypatc
     guard = SimpleNamespace(check_manual_keys=Mock())
     nav = SimpleNamespace(locate=Mock(return_value=dict(status="outside_coverage" if off_mesh else "ok")))
     runner = SimpleNamespace(height=192., guard=guard, session=object(), stand=Mock(return_value=start),
-                             nav=nav, plan=Mock(return_value=(None, "navigation_no_route")))
+                             nav=nav, previous={}, plan=Mock(return_value=(None, "navigation_no_route")))
     run.navigator, run.guard, run.moved = runner, guard, True
     run.edge_position = (start[0]+offset, start[1], start[2]+96)
     step = Mock(return_value=measured)

@@ -8,6 +8,8 @@ from math import dist
 from time import monotonic
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
+from . import material_timing
+from .arrival import Arrival
 from .device_navigation import (MODES, RAPIDS, approach_reached, at_trigger, controlled, descent_coordinates, feet,
                                 first_leg, forecast, in_zone, selection)
 from .drive_command import HANDOFF, Drive
@@ -62,7 +64,7 @@ class DeviceTravel:
     def __init__(self, session, planner, *, check, devices=(), hook_map=None, mode="observed",
                  max_transfers=1, timeout_ms=120000, record=True, on_event=None, actor=None,
                  link_ids=None, check_keys=None, fast_travel=False, local_avoidance=False, guide_tips=False,
-                 on_combat=None, on_arrived=None, intermediate=False, auto_combat=False):
+                 on_combat=None, on_arrived=None, intermediate=False, auto_combat=False, arrival=None):
         if (not isinstance(devices, (list, tuple)) or any(k not in MODES for k in devices)
                 or mode not in ("estimated", "observed") or type(max_transfers) is not int
                 or not 0 <= max_transfers <= 100 or type(timeout_ms) is not int or timeout_ms <= 0
@@ -86,6 +88,10 @@ class DeviceTravel:
         if type(intermediate) is not bool or (intermediate and (devices or on_arrived is not None)):
             raise ValueError("Only an intermediate walk without an interaction may accept passage.")
         self.intermediate = intermediate
+        self.arrival = Arrival.exact() if arrival is None else arrival
+        if not isinstance(self.arrival, Arrival) or (intermediate and self.arrival.mode != "exact"):
+            raise ValueError("Only a final destination can use a radius or condition.")
+        self._arrival_path = self._arrival_goal = None
         self.local_avoidance = local_avoidance
         self.quick = FastTravelOptions() if fast_travel is True else fast_travel
         self.teleport = self.travel_decision = None
@@ -98,6 +104,14 @@ class DeviceTravel:
         self.record, self.limit = record, max_transfers
         self.deadline = monotonic() + timeout_ms/1000
         self.options = {MODES[k]: mode for k in devices}
+        # Never widen a planning corridor to the interaction footprint. Only
+        # a stricter, concentric coordinate request needs a smaller stop disk.
+        if (self.arrival.mode == "radius" and self.arrival.center_cm is None
+                and not self.arrival.fallback_to_point):
+            if self.arrival.radius_cm < 35:
+                self.options["radius_xy_cm"] = max(1., self.arrival.radius_cm)
+            if self.arrival.tolerance_z_cm < 40:
+                self.options["tolerance_z_cm"] = max(1., self.arrival.tolerance_z_cm)
         self.timed = getattr(planner, "route_style", None) == "fastest"
         self.options.update(capabilities=list(devices), route_style="fastest" if self.timed else "stable")
         self.allowed = None if link_ids is None else frozenset(link_ids)
@@ -179,10 +193,20 @@ class DeviceTravel:
             fail("navigation_unsettled", "Missing ground stop or input release confirmation.")
         return result
 
-    def walk(self, path, action=None, *, blocked_at=None, local_validator=None):
+    def walk(self, path, action=None, *, blocked_at=None, local_validator=None, on_motion=None):
+        timing = material_timing.current()
+        if timing is not None:
+            timing.mark("walk_leg_start", device=bool(action), blocked=blocked_at is not None)
+        braking = still = False
         if self.actor is not None:
             self.actor.reset()
         follower = RouteFollower(path, actor=self.actor)
+        # Never use the final goal for a device approach, setback or walk_back.
+        rule = None
+        if action and action["kind"] in RAPIDS:
+            rule = Arrival.rapid(action)
+        elif action is None and path is getattr(self, "_arrival_path", None):
+            rule = self.arrival
         traffic = None
         if self.local_avoidance:
             from .local_traffic import LocalTraffic
@@ -201,9 +225,11 @@ class DeviceTravel:
         last_feet = None
 
         def follow(state, ms):
-            nonlocal next_event, searching, centered, last_feet
+            nonlocal next_event, searching, centered, last_feet, braking, still
             self.check(state)
             last_feet = feet(state)
+            if on_motion is not None:
+                on_motion(state)
             if action and selection(state, action, self.index):
                 # The drive owner releases keys and look synchronously, then
                 # transfers the live stream without a coast or gait change.
@@ -211,6 +237,23 @@ class DeviceTravel:
             if traffic is not None and follower.release is None and not traffic.control(follower, state):
                 return Drive(seq=state["sample"]["seq"], revision=follower.command_revision)
             command = follower(state, ms)
+            if (rule is not None and follower.release is None and command is not None
+                    and rule.matches(state, action["trigger"]["feet_cm"] if action else self._arrival_goal)):
+                # The follower already has a current line/window and retains
+                # its normal coast and standstill checks. Never forge path_ok.
+                follower.release = dict(ms=ms, requested="stop", reason=rule.mode,
+                                        distance_cm=round(dist(last_feet[:2], path.points_cm[-1][:2]), 1))
+                command = Drive(seq=state["sample"]["seq"], revision=follower.command_revision)
+                material_timing.mark("arrival_brake", mode=rule.mode, feet=last_feet)
+            if timing is not None and follower.release is not None and not still:
+                # The release is a policy decision. The controller separately records
+                # confirmed release of its input lease and the final stationary check.
+                if not braking:
+                    braking = True
+                    timing.mark("walk_brake", gap_cm=round(dist(last_feet[:2], path.points_cm[-1][:2]), 1))
+                if state["stationary"] and state["support"].get("grounded") is True:
+                    still = True
+                    timing.mark("walk_brake_still", gap_cm=round(dist(last_feet[:2], path.points_cm[-1][:2]), 1))
             if (ms > 3000 and not follower.has_moved and state["stationary"]
                     and follower.window.remaining < 100 and not follower.arrived):
                 fail("navigation_no_stride", "No ground movement on the short final approach.",
@@ -242,7 +285,11 @@ class DeviceTravel:
 
         try:
             with traffic if traffic is not None else nullcontext():
-                result = self.drive(follow, interaction=bool(action), capture_handoff=bool(action),
+                # Public ground frames have no prompt identity. Their device
+                # owner checks it independently after input release.
+                prompt = (rule is not None and rule.predicate is not None
+                          and getattr(self.session, "public_host_pid", None) is None)
+                result = self.drive(follow, interaction=bool(action) or prompt, capture_handoff=bool(action),
                                     observation_slots=traffic.slots if traffic is not None else None)
         except TargetRuntimeError as exc:
             if traffic is not None:
@@ -277,16 +324,28 @@ class DeviceTravel:
         self.emit("walk_end", report=report)
         return result.get("handoff")
 
-    def aim(self, action):
+    def aim(self, action, *, probe_origin=None):
         # W and Shift have already been released. Rotation uses the same
         # signed hundredths as the movement actor; it cannot start a stride.
         centered = 0
         last = None
 
+        def can_look(pos):
+            if probe_origin is None:
+                return at_trigger(pos, action)
+            # An optional camera-only probe is pinned to a previously checked
+            # stance. This is not a larger trigger or permission to press F.
+            if dist(pos, probe_origin) > 2:
+                return False
+            if action["kind"] in ("SMHook", "SMFP"):
+                trigger = action["trigger"]
+                return abs(pos[2] - trigger["feet_cm"][2]) <= trigger["tolerance_z_cm"]
+            return at_trigger(pos, action)
+
         def rotate(state, ms):
             nonlocal centered, last
             self.check(state)
-            if not controlled(state) or not at_trigger(feet(state), action):
+            if not controlled(state) or not can_look(feet(state)):
                 fail("device_stance_lost", "Not stationary at the selected movement device.")
             good = selection(state, action, self.index)
             if good:
@@ -295,7 +354,7 @@ class DeviceTravel:
             yaw, pitch = aim_errors(state, action)
             centered = centered+1 if max(abs(yaw),abs(pitch)) <= 1.2 else 0
             last = dict(yaw=yaw, pitch=pitch, selected=good, interaction=state["interaction"])
-            if centered >= 12:
+            if centered >= (12 if probe_origin is None else 3) or (probe_origin is not None and ms >= 1200):
                 return None
             return look_command(yaw, pitch)
 
@@ -309,7 +368,7 @@ class DeviceTravel:
                 detail = exc.detail or {}
                 gap = exc.code == "drive_state_lost" and detail.get("reset") == "sample_gap"
                 timeout = exc.code == "input_result_unknown" and detail.get("reason") == "timeout"
-                if (attempt >= 2 or detail.get("input_released") is not True
+                if (probe_origin is not None or attempt >= 2 or detail.get("input_released") is not True
                         or not (timeout or gap or exc.code == "drive_expired")):
                     raise
                 fresh = self.stand()
@@ -629,8 +688,20 @@ class DeviceTravel:
 
     def _arrived(self, state, action, route, path=None):
         if not action:
-            return in_zone(feet(state), route["target"])
+            at_point = in_zone(feet(state), route["target"])
+            if self._arrival_path is None:
+                return at_point
+            if self.arrival.matches(state, self._arrival_goal):
+                return True
+            if at_point and not self.arrival.fallback_to_point:
+                fail("navigation_arrival_unmet", "Reached the waypoint but the arrival rule is not met.",
+                     mode=self.arrival.mode, feet_cm=feet(state), input_released=True)
+            return at_point
         if at_trigger(feet(state), action):
+            if action["kind"] == "SMRapidAscent" and controlled(state):
+                # Try acquiring the unique prompt from this grounded stance.
+                # transfer() still requires two confirmations and a valid exit.
+                return True
             return approach_reached(feet(state), action, path) or bool(selection(state, action, self.index))
         # A previous landing may already expose the next hook. Only skip
         # the approach on its planned walk corridor with a matching exit.
@@ -707,16 +778,52 @@ class DeviceTravel:
         self.emit("walk_interrupted", reason=code, detail=detail, state=state)
         return state
 
+    def _at_start(self, state, goal):
+        """A valid current stance need not trigger a teleport or a route to an occupied center."""
+        if self.arrival.mode == "exact" or not self.arrival.matches(state, goal):
+            return None
+        self.check_keys()
+        if self.on_arrived is not None:
+            settled = self.stand(settle_push=True)
+            verify_handoff(state, settled)
+            state = settled
+        actual = feet(state)
+        hit = self.nav.locate(actual)
+        self.check(state)
+        if (not controlled(state) or hit.get("status") != "ok" or hit.get("surface") is None
+                or not _xyz(hit.get("feet_cm")) or dist(actual[:2], hit["feet_cm"][:2]) > 1
+                or abs(actual[2]-hit["feet_cm"][2]) > 45
+                or not self.arrival.matches(state, goal)):
+            return None
+        self.check_keys()
+        material_timing.mark("arrival_in_place", mode=self.arrival.mode, feet=actual)
+        return dict(ok=True, stationary=True, background=True, system_input=False, passed_through=False,
+                    target=dict(feet_cm=tuple(goal), requested_cm=tuple(goal)), after=state["pose"],
+                    surface=hit["surface"], arrival_mode=self.arrival.mode, arrival_reason=self.arrival.mode,
+                    error_xy_cm=dist(actual[:2], goal[:2]), error_z_cm=abs(actual[2]-goal[2]),
+                    walks=[], transfers=[], presses=0)
+
     def _run(self, goal_cm, *, trial, remaining):
         if not _xyz(goal_cm) and not (trial is not None and goal_cm is None):
             raise ValueError("Expected a world XYZ destination in centimetres")
+        if trial is not None and self.arrival.mode != "exact":
+            raise ValueError("A device trial requires its own exact landing verification.")
+        self._arrival_goal = tuple(goal_cm) if goal_cm is not None else None
         self.check_keys()
         state = self.stand()
         self.emit("start", state=state)
         if trial is None:
             route = None
+            if remaining is None and self.arrival.mode != "exact":
+                ready = self._at_start(state, goal_cm)
+                if ready is not None:
+                    return ready
             if self.quick and remaining is None and self.nav.info["map_id"] == "SP_OW_Main":
                 state, route = self._departure(state, goal_cm)
+                if self.teleport is not None and self.arrival.mode != "exact":
+                    ready = self._at_start(state, goal_cm)
+                    if ready is not None:
+                        return ready
             if route is None:
                 route = self.nav.plan(feet(state), goal_cm, grounded=True, via_devices=remaining,
                                       **self._heading(state), **self.options)
@@ -772,6 +879,8 @@ class DeviceTravel:
                 resume = None
             if dist(feet(state), origin) > 10:
                 fail("navigation_origin_changed", "Player moved during planning.")
+            self._arrival_path = (path if action is None and not returning and not remaining
+                                  and self.arrival.mode != "exact" else None)
             arrived = self._arrived(state, action, route, path)
             passed = False
             handoff = None
@@ -835,6 +944,10 @@ class DeviceTravel:
                             if self.intermediate:
                                 passed = True
                             else:
+                                timing = material_timing.current()
+                                if timing is not None:
+                                    timing.mark("walk_correction", reason="overrun",
+                                                gap_cm=round(dist(feet(state)[:2], path.points_cm[-1][:2]), 1))
                                 corrected = walk_back(self, path, back)
                                 if corrected is not None:
                                     state = corrected
@@ -862,6 +975,11 @@ class DeviceTravel:
                     fail("navigation_missed", "Could not settle at the planned ground destination.",
                          pose=state["pose"], end=route["segments"][0]["end"], input_released=stopped)
                 retries += 1
+                timing = material_timing.current()
+                if timing is not None and not action:
+                    target = route["target"]["feet_cm"]
+                    timing.mark("walk_correction", reason="reapproach", correction_attempt=retries,
+                                gap_cm=round(dist(feet(state)[:2], target[:2]), 1))
                 if not action and self.timed and self.local_avoidance and not self.submitted and not self.options["capabilities"]:
                     turn = second_approach(self, route, state)
                     if turn is not None:
@@ -880,13 +998,36 @@ class DeviceTravel:
                     settled = self.stand(settle_push=True)
                     verify_handoff(state, settled)
                     state = settled
+                if self.on_arrived is not None or self._arrival_path is not None:
                     hit = checked_location(self.nav, route, feet(state))
                 else:
                     hit = checked_location(self.nav, route, feet(state)) if passed else self.nav.locate(feet(state))
-                if not passed and not at_destination(self.nav, route, feet(state), hit):
+                matched = self._arrival_path is not None and self.arrival.matches(state, self._arrival_goal)
+                if self._arrival_path is not None and not matched and not self.arrival.fallback_to_point:
+                    fail("navigation_arrival_unmet", "Arrival condition changed at the final stand.",
+                         mode=self.arrival.mode, feet_cm=feet(state), input_released=True)
+                in_corridor = matched and hit["surface"] in route["segments"][0]["corridor"]
+                if not passed and not in_corridor and not at_destination(self.nav, route, feet(state), hit):
                     fail("navigation_goal_layer", "The settled feet are outside the destination corridor.")
+                # A ground caller can reuse the verified post-walk stand, never a
+                # device handoff or a controller-only report from before stand().
+                extra = {}
+                if self._arrival_path is not None:
+                    reason = self.arrival.mode if matched else "point_fallback"
+                    extra.update(arrival_mode=self.arrival.mode, arrival_reason=reason)
+                    material_timing.mark("arrival_verified", mode=self.arrival.mode, reason=reason,
+                                         feet=feet(state))
+                if not passed and self.walks and not self.transfers:
+                    evidence = (state.get("interaction") or {}).get("evidence") or {}
+                    host = getattr(self.session, "host", None)
+                    if (host is not None and evidence.get("source") == "public:scene.get+input.bindings"
+                            and evidence.get("input_idle") is True and controlled(state)
+                            and state["world"].get("in_combat") is False):
+                        extra["public_stop"] = dict(host_pid=host.pid, game_pid=host.game_pid,
+                                                    epoch=state["sample"]["generation"],
+                                                    observed_at=evidence["observed_at"])
                 return dict(ok=True, stationary=True, background=True, system_input=False,
-                            passed_through=passed,
+                            passed_through=passed, **extra,
                             target=route["target"], after=state["pose"], surface=hit["surface"],
                             error_xy_cm=dist(feet(state)[:2], route["target"]["feet_cm"][:2]),
                             error_z_cm=abs(feet(state)[2]-route["target"]["feet_cm"][2]),

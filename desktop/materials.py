@@ -12,6 +12,7 @@ STAGES = {"preview": "仅检查，未执行采集", "start": "开始采集", "pl
           "walking": "前往采集点", "grabbing": "抓取高处材料", "checked": "已核对背包", "credited": "背包数量已更新",
           "finished": "采集已结束", "interrupted": "采集已中断"}
 REASONS = {"navigation_no_route": "暂无可行路线", "no_visible_stance": "找不到无遮挡站位",
+           "prediction_deferred": "先尝试其他点，仍有缺口再复查",
            "no_contact_stance": "无法走近", "no_surface": "缺少落脚点",
            "navigation_traffic_blocked": "路线被挡", "blocked_stance": "采集站位被占用", "movement_stalled": "移动受阻",
            "arrival_occluded": "到站后视线被挡", "no_pickup": "未确认入包",
@@ -20,8 +21,9 @@ REASONS = {"navigation_no_route": "暂无可行路线", "no_visible_stance": "�
 
 def verify():
     """Check packaged anchors and mesh identity without querying the game."""
-    from plans.silver_city.src.services.material_grab import MAX_RANGE_CM
+    from plans.silver_city.src.services.material_grab import MAX_RANGE_CM, aim_point
     from plans.silver_city.src.services.material_index import index
+    from plans.silver_city.src.services.material_sand_sites import read_table
     from plans.silver_city.src.services.navigation_planner import DEFAULT_PC_NAVIGATION
 
     info = json.loads((DEFAULT_PC_NAVIGATION / "navigation-index.json").read_bytes())
@@ -32,6 +34,20 @@ def verify():
         reach = data["range_cm"].item()
     if reach != MAX_RANGE_CM or len(anchors) != len(expected) or set(map(tuple, anchors)) != expected:
         raise ValueError("采集点与步行地图的视线数据不匹配。")
+    # Two live contact-only snails are absent from the visibility mesh.
+    # They still need rows in the stance table, like every other pickup.
+    sand = [p for p in points if p.item == collection.SAND]
+    remaining = collection.selected_points({item: 0 for item in collection.NAMES if item != collection.SAND})
+    for other, label, group in ((False, "白砂", sand), (True, "其他材料", remaining)):
+        sites = read_table(info, other=other)
+        catalog = {p.id: p for p in group}
+        if sites.keys() != catalog.keys() or any(
+                sites[key].item != p.item or sites[key].xyz != p.xyz or sites[key].aim != aim_point(p)
+                for key, p in catalog.items()):
+            raise ValueError(f"{label}站位表与材料、采集点或瞄准位置不匹配。")
+        # An individual pickup can have no verified stance on this mesh.
+        if not any(site.stands for site in sites.values()):
+            raise ValueError(f"{label}站位表没有可用站位。")
     return len(points)
 
 
@@ -92,6 +108,8 @@ class Run:
             heading += " · " + REASONS[reason]
         self.last = dict(complete=complete, preview=self.preview, stage=stage, materials=rows,
                          item=item, point_id=report.get("point_id"), reason=reason)
+        if report.get("timing_file"):
+            self.last["timing_file"] = report["timing_file"]
         if self.route is not None and not self.preview:
             self.last["map"] = self.route.observe(report)
             self.last["material_key"] = next((k for k,v in collection.FIELDS.items() if v==item), "")

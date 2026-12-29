@@ -21,6 +21,14 @@ def _fail(code, message, **details):
     raise TargetRuntimeError("daily_" + code, message, details)
 
 
+def _selected_instance(state, marker, step):
+    prompt = state["interaction"]
+    if (prompt.get("selection") != "selected" or prompt.get("source") != "menu"
+            or prompt.get("usable") is not True or dist(feet(state)[:2], marker[:2]) > 350):
+        _fail("prompt", "没有确认目标附近可用的互动提示。", step=step)
+    return prompt["selected_id"]
+
+
 def interaction_goal(planner, origin, marker, *, stand_off_cm=95):
     """Project a standing point on the near side of the object onto the local walk mesh."""
     length = dist(origin[:2], marker[:2])
@@ -96,11 +104,15 @@ class DailyRun(DungeonTrip):
 
     def _reset_result(self):
         self.result = dict(group_id=self.group, category=self.stage.category, name=self.stage.name,
-                           difficulty=self.difficulty, claimed=False)
+                           difficulty=self.difficulty, claimed=False, challenge_submitted=False)
 
     def _notify(self, phase):
         if self.progress:
-            self.progress(dict(self._batch, phase=phase, multiplier=self._copies))
+            # A payment can be confirmed before the results screen or exit is verified.
+            self.progress(dict(self._batch, phase=phase, multiplier=self._copies,
+                               round=self._batch["rounds"] + (phase != "settled"),
+                               energy_after=self.result.get("energy_after"),
+                               round_energy_spent=self.result.get("energy_spent", 0)))
 
     def _levels(self, **params):
         return self.stage_ui.levels(self.group, difficulty=self.difficulty, **params)
@@ -126,14 +138,17 @@ class DailyRun(DungeonTrip):
             _fail(value[2:], messages[value], step=step)
         return value
 
-    def _stand(self, *, wait_for_prompt=False):
+    def _stand(self, *, wait_for_prompt=False, duration_ms=4000):
         sampler = self._sampler()
-        for state in sampler.stream(hz=12, duration_ms=2500):
+        controlled_frame = False
+        state = {}
+        for state in sampler.stream(hz=24, duration_ms=duration_ms):
             self._check()
+            if (state.get("sample") or {}).get("generation") not in (None, self.generation):
+                _fail("changed", "寻路期间桥接会话已改变。")
             if not controlled(state):
                 continue
-            if state["sample"]["generation"] != self.generation:
-                _fail("changed", "寻路期间桥接会话已改变。")
+            controlled_frame = True
             if self.ui:
                 value = self._request("prompt", cmd("prompt"))
                 prompt = state["interaction"]
@@ -148,9 +163,11 @@ class DailyRun(DungeonTrip):
                     continue
             if not wait_for_prompt or state["interaction"]["usable"] is True:
                 return state
-        if wait_for_prompt:
+        if wait_for_prompt and controlled_frame:
             _fail("prompt", "寻路结束后未出现可用的互动提示。", reason="prompt_timeout")
-        _fail("control", "无法确认角色已在大世界停稳。")
+        _fail("control", "无法确认角色已在大世界停稳。",
+              sample_error=(state.get("sample") or {}).get("error"), stationary=state.get("stationary"),
+              evidence=(state.get("interaction") or {}).get("evidence"), control=state.get("control"))
 
     def _resume_world_gait(self, planner, state, marker):
         """A post-combat speed cap can stay latched until the first ordinary movement."""
@@ -265,14 +282,26 @@ class DailyRun(DungeonTrip):
                 actual = feet(state)
                 if dist(actual[:2], goal[:2]) > 35 or abs(actual[2] - goal[2]) > 20:
                     _fail("floor", "停留位置与互动点的步行面不符。", step=step)
-        prompt = state["interaction"]
-        if (prompt.get("selection") != "selected" or prompt.get("source") != "menu"
-                or prompt.get("usable") is not True or dist(feet(state)[:2], marker[:2]) > 350):
-            _fail("prompt", "没有确认目标附近可用的互动提示。", step=step)
-        return prompt["selected_id"]
+        return _selected_instance(state, marker, step)
 
     def _interact(self, line):
-        if self._wait("interaction", line) != "interact":
+        again = self.ui and line.op == "paid_again"
+        try:
+            answer = self._wait("interaction", line, pending=("X/blocked",) if again else ())
+        except TargetRuntimeError as exc:
+            if (not again or exc.code != "dungeon_timeout" or exc.detail.get("reason") != "wait"
+                    or exc.detail.get("step") != "interaction"):
+                raise
+            # The reward prompt can be replaced with a new instance while the old ID
+            # still reads "wait". Resolve and verify it once, before any F input.
+            state = self._stand(wait_for_prompt=True)
+            marker = self.result["navigation"]["marker_cm"]
+            instance = _selected_instance(state, marker, "to_entrance")
+            if instance == line.args["instance"] or abs(feet(state)[2] - marker[2]) > 150:
+                raise
+            line = self.stage_ui.entrance(self.group, instance, after_exit=True)
+            answer = self._wait("interaction", line)
+        if answer != "interact":
             _fail("prompt", "当前交互目标不匹配。")
         if self.ui:
             op = "reward_f" if line.op == "reward_prompt" else self.ui.mode+"_entrance_f"
@@ -280,10 +309,43 @@ class DailyRun(DungeonTrip):
         else:
             self._open_menu("f")
 
+    def _nearby_state(self, marker, *, after_exit):
+        """Give the entrance prompt time to replace the reward prompt after verified exit."""
+        # The main HUD can precede the first controllable frame by more than four seconds.
+        state = self._stand(duration_ms=25000) if after_exit else self._stand()
+        if (after_exit and state["interaction"]["selection"] == "none" and dist(feet(state)[:2], marker[:2]) <= 180
+                and abs(feet(state)[2] - marker[2]) <= 150):
+            try:
+                state = self._stand(wait_for_prompt=True)
+            except TargetRuntimeError as exc:
+                if exc.code != "daily_prompt" or exc.detail.get("reason") != "prompt_timeout":
+                    raise
+                state = self._stand()
+        here = feet(state)
+        gap = dist(here[:2], marker[:2])
+        if (gap > 450 or abs(here[2] - marker[2]) > 150
+                or (gap <= 180 and state["interaction"]["usable"] is not True)):
+            return None
+        return state
+
     def prepare(self, planner, copies, *, navigation=None):
         # Settlement returns us to the same marker. Recheck the interaction
         # and the full level identity instead of teleporting on every round.
         nav = navigation
+        state = None
+        if nav is not None and (nav["status"] != "landed" or nav["tab_id"] != self.stage.tab
+                                or nav["group_id"] != self.group):
+            _fail("entrance", "前一场历练的入口与本关不符。")
+        marker = nav["marker_cm"] if nav is not None else getattr(self, "entrance_marker", None)
+        if marker is not None and self.ui:
+            state = self._nearby_state(marker, after_exit=navigation is not None)
+            if state is None:
+                # Use the regular validated route once. Never walk to stale coordinates
+                # on another floor, or ask the planner to walk to the current feet.
+                nav = None
+            elif nav is None:
+                nav = dict(status="landed", tab_id=self.stage.tab, group_id=self.group,
+                           marker_cm=marker, actual_cm=feet(state), nearby=True)
         if nav is None:
             self._notify("travel")
             nav = super().run(str(self.group))
@@ -291,7 +353,10 @@ class DailyRun(DungeonTrip):
         if nav["status"] != "landed" or nav["tab_id"] != self.stage.tab or nav["group_id"] != self.group:
             _fail("entrance", "未确认指定的历练入口。")
         self._notify("entrance")
-        instance = self._approach(planner, nav["marker_cm"], "to_entrance")
+        if navigation is not None and state is not None and state["interaction"]["usable"] is True:
+            instance = _selected_instance(state, nav["marker_cm"], "to_entrance")
+        else:
+            instance = self._approach(planner, nav["marker_cm"], "to_entrance")
         self._interact(self.stage_ui.entrance(self.group, instance, after_exit=navigation is not None))
         return self._select_level(copies)
 
@@ -366,7 +431,10 @@ class DailyRun(DungeonTrip):
         return bool(frame and frame.enemies and 0 <= meta.get("sample_age_ms", 99) <= 50)
 
     def fight(self, owner, level, copies=1):
+        # Distinguish a confirmed pre-entry stop from an uncertain submit or an active fight.
+        self.result["challenge_submitted"] = None
         self._once("enter", self._levels(owner=owner, action="enter", level=level, copies=copies), "entered")
+        self.result["challenge_submitted"] = True
         deadline = monotonic() + 30
         while monotonic() < deadline:
             if self.ui:
@@ -523,7 +591,9 @@ class DailyRun(DungeonTrip):
         return dict(self.result, status="completed")
 
     def balance(self):
-        report = self._wait("preflight", self.stage_ui.preflight(self.group))
+        settled = getattr(self, "_batch", {}).get("rounds", 0) > 0
+        report = self._wait("preflight", self.stage_ui.preflight(self.group),
+                            pending=("X/blocked",) if settled else ())
         tag, value = report.split("|")
         if tag != "energy":
             _fail("energy", "无法确认当前精力，本次不进入历练。")
@@ -534,10 +604,14 @@ class DailyRun(DungeonTrip):
             _fail("multiplier", "奖励倍率只能为 1 或 2。")
         return self.play_batch(copies, exact=True)["last"]
 
-    def play_batch(self, target, *, exact=False, node="node"):
-        """Count only verified rewards. The original single-run API requires an exact multiplier."""
+    def play_batch(self, target, *, exact=False, node="node", multiplier=2, on_settled=None):
+        """Reuse one entrance. A receipt callback may stop before the next fight by returning False."""
         if type(target) is not int or not 1 <= target <= 2**31-1:
             _fail("target", "目标奖励份数必须为正整数。")
+        if type(multiplier) is not int or multiplier not in (1, 2) or (exact and target > multiplier):
+            _fail("multiplier", "奖励倍率只能为 1 或 2，且必须满足单场领取份数。")
+        if on_settled is not None and not callable(on_settled):
+            _fail("options", "历练结算回调无效。")
         self._batch = dict(target=target, rounds=0, copies=0, energy_spent=0)
         planner = navigation = last = None
         try:
@@ -554,7 +628,7 @@ class DailyRun(DungeonTrip):
                     balance = max(0, balance - self.reserve_energy)
                     if exact and balance < query.PRICE * target:
                         _fail("energy", "精力不足，本次不进入历练。")
-                    copies = min(2, target - self._batch["copies"], balance // query.PRICE)
+                    copies = min(multiplier, target - self._batch["copies"], balance // query.PRICE)
                     if copies < 1:
                         return dict(self._batch, last=last, reason="insufficient_energy")
                     self._copies = copies
@@ -569,10 +643,16 @@ class DailyRun(DungeonTrip):
                             or last.get("level_id") != level or not last.get("rewards")):
                         _fail("receipt", "未核实本次领奖和结算，已停止后续历练。")
                     navigation = last["navigation"]
+                    try:
+                        proceed = on_settled(last) if on_settled is not None else None
+                    except ValueError as exc:
+                        _fail("receipt", "已领取历练奖励，逐场复核未完成，已停止后续历练。", cause=str(exc))
                     self._batch["rounds"] += 1
                     self._batch["copies"] += copies
                     self._batch["energy_spent"] += last["energy_spent"]
                     self._notify("settled")
+                    if proceed is False and self._batch["copies"] < target:
+                        return dict(self._batch, last=last, reason="replan")
                 return dict(self._batch, last=last, reason="completed")
         except OperationTimeout:
             raise
@@ -601,8 +681,10 @@ def run_daily(session, stage="实战锻炼", multiplier=1, *, category="日常�
 
 
 def run_training(session, *, category, stage, difficulty, target, options=None, progress=None, node="node",
-                 reserve_energy=0):
+                 reserve_energy=0, entrance_marker=None, multiplier=2, on_settled=None):
     if category == review.CATEGORY:
+        if multiplier != 2 or on_settled is not None:
+            _fail("options", "自定义倍率和逐场背包复核仅适用于普通历练。")
         from .case_review import run_review
         return run_review(session, stage, difficulty, target, options=options, progress=progress,
                           reserve_energy=reserve_energy)
@@ -610,7 +692,8 @@ def run_training(session, *, category, stage, difficulty, target, options=None, 
     with open_training(session, "paid") as ui:
         run = DailyRun(session, group, difficulty=difficulty, options=options, progress=progress, ui=ui,
                        reserve_energy=reserve_energy)
-        return run.play_batch(target, node=node)
+        run.entrance_marker = entrance_marker
+        return run.play_batch(target, node=node, multiplier=multiplier, on_settled=on_settled)
 
 
 def run_practice(session, group, *, planner, host_pid=None, progress=None, trace=None, options=None):

@@ -4,6 +4,7 @@ import re
 from time import monotonic, sleep
 
 from . import dungeon_query, pin_unlock_query, umg_query
+from .growth.reader import ReadUnavailable
 
 
 @dataclass(frozen=True)
@@ -16,6 +17,10 @@ class Shortcut:
 
 
 CHARACTER = Shortcut("CharacterGallery", 11201, "icon_hud_lukou_juese", "C", "UMG_CharacterShow_Main_C")
+
+
+class ShortcutUnavailable(ValueError):
+    """The HUD never became ready. No destination event was sent."""
 
 
 # This is only a transition probe. Authorization to click is checked separately
@@ -53,6 +58,7 @@ local function click(b)
  return 'sent'
 end
 if op=='status' then return expanded and 'expanded' or 'collapsed' end
+if op=='inspect' and not expanded then return 'collapsed' end
 if op=='expand' or op=='collapse' then
  if expanded==(op=='expand') then return 'unchanged' end
  if not visible(nav.Btn_Toggle) then return 'X/toggle' end
@@ -65,7 +71,7 @@ if op=='expand_open' and not expanded then
 end
 if not visible(list) then return 'wait' end
 local entries=o.FoldEnableButtons
-if not entries or list:GetListItems()~=#entries then return 'wait' end
+if not entries or #entries==0 or list:GetListItems()~=#entries then return 'wait' end
 local index
 for i,entry in ipairs(entries) do
  if entry.JumpID==jump then
@@ -81,8 +87,14 @@ local code=UE.ELogicKey['LK_Key_'..key]
 if not bindings or not code or bindings[action]~=code then return 'X/binding' end
 local row=list:GetEntryWidgetFromItem(index-1)
 if not visible(row) then return 'wait' end
-if row:GetClass():GetName()~='UMG_Activity_Button_2K_C' or not row.UMG_InputPrompt
- or tostring(row.UMG_InputPrompt.Txt_Key:GetText())~='<img id="'..key..'"/>' then return 'X/prompt' end
+if row:GetClass():GetName()~='UMG_Activity_Button_2K_C' then return 'X/prompt' end
+local label=row.UMG_InputPrompt and row.UMG_InputPrompt.Txt_Key
+if not label or tostring(label:GetText())~='<img id="'..key..'"/>' then
+ if op=='inspect' or op=='expand_open' then return 'prompt_pending' end
+ return 'X/prompt'
+end
+if (op=='inspect' or op=='expand_open') and (not visible(row.Button) or row.Button:GetVisibility()~=0)
+ then return 'wait' end
 if op=='inspect' then return 'ready' end
 if op=='open' or op=='expand_open' then return click(row.Button) end
 return 'X/operation'
@@ -104,32 +116,61 @@ class WorldMenu:
                        f"local jump={shortcut.jump} local icon='{shortcut.icon}' local key='{shortcut.key}' ")
         self.origin = None
 
-    def _wait(self, query, expected, timeout=10):
+    def _probe(self, query):
+        try:
+            return self.reader.request(self.prefix + query)
+        except ReadUnavailable:
+            # A missing read can settle. Never catch a write or identity error.
+            return "wait"
+
+    def _wait(self, query, expected, timeout=10, *, before_open=False):
         deadline = monotonic() + timeout
         while True:
-            status = self.reader.request(self.prefix + query)
+            status = self._probe(query)
             if status in expected:
                 return status
             if status == "combat":
                 raise ValueError("战斗中无法使用大世界入口")
             if monotonic() >= deadline:
+                if before_open and status == "wait":
+                    raise ShortcutUnavailable("大世界菜单尚未就绪，未点击目标")
                 raise ValueError(f"未确认大世界或目标界面，已停止操作（{status}）")
             sleep(.15)
 
     def _send(self, op):
-        result = self.reader.request(self.prefix + f"local op='{op}' " + _HUD, write=True,
-                                     transition="menu" if op in ("open", "expand_open") else None)
-        if op == "expand_open" and result == "wait":
-            # No destination event was dispatched. On slower clients the
-            # expanded list may still need to populate before it can be read.
-            self._wait("local op='inspect' " + _HUD, ("ready",), timeout=4)
-            return self._send("open")
+        deadline = monotonic() + 8
+        backoff = iter((.35, 1., 2.))
+        while True:
+            result = self.reader.request(self.prefix + f"local op='{op}' " + _HUD, write=True,
+                                         transition="menu" if op in ("open", "expand_open") else None)
+            if op != "expand_open" or result not in ("wait", "prompt_pending"):
+                break
+            # Neither result can follow a destination click. An unfocused
+            # HUD can refold even while the virtualized row is populating.
+            delay = next(backoff, None)
+            retry_at = monotonic() + delay if delay is not None else deadline
+            while True:
+                sleep(.12)
+                state = self._probe("local op='inspect' " + _HUD)
+                now = monotonic()
+                if state == "combat":
+                    raise ValueError("战斗中无法使用大世界入口")
+                if state not in ("ready", "collapsed", "wait", "prompt_pending"):
+                    raise ValueError(f"无法确认大世界快捷入口（{state}）")
+                if now >= deadline or (state == "collapsed" and delay is None):
+                    raise ShortcutUnavailable(f"大世界快捷入口尚未就绪，未点击目标（{state}）")
+                if state == "ready" and delay is None:
+                    # Last expansion succeeded. Only the fully checked row
+                    # may be clicked now. 'open' cannot toggle the HUD.
+                    return self._send("open")
+                if state == "ready" or (state == "collapsed" and now >= retry_at):
+                    break
         if result != "sent" and not (op in ("expand", "collapse") and result == "unchanged"):
             raise ValueError(f"大世界入口发生变化，未重试（{result}）")
         sleep(.4)
 
-    def _status(self):
-        return self._wait("local op='status' " + _HUD, ("expanded", "collapsed"))
+    def _status(self, *, before_open=False):
+        return self._wait("local op='status' " + _HUD, ("expanded", "collapsed"), before_open=before_open)
 
     def location(self, *, include_main=False):
         if include_main:
@@ -139,14 +180,9 @@ class WorldMenu:
     def enter(self):
         if self.location() == "destination":
             return
-        self.origin = self._status()
-        if self.origin == "collapsed":
-            # An unfocused HUD may auto-fold one tick later. Verify the
-            # newly visible row and open it in the same game-thread query.
-            self._send("expand_open")
-        else:
-            self._wait("local op='inspect' " + _HUD, ("ready",), timeout=4)
-            self._send("open")
+        self.origin = self._status(before_open=True)
+        # Even an initially open HUD can fold before the next game frame.
+        self._send("expand_open")
         self._wait(_LOCATION, ("destination",))
 
     def returned(self):

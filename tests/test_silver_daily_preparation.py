@@ -107,6 +107,30 @@ def test_walk_to_interaction_supports_the_base_navigation_adapter(game):
     assert game.navigate.call_count == 2
 
 
+@pytest.mark.parametrize("marker,prompt,travel", [
+    ((0,20,125),False,False), ((1100,20,125),False,True), ((0,20,420),False,True),
+    ((185,20,125),False,True), ((185,20,125),True,False),
+])
+def test_reuse_adjacent_entrance_only_on_the_same_floor(game, monkeypatch, marker, prompt, travel):
+    trip = daily.DailyRun(game, 20101)
+    trip.ui = Mock()
+    trip.entrance_marker = marker
+    position = frame(315)
+    position["interaction"]["usable"] = prompt
+    trip._stand = Mock(return_value=position)
+    trip._approach = Mock(return_value=775)
+    trip._interact = Mock()
+    trip._select_level = Mock(return_value=(22,201011))
+    navigate = Mock(return_value=dict(status="landed", tab_id=3, group_id=20101, marker_cm=marker))
+    monkeypatch.setattr(nav.DungeonTrip,"run",navigate)
+    planner=Mock()
+    assert trip.prepare(planner,1) == (22,201011)
+    assert navigate.call_count == int(travel)
+    trip._approach.assert_called_once_with(planner,marker,"to_entrance")
+    trip._interact.assert_called_once()
+    trip._select_level.assert_called_once_with(1)
+
+
 _SCENE = """
 energy,charges,admitted,exits=240,0,0,0
 rates={}
@@ -292,8 +316,10 @@ def game(monkeypatch, request):
     session.frames = [False, True, False, True]
 
     def sample(**kwargs):
-        if kwargs["hz"] == 10:
+        assert kwargs["hz"] == 24
+        if kwargs["duration_ms"] == 60000:
             return [frame(315, stationary=False), frame(315), frame(315), frame(315)]
+        assert kwargs["duration_ms"] == 4000
         selected = session.frames.pop(0)
         row = frame(95 if selected else 315)
         row["interaction"].update(selection="selected" if selected else "none", source="menu",

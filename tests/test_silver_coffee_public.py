@@ -104,3 +104,53 @@ def test_catalog_and_client_match():
     assert {k for k,v in table.items() if v["write"] and not v["internal"]} == wire._WRITE
     assert {k for k,v in table.items() if v["paid"]} == {"claim_peak", "claim_daily"}
     assert all("Broadcast(" not in x["source"] for x in table.values() if not x["write"])
+
+
+@pytest.mark.parametrize("invalid", ["", "wrong_body", "button", "underlay", "paused", "unknown_receipt"])
+def test_close_with_retained_workbench_then_confirm_exact_dialog(pair, invalid):
+    ui, host = pair
+    default = "CanvasPanel_LayerDefault"
+    name, decision = cc.MENU+"_123", cc.DECISION+"_42"
+    rank = 264 if invalid == "underlay" else 6
+    menu = (f"panels|{default},{cc.MENU},{name},14,264"
+            f"|{default},UMG_CoffeeMake_Achievement_C,Achievement_1,14,261|{default},{cc.MAIN},Bench_1,14,{rank}")
+    prompt = menu + f"|CanvasPanel_LayerDialogue,{cc.DECISION},{decision},17,513"
+    sample = {"sample_age_ms": 10}
+    selector = dict(kind=cc.MENU, name=name, oid="selector")
+    dialog = dict(kind=cc.DECISION, name=decision, oid="dialog")
+    pages = [selector, dialog]
+    if invalid == "paused":
+        pages.append(dict(kind=cc.PAUSE, name="pause"))
+    host.read.side_effect = [(sample, [dict(complete=True, panels=[selector])]),
+                             (sample, [dict(complete=True, panels=pages)])]
+    widget = dict(visible=True, enabled=True, geometry_ready=True)
+    title = dict(widget, panel_oid="selector", text="咖啡工坊")
+    close = dict(widget, button=True, name="Btn_ClickArea", oid="close", panel_oid="selector")
+    confirm = dict(close, oid="confirm", panel_oid="dialog", enabled=invalid != "button")
+    body = "是否结束当前的日常营业关卡？" if invalid == "wrong_body" else "是否退出咖啡工坊？"
+    labels = [dict(widget, panel_oid="dialog", text=s) for s in ("结束经营", body, "返回", "退出")]
+    host.request.side_effect = [
+        dict(op="panels", result=menu),
+        (sample, [title, close]),
+        dict(executed=True, delivered=True, widget_oid="close", page_oid="selector"),
+        dict(op="panels", result=prompt),
+        (sample, [title, *labels, confirm]),
+        dict(executed=True, delivered=invalid != "unknown_receipt", widget_oid="confirm", page_oid="dialog"),
+    ]
+    with ui.session(True):
+        if invalid == "underlay":
+            with pytest.raises(TargetRuntimeError):
+                ui.close_menu()
+        else:
+            origin = ui.close_menu()
+            popup = ui.panel(cc.DECISION)
+            if invalid:
+                with pytest.raises(TargetRuntimeError):
+                    ui.confirm_exit(origin, popup)
+            else:
+                ui.confirm_exit(origin, popup)
+    sent = [c.args[1]["widget_oid"] for c in host.request.call_args_list if c.args[0] == "ui.activate"]
+    expected = [] if invalid == "underlay" else ["close"]
+    if invalid in ("", "unknown_receipt"):
+        expected.append("confirm")
+    assert sent == expected

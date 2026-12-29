@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from contextvars import ContextVar
 import json
+import logging
 from pathlib import Path
 import sys
 import threading
@@ -27,7 +28,7 @@ from plans.silver_city.src.services.red_vine.env import RoundEnv
 from plans.silver_city.src.services.red_vine.joint import JointPolicy
 from plans.silver_city.src.services.red_vine.modes import RedVineTask
 from tools.red_vine_native.runtime import runtime
-from desktop import atlas, growth, markers, materials, route_map, training
+from desktop import atlas, auto_play, growth, markers, materials, route_map, training
 
 BUNDLE = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 ROOT = Path(sys.executable).resolve().parents[1] if getattr(sys, "frozen", False) else Path.cwd()
@@ -57,6 +58,7 @@ TASKS = {"coffee": "coffee_workshop", "vine": "red_vine", "rewards": "daily_rewa
 
 
 growth_session = growth.Session()
+auto_play_session = auto_play.Session()
 
 
 def config():
@@ -65,6 +67,8 @@ def config():
 
 def check_input(command, args, confirmed=False):
     """Use the plan's real enums, limits and defaults, even for direct pipe clients."""
+    if command == "auto_play":
+        return auto_play.validate(args, confirmed)
     if command == "assist":
         return options_for(args)
     if command == "markers":
@@ -157,6 +161,9 @@ def self_check():
     from plans.silver_city.src.services import hunt_alert, hunt_status
     from plans.silver_city.src.services.growth import skill_ui, hunting, entrance
     check_input("growth", dict(mode="plan", inspection="0"*32, goals="1501=20", skills="1501=auto"))
+    check_input("auto_play", dict(mode="plan", inspection="0"*32))
+    if not (PLAN/"tasks/auto_play.yaml").is_file():
+        raise ValueError("缺少自动玩游戏任务。")
     if not hunt_status.catalog() or not hunt_alert._index() or not (PLAN / "tasks/growth_resources.yaml").is_file():
         raise ValueError("养成补料数据不完整。")
     layer = json.loads((ROOT / "地图/主城路网.json").read_bytes())
@@ -186,6 +193,8 @@ class Responses:
             phase = payload.get("phase")
             if self.task == "training" and phase in ("reward", "paid", "settled"):
                 self.may_have_submitted = phase != "settled"
+            elif self.task == "auto_play":
+                self.may_have_submitted = bool(payload.get("pending"))
             elif self.task == "growth" and phase in ("supply", "upgrade", "verified"):
                 self.may_have_submitted = phase != "verified"
             if self.task == "coffee" and phase == "round":
@@ -202,6 +211,18 @@ class Responses:
 
 
 _responses = ContextVar("desktop_responses", default=None)
+_protocol = None
+
+
+def _reserve_protocol():
+    """Only send() may write JSON lines to the desktop pipe, including during key cleanup."""
+    global _protocol
+    _protocol = sys.stdout
+    sys.stdout = sys.stderr
+    # Imports may have installed the bootstrap console before --serve was parsed.
+    for handler in logging.getLogger("AuraFramework").handlers:
+        if isinstance(handler, logging.StreamHandler) and handler.stream is _protocol:
+            handler.setStream(sys.stderr)
 
 
 def send(kind, **payload):
@@ -209,7 +230,7 @@ def send(kind, **payload):
     if stream is not None:
         stream.stamp(payload)
     line = json.dumps(dict(type=kind, **payload), ensure_ascii=False, allow_nan=False)
-    print(line, flush=True)
+    print(line, file=_protocol, flush=True)
 
 
 class Coffee(Workshop):
@@ -259,7 +280,7 @@ def check_order(req):
     resume = req.get("resume_generation") if req.get("command") == "assist" else None
     if resume is not None and (type(resume) is not int or resume <= 0):
         raise ValueError("实时防御的桥接代次无效，请重新检查连接。")
-    if resume is None and game is None and host is None and not req.get("run_id") and req.get("command") != "growth":
+    if resume is None and game is None and host is None and not req.get("run_id") and req.get("command") not in ("growth", "auto_play"):
         return  # older desktop versions and local adapters
     import psutil
     notice = "请先启动常驻宿主，再启动游戏。若游戏先开，请退出游戏后按顺序重启。"
@@ -358,6 +379,11 @@ def execute(req, *, material_run=None):
         raise RuntimeError("游戏进程已变化，请重新检查连接。")
     if command == "growth":
         return growth_session.execute(config(), pid, args, send)
+    if command == "auto_play":
+        def check_session():
+            _bound_process(req, "game")
+            _bound_process(req, "host")
+        return auto_play_session.execute(config(), pid, args, send, guard=check_session)
     if command == "materials":
         return (material_run or materials.Run(send)).execute(config(), pid, args)
     if command == "rewards":
@@ -490,7 +516,7 @@ def serve():
             _responses.reset(token)
 
     send("ready", stages=sorted(ROOMS), training=training.catalog(),
-         capabilities=["run_id", "training", "growth", "map", "host_order", "game_lifecycle", "assist", "markers"])
+         capabilities=["run_id", "training", "growth", "map", "host_order", "game_lifecycle", "assist", "markers", "auto_play"])
     try:
         for line in sys.stdin:
             req = json.loads(line)
@@ -526,6 +552,7 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdin.reconfigure(encoding="utf-8-sig")
     if sys.argv[1:] == ["--serve"]:
+        _reserve_protocol()
         serve()
     elif sys.argv[1:] == ["--self-check"]:
         send("result", **self_check())

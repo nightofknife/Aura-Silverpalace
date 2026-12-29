@@ -3,25 +3,33 @@ from dataclasses import dataclass
 import json
 import logging
 from math import dist, isfinite
-from time import sleep
+from time import monotonic, sleep
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
-from . import background_movement, bridge_io, pin_unlock_query
+from . import background_movement, bridge_io, pin_unlock_query, material_timing as timing
+from .arrival import Arrival
 from .drive_input import WindowDrive
 from .fast_travel import ATLAS
 from .fast_travel_query import _line
-from .fixed_walker import FixedWalker
-from .material_grab import Grab, SNAIL, high_target
+from .fixed_walker import FixedWalker, WALK_COAST_SECONDS
+from .interaction_landing import _xyz
+from .material_grab import Grab, MAX_RANGE_CM, SNAIL, high_target
 from .material_movement import MaterialMovement
-from .material_routes import MaterialNavigator, in_reach, positions
+from .material_pass import select_pass, walk_pass
+from .material_routes import MaterialNavigator, SAND, in_reach, positions
+from .material_sand_sites import HEIGHT_CM, SandSite
 from .material_stances import BlockedStance
 from .navigation_planner import FastestPlanner
+from .pc_gaits import PERIOD
 
 NAMES = {41030001: "金枝槲寄生", 41030002: "可回收白砂", 41030003: "短效电激核心", 41030004: "小罐螺"}
 FIELDS = {"mistletoe": 41030001, "sand": 41030002, "core": 41030003, "snail": SNAIL}
 RETRY = {"navigation_no_route", "navigation_missed", "navigation_goal_layer", "device_unconfirmed"}
 STOP_REQUIRED = {"movement_stalled", "navigation_traffic_blocked", "navigation_no_stride"}
 NO_STANCE = {"no_surface", "no_visible_stance", "no_contact_stance"}
+# No contact or grab took place in these cases. Still read the bag once after the visit.
+NO_CREDIT_WAIT = NO_STANCE | {"navigation_no_route", "prediction_deferred", "outside_range",
+                            "arrival_occluded", "blocked_stance", "instance_not_ready", "contact_required"}
 LOG = logging.getLogger(__name__)
 
 
@@ -229,8 +237,26 @@ def inspect_materials(session, targets):
         return _report(points, targets, snap, snap, {}, "preview")
 
 
+# V9 walk previews from the recorded 18 pins and the roof at [56232,95616,35933].
+# Only a sorting hint. Current availability, height, visibility, route and receipt are still required.
+SAND_WALK = frozenset((1404003, 1404009))
+SAND_ROUTES = frozenset((1411001, 1411002, 1411008, 1411009, 1411010, 1411012, 1101302, 1409001))
+
+
+def _visit_order(point, position, attempts, retry_stance):
+    distance = dist(position, point.xyz)
+    # Never leave a nearby pickup to chase a prediction on another part of the map.
+    rank = 0
+    if point.item == SAND and distance > MAX_RANGE_CM and point.id not in SAND_WALK:
+        rank = 1 if point.id in SAND_ROUTES else 2
+    return point.id != retry_stance, attempts.get(point.id, 0), rank, distance
+
+
 def harvest(points, targets, scan, visit, *, on_progress=None, last_confirmed=None):
+    rec = timing.current()
+    timing.mark("initial_read")
     first = current = scan()
+    timing.mark("initial_bag", bag=first.bag, position=first.position)
     attempts, reasons = {}, {}
 
     def update():
@@ -253,33 +279,51 @@ def harvest(points, targets, scan, visit, *, on_progress=None, last_confirmed=No
                    and current.states[p.id] == "A" and attempts.get(p.id, 0) < 2]
         if not choices:
             break
-        point = min(choices, key=lambda p: (p.id != retry_stance, attempts.get(p.id, 0), dist(current.position, p.xyz)))
+        point = min(choices, key=lambda p: _visit_order(p, current.position, attempts, retry_stance))
         retry_stance = None
         attempt = attempts.get(point.id, 0)
         attempts[point.id] = attempt + 1
+        if rec:
+            rec.begin(point, attempt)
         LOG.info("采集 %s，实例 %d，第 %d 次接近", NAMES[point.item], point.id, attempt+1)
         try:
             emit("planning", point)
             reasons[point.id] = visit(point, current.position, attempt)
+            timing.mark("visit_return", reason=reasons[point.id])
             if reasons[point.id] in NO_STANCE:
                 attempts[point.id] = 2
             before = current
             current = update()
-            for _ in range(5):
+            # Front-load the reads. A nearby pickup has been observed to credit within 86 ms.
+            for delay in (.05, .06, .09, .15, .25, .4):
                 if not pending(point.item) or (
                         current.states[point.id] in "CD" and current.bag[point.item] > before.bag[point.item]):
                     break
-                if reasons[point.id] in NO_STANCE or reasons[point.id] == "navigation_no_route":
+                if reasons[point.id] in NO_CREDIT_WAIT:
                     break
-                sleep(.2)
+                if reasons[point.id] == "pass_pending" and delay > .15:
+                    break
+                if (reasons[point.id] == "contact_pending" and delay > .15
+                        and current.states[point.id] == "A" and current.bag[point.item] == before.bag[point.item]):
+                    break
+                sleep(delay)
                 current = update()
+            if reasons[point.id] == "pass_pending":
+                changed = [p.id for p in points if before.states[p.id] == "A" and current.states[p.id] in "CD"]
+                timing.mark("pass_verified",changed=changed,
+                            gains={k:current.bag[k]-before.bag[k] for k in targets})
+                reasons[point.id] = "contact_pending"
             if current.states[point.id] in "CD" and current.bag[point.item] > before.bag[point.item]:
                 reasons[point.id] = "picked"
             elif reasons[point.id] == "blocked_stance":
                 # Use this local observation while still nearby. The normal
                 # live availability, quota and two-attempt limits still apply.
                 retry_stance = point.id
+            timing.mark("bag_verified", reason=reasons[point.id], count=current.bag[point.item],
+                        gained=current.bag[point.item] - before.bag[point.item], status=current.states[point.id])
             emit("checked", point, reasons[point.id])
+            if rec:
+                rec.flush()
         except TargetRuntimeError as exc:
             # A trip can observe a credit immediately before a stop or a
             # rejected grab. Preserve that receipt without probing again
@@ -304,6 +348,10 @@ class _PickupReceived(Exception):
     """Stop a released ground trip before any unnecessary correction or next device."""
 
 
+class _InReach(Exception):
+    """The last walk stopped in reach. Inventory and grab checks are still outstanding."""
+
+
 class MaterialRun:
     on_progress = None
     on_map = None
@@ -311,20 +359,32 @@ class MaterialRun:
     edge_position = None
     moved = False
     active = None
+    approach = None
+    retrying_stance = False
+    _idle = None
+    _arrival = None
+    _post_release = None
 
     def __init__(self, session, nav, guard, points, targets, public_host_pid=None):
         self.session = session
         self.guard = guard
         self.points, self.targets = points, targets
         self.data = query(points)
-        movement = MaterialMovement(session, guard, host_pid=public_host_pid)
+        self.pass_attempted = set()
+        self.movement = movement = MaterialMovement(session, guard, host_pid=public_host_pid)
         movement.on_stop = self._after_walk
+        movement.on_final_stop = self._on_final_stop
+        movement.on_ground_arrival = self._on_ground_arrival
         self.navigator = MaterialNavigator(movement, nav, guard)
+        movement.recheck_stop = self.navigator.stand
+        self.navigator.can_finish = self._can_finish
         self.navigator.on_prediction = lambda p, n: self._stage("predicting", p, prediction=n)
         self.first = None
 
     def scan(self):
+        timing.mark("scan_start")
         current = observe(self.guard, self.data, self.points)
+        timing.mark("scan_end", bag=current.bag, position=current.position)
         if self.first is None:
             self.first = current
         elif current.pawn != self.first.pawn:
@@ -342,20 +402,189 @@ class MaterialRun:
         if self.active is None:
             return
         point, before = self.active
+        timing.mark("stop_bag_check")
+        started = monotonic()
         now = self.scan()
+        self._post_release = started, now
         goal = self.targets[point.item]
         if ((goal and now.bag[point.item] - self.first.bag[point.item] >= goal)
                 or (now.states[point.id] in "CD" and now.bag[point.item] > before)):
+            timing.mark("stop_credit")
             raise _PickupReceived
 
+    def _on_ground_arrival(self, result, epoch):
+        """Keep one public stand only for the immediate final pickup check."""
+        self._arrival = None
+        stamp = result.get("public_stop")
+        walks = result.get("walks")
+        if (not self.active or not self._post_release or not isinstance(stamp, dict)
+                or type(epoch) is not int or epoch <= 0 or stamp.get("epoch") != epoch
+                or not walks or result.get("transfers") or result.get("passed_through")):
+            return
+        last = walks[-1]
+        if (last.get("released") is not True or last.get("stationary") is not True
+                or last.get("background") is not True or last.get("system_input") is not False
+                or last.get("handoff")):
+            return
+        pose = result.get("after") or {}
+        feet, center = pose.get("feet_xyz_cm"), pose.get("character_xyz_cm")
+        previous = (last.get("after") or {}).get("feet_xyz_cm")
+        observed = stamp.get("observed_at")
+        started, reading = self._post_release
+        if (type(observed) not in (float, int) or not started <= observed <= monotonic()
+                or not all(map(_xyz, (feet, center, previous))) or dist(previous, feet) > 1
+                or dist(center[:2], feet[:2]) > 1 or center[2] <= feet[2]
+                or reading is not self.latest or dist(reading.position, center) > 1):
+            return
+        self._arrival = dict(stamp), tuple(feet), tuple(center), reading.pawn
+
+    def _arrival_feet(self, now):
+        # The ground navigator has already required three controlled samples after
+        # release. The independent material snapshot must still agree after exit.
+        proof, self._arrival = self._arrival, None
+        if proof is not None:
+            self.guard.check_manual_keys()
+            stamp, feet, center, pawn = proof
+            age = monotonic() - stamp["observed_at"]
+            if (stamp.get("host_pid") == self.movement.pid and stamp.get("game_pid") == self.guard.pid
+                    and stamp["epoch"] == self.movement.epoch and now.pawn == pawn == self.first.pawn
+                    and 0 <= age <= .150 and dist(now.position, center) <= 1):
+                self.navigator.height = 2*(center[2]-feet[2])
+                timing.mark("arrival_stand_reused", age_ms=round(age*1000, 3))
+                return feet
+        return self.navigator.stand()
+
+    def _grab_arrival(self, point, goal):
+        """A braking hint only. Release, inventory and live grab checks remain mandatory."""
+        if getattr(goal, "remote", False) is not True or point.item == SNAIL:
+            return None
+        site = getattr(goal, "site", None)
+        prepared = isinstance(site, SandSite)
+        if self.retrying_stance and not prepared:
+            return None
+        # Never open the map, build geometry, check the bag or contact
+        # the host on a movement tick. Prepared areas never need a scene.
+        if not prepared:
+            scene = getattr(self.navigator, "__dict__", {}).get("scene")
+            sight = getattr(scene, "_last", None)
+            if sight is None or sight.point != point:
+                return None
+
+        def ready(state):
+            current = self.latest or self.first
+            if (not self.active or self.active[0] != point or self.approach is not goal
+                    or current.states.get(point.id) != "A"
+                    or (state.get("support") or {}).get("grounded") is not True):
+                return False
+            height = self.navigator.height
+            pose = state.get("pose") or {}
+            feet = pose.get("feet_xyz_cm")
+            if (not _xyz(feet) or abs(feet[2] - goal.feet[2]) > 35
+                    or not high_target(point, feet[2], height)):
+                return False
+            center = (*feet[:2], feet[2]+height/2)
+            actual = pose.get("character_xyz_cm")
+            if ((actual is not None and (not _xyz(actual) or dist(actual, center) > 10))
+                    or not in_reach(center, point.xyz)):
+                return False
+            if prepared:
+                area = site.area(feet)
+                if (not area or abs(height-HEIGHT_CM) > .5
+                        or self.retrying_stance and not area.contains(goal.feet)):
+                    return False
+                if state.get("stationary") is True:
+                    return True
+                velocity = (state.get("velocity") or {}).get("xyz_cm_s")
+                if not _xyz(velocity) or state.get("vertical_trend") != "level":
+                    return False
+                dt = WALK_COAST_SECONDS + PERIOD
+                return area.contains((feet[0]+velocity[0]*dt,feet[1]+velocity[1]*dt,feet[2]))
+            if state.get("stationary") is True:
+                return bool(sight.grade(feet, height) > 0)
+            # Check both the current view and a conservative coast projection.
+            # As in stance selection, leave 25 cm at the reach boundary.
+            velocity = (state.get("velocity") or {}).get("xyz_cm_s")
+            if (not _xyz(velocity) or state.get("vertical_trend") != "level"
+                    or dist(center, point.xyz) > MAX_RANGE_CM-25):
+                return False
+            x, y, z = feet
+            drift = WALK_COAST_SECONDS + PERIOD
+            landing = (x + velocity[0]*drift, y + velocity[1]*drift, z)
+            end = (*landing[:2], center[2])
+            if not in_reach(end, point.xyz) or dist(end, point.xyz) > MAX_RANGE_CM-25:
+                return False
+            # Grade 2 includes lateral clearance with a terminal allowance for
+            # chimney sand. Grade 1 has too little room for a moving approach.
+            return bool(sight.grade(feet, height) >= 2 and sight.grade(landing, height) >= 2)
+
+        return Arrival.condition(ready, fallback_to_point=True)
+
+    def _usable_view(self, point, goal, feet):
+        site = getattr(goal, "site", None)
+        if isinstance(site, SandSite):
+            return (abs(self.navigator.height-HEIGHT_CM) <= .5 and site.xyz == tuple(point.xyz)
+                    and site.area(feet) is not None)
+        return self.navigator.visible(point, feet)
+
+    def _can_finish(self, feet):
+        """A usable view can be metres from the planned viewpoint. Never authorize an input here."""
+        if self.active is None or self.approach is None or not self.approach.remote or self.retrying_stance:
+            return False
+        point, _ = self.active
+        height = self.navigator.height
+        center = (*feet[:2], feet[2] + height / 2)
+        ready = (high_target(point, feet[2], height) and in_reach(center, point.xyz)
+                 and self._usable_view(point, self.approach, feet))
+        timing.mark("view_check", usable=ready, feet=feet, distance_cm=round(dist(center, point.xyz), 2))
+        return ready
+
+    def _on_final_stop(self, report):
+        # _after_walk already obtained a post-release snapshot, including the actual pawn centre.
+        if not self.active or self.approach is None or self.latest is None or self.retrying_stance:
+            return
+        point, _ = self.active
+        feet = (report.get("after") or {}).get("feet_xyz_cm")
+        height = self.navigator.height
+        if (self.latest.states[point.id] != "A" or not feet or not height
+                or dist(self.latest.position, (*feet[:2], feet[2]+height/2)) > 10):
+            return
+        if self._can_finish(feet):
+            timing.mark("skip_correction", reason="visible", feet=feet)
+            raise _InReach
+        # A close walk-up can await auto-credit without backing away and walking back.
+        # If still empty, harvest can choose a different stance on the second attempt.
+        if (not self.approach.remote and abs(feet[2]-self.approach.feet[2]) <= 35
+                and dist(self.latest.position, point.xyz) <= 110
+                and not high_target(point, feet[2], height)):
+            timing.mark("skip_correction", reason="contact", feet=feet)
+            raise _InReach
+
+    def _start(self, origin):
+        # Several unreachable objects can be examined without a single input. Reuse the
+        # stationary height only for planning, and only while the live centre still agrees.
+        if self._idle is not None:
+            measured, feet, center = self._idle
+            if monotonic() - measured < 1 and dist(center, origin) <= 1:
+                return feet
+        feet = self.navigator.stand()
+        self._idle = None
+        height = getattr(self.navigator, "height", None)
+        if height and dist(origin, (*feet[:2], feet[2]+height/2)) <= 1:
+            self._idle = monotonic(), feet, tuple(origin)
+        return feet
+
     def _stage(self, stage, point, **details):
+        timing.mark(stage, **details)
         if self.on_progress is not None:
             report = _report(self.points, self.targets, self.first, self.latest, {}, stage, point)
             self.on_progress(dict(report, **details))
 
     def visit(self, point, origin, attempt):
+        self._arrival = self._post_release = None
         self.guard.check_manual_keys()
-        start = self.navigator.stand()
+        timing.mark("stand_start")
+        start = self._start(origin)
+        timing.mark("stand_ready", feet=start)
         prior, self.edge_position = self.edge_position, None
         self.moved = False
         if (prior is not None and dist(prior[:2], start[:2]) <= 10
@@ -364,23 +593,72 @@ class MaterialRun:
                 and abs(start[2] - point.xyz[2]) <= self.navigator.height * 1.2
                 and self.navigator.nav.locate(start).get("status") == "outside_coverage"):
             from .material_reentry import recover
+            timing.mark("reentry_start")
+            self._idle = None
             start = recover(self.navigator.nav, self.navigator.session, start, point.xyz,
                             self.navigator.stand, self.guard.check_manual_keys)
+            timing.mark("reentry_end", feet=start)
+        # A missed pickup must be allowed to change stance on its second approach.
+        # Points deferred solely for planning still get the fast arrival path.
+        self.retrying_stance = attempt > 0 and point.id in self.navigator.previous
+        timing.mark("plan_start")
         trip, reason = self.navigator.plan(point, start)
         if not trip:
+            timing.mark("plan_failed", reason=reason)
             return reason
+        rec = timing.current()
+        if rec:
+            height = self.navigator.height
+            def reachable(feet):
+                return (high_target(point, feet[2], height)
+                        and in_reach((*feet[:2], feet[2] + height/2), point.xyz))
+            rec.target(trip.goal.feet, reachable if trip.goal.remote else None)
+            rec.mark("plan_ready", remote=trip.goal.remote, target=trip.goal.feet, height_cm=height,
+                     pin=trip.pin, links=list(trip.links))
+            rec.sample({"pose": {"feet_xyz_cm": start}, "stationary": True})
+        self._idle = None
         self._stage("walking", point)
         self.active = (point, (self.latest or self.first).bag[point.item])
+        self.approach = trip.goal
         self.moved = True
         blocked = None
+        now = None
+        arrival = None
         try:
+            group = select_pass(self, point, start, trip)
+            if group:
+                timing.mark("pass_start",ids=[p.point.id for p in group])
+                walked = walk_pass(self.movement,self.navigator.nav,group,trip.goal.region,self.on_map)
+                if walked:
+                    # This is the first point's attempt. All other instances
+                    # remain eligible individually until their actual receipt.
+                    self.pass_attempted.update(p.point.id for p in walked)
+                    self.guard.check_manual_keys()
+                    return "pass_pending"
+            arrival = self._grab_arrival(point, trip.goal)
+            if arrival is not None:
+                self.movement.final_arrival = arrival
+            timing.mark("travel_start")
             if self.on_map is None:
                 self.navigator.travel(trip, start)
             else:
                 self.navigator.travel(trip, start, on_event=self.on_map)
         except _PickupReceived:
             return "picked"
+        except _InReach:
+            # No further movement followed the synchronous post-release scan.
+            # Unlike a completed ground trip, this shortcut still needs stand().
+            self.guard.check_manual_keys()
+            if self._post_release is not None:
+                started, reading = self._post_release
+                age = monotonic() - started
+                if (0 <= age <= .100 and reading is self.latest and reading.pawn == self.first.pawn):
+                    now = reading
+                    timing.mark("arrival_bag_reused", age_ms=round(age*1000, 3))
         except TargetRuntimeError as exc:
+            self._arrival = None
+            timing.mark("travel_error", code=exc.code, reason=(exc.detail or {}).get("reason"),
+                        released=(exc.detail or {}).get("input_released") is True)
             if exc.code not in RETRY and not (
                     exc.code in STOP_REQUIRED and exc.detail.get("input_released") is True):
                 raise
@@ -401,15 +679,21 @@ class MaterialRun:
                     self.navigator.previous[point.id] = actual
                 return exc.code
         finally:
-            self.active = None
+            if arrival is not None:
+                self.movement.final_arrival = None
+            timing.mark("travel_end")
+            self.active = self.approach = None
         # A neighbouring pickup may already have satisfied this material.
-        now = self.scan()
+        if now is None:
+            now = self.scan()
         count = self.targets[point.item]
         if count and now.bag[point.item]-self.first.bag[point.item] >= count:
             return "quota_reached"
         if now.states[point.id] != "A":
             return "instance_changed"
-        feet = self.navigator.stand()
+        timing.mark("arrival_stand_start")
+        feet = self._arrival_feet(now)
+        timing.mark("arrival_stand_confirmed", feet=feet, distance_cm=round(dist(now.position, point.xyz), 2))
         self.navigator.previous[point.id] = blocked or feet
         if not trip.goal.remote or not high_target(point, feet[2], self.navigator.height):
             # Pending credit is polled by harvest. A failed walk-up must
@@ -417,10 +701,14 @@ class MaterialRun:
             return "contact_pending"
         if not in_reach(now.position, point.xyz):
             return "outside_range"
-        # The route was chosen for an open line of sight. Drift on the last
-        # step or a missed stop can put us on the wrong side of a pillar.
-        if not self.navigator.visible(point, feet):
+        # A baked material area needs only a cheap containment test, with no
+        # collision mesh loading, ray queries or target search at runtime.
+        baked = isinstance(getattr(trip.goal, "site", None), SandSite)
+        timing.mark("site_area_start" if baked else "sight_start")
+        if not self._usable_view(point, trip.goal, feet):
+            timing.mark("site_area_miss" if baked else "sight_blocked")
             return "blocked_stance" if blocked else "arrival_occluded"
+        timing.mark("site_area_confirmed" if baked else "sight_validated")
         self._stage("grabbing", point)
         return Grab(self.guard, point, now.pawn).run(self.session)
 
@@ -428,7 +716,17 @@ class MaterialRun:
 def collect(session, targets, *, navigation_data=None, public_host_pid=None, node=None, on_progress=None,
             on_map=None):
     """Use one verified public host and one fixed walker throughout this harvest."""
+    with timing.recording() as rec:
+        result = _collect(session, targets, navigation_data=navigation_data, public_host_pid=public_host_pid,
+                          node=node, on_progress=on_progress, on_map=on_map)
+    if not rec.failed and isinstance(result, dict) and "materials" in result:
+        result["timing_file"] = str(rec.path)
+    return result
+
+
+def _collect(session, targets, *, navigation_data, public_host_pid, node, on_progress, on_map):
     points = selected_points(targets)
+    timing.mark("points_ready", count=len(points), targets=targets)
     with session.target.operation(), background_movement.stop_channel(session.target) as stop:
         guard = WindowDrive(session, stop)
         guard.check_manual_keys()
@@ -436,8 +734,11 @@ def collect(session, targets, *, navigation_data=None, public_host_pid=None, nod
             options = {} if navigation_data is None else {"data": navigation_data}
             if node is not None:
                 options["node"] = node
+            timing.mark("map_start")
             with FastestPlanner(actor=FixedWalker(), **options) as nav:
+                timing.mark("map_ready")
                 run = MaterialRun(session, nav, guard, points, targets, public_host_pid)
+                timing.mark("navigator_ready")
                 run.on_map = on_map
 
                 def publish(report):
@@ -446,7 +747,12 @@ def collect(session, targets, *, navigation_data=None, public_host_pid=None, nod
                     on_progress(report)
 
                 run.on_progress = publish if on_progress else None
-                return harvest(points, targets, run.scan, run.visit, on_progress=run.on_progress,
-                               last_confirmed=lambda: run.latest)
+                with run.movement.harvest():
+                    result = harvest(points, targets, run.scan, run.visit, on_progress=run.on_progress,
+                                     last_confirmed=lambda: run.latest)
+                    timing.mark("harvest_done")
+                    return result
         finally:
+            timing.mark("cleanup_start")
             session.release_all()
+            timing.mark("input_cleanup_done")

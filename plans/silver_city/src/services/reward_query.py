@@ -37,7 +37,8 @@ local function snapshot()
   return table.concat({info.SumActivePoint,table.concat(todo,','),table.concat(tiers,','),
    table.concat(done,','),table.concat(claimed,',')},'|')
  elseif group=='battle_pass' then
-  local data=modules.BigMonthCard and modules.BigMonthCard.SubSystems.Data
+  local systems=modules.BigMonthCard and modules.BigMonthCard.SubSystems
+  local data=systems and systems.Data
   local b=data and data.BigMonthCardInfo
   local period=data and data.BigMonthCardPeriodInfo
   if not b or not period or not integer(period.period_id) or not integer(b.level) or not integer(b.exp)
@@ -92,9 +93,11 @@ def _model(group):
 
 def inspect(group):
     cold = """
-local d=modules.BigMonthCard and modules.BigMonthCard.SubSystems.Data
-if d and d.BigMonthCardPeriodInfo and d.BigMonthCardPeriodInfo.period_id
- and type(d.BigMonthCardInfo)=='table' and not next(d.BigMonthCardInfo) then return 'unloaded' end
+local systems=modules.BigMonthCard and modules.BigMonthCard.SubSystems
+local d=systems and systems.Data
+local period=d and d.BigMonthCardPeriodInfo and d.BigMonthCardPeriodInfo.period_id
+if integer(period) and period>0 and (d.BigMonthCardInfo==nil
+ or type(d.BigMonthCardInfo)=='table' and not next(d.BigMonthCardInfo)) then return 'unloaded' end
 """ if group == "battle_pass" else ""
     return guide._line(_model(group) + cold + " return snapshot() or 'X/model'")
 
@@ -160,7 +163,8 @@ if decision then
  page='property_decision'
 end
 if page=='battle_pass' then
- local t=w.UMG_Common_Top.WBP_Common_Title
+ local t=w.UMG_Common_Top and w.UMG_Common_Top.WBP_Common_Title
+ if not t or not t.Txt_Title or not t.Txt_System then return 'wait' end
  if tostring(t.Txt_Title:GetText())~='侦探行令' then return 'wait' end
  local tab=tostring(t.Txt_System:GetText())
  if tab=='纪事' then page='events' elseif tab~='行录' then return 'wait' end
@@ -170,7 +174,8 @@ if page=='guide' then
  if not slot or slot:GetChildrenCount()~=1 then return 'wait' end
  local inner=slot:GetChildAt(0)
  if inner:GetClass():GetName()=='UMG_DetectiveGuide_DailyActive_Main_V2_C' then
-  if tostring(w.UMG_Common_Top.WBP_Common_Title.Txt_System:GetText())~='城中漫游' then return 'wait' end
+  local t=w.UMG_Common_Top and w.UMG_Common_Top.WBP_Common_Title
+  if not t or not t.Txt_System or tostring(t.Txt_System:GetText())~='城中漫游' then return 'wait' end
   w,page=inner,'daily'
  end
 end
@@ -207,11 +212,12 @@ if not button or not button:IsVisible() or not button:GetIsEnabled() or button:G
 button.OnClicked:Broadcast()
 return 'sent'
 """)
-OPEN_DAILY = guide._line(_PAGE + """
+_DAILY_TAB = """
 if page~='guide' then return 'X/changed' end
 local mod=_SP.ModuleManager.CurrentModule.SubModules.DetectiveGuide
-local a=mod.ViewModel:GetWidgetLuaObjectByUserWidget(w)
-if not a or a.WidgetBP~=w or not a.bIsShow or not a.bOnControllerFadeInAnimationEndCalled then return 'X/guide' end
+local a=mod and mod.ViewModel and mod.ViewModel:GetWidgetLuaObjectByUserWidget(w)
+if not a or a.WidgetBP~=w or not a.bIsShow or not a.bOnControllerFadeInAnimationEndCalled then return 'wait' end
+if not a.SystemFunctionTypeList or not a.DetectiveGuideSystem or not a.TabSelectIndex then return 'wait' end
 local index
 for i,id in ipairs(a.SystemFunctionTypeList) do
  local cfg=a.DetectiveGuideSystem:GetSystemFunctionTypeConfig(id)
@@ -221,7 +227,11 @@ for i,id in ipairs(a.SystemFunctionTypeList) do
   index=i
  end
 end
-if not index or index==a.TabSelectIndex then return 'X/tab' end
+if not index then return 'X/tab' end
+if index==a.TabSelectIndex then return 'wait' end
+"""
+READY_DAILY = guide._line(_PAGE + " if page=='daily' then return 'daily' end " + _DAILY_TAB + " return 'ready'")
+OPEN_DAILY = guide._line(_PAGE + _DAILY_TAB + """
 a:JumpToTabUseIndex(index)
 return 'sent'
 """)
@@ -247,7 +257,9 @@ local function visit(x,depth)
  if x.GetText and kind:find('TextBlock') then
   local text=tostring(x:GetText())
   hit=labels[action][text]==true
-  bad=text:find('购买') or text:find('解锁') or text:find('自选') or text:find('消耗')
+  local progress=action=='mission' and x:GetName()=='Text_Title'
+   and (text=='累计消耗10点空闲行程' or text=='累计消耗150点精力')
+  bad=text:find('购买') or text:find('解锁') or text:find('自选') or (not progress and text:find('消耗'))
     or text:find('升级') or text:find('前往') or text:find('情报')
  end
  if x:IsA(UE.UButton:StaticClass()) and x:GetVisibility()==0 then n,b=1,x end

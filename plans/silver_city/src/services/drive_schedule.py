@@ -20,7 +20,8 @@ class ObservationSlots:
     after the controller has sent its axes, approximately every other tick.
     Coalesce wakeups. Never give a late worker a queue of overdue reads.
     """
-    def __init__(self, *, clock=monotonic):
+    def __init__(self, *, clock=monotonic, frames=None):
+        self.frames = frames
         self._clock = clock
         self._pulse = Event()
         self._window = None
@@ -33,6 +34,8 @@ class ObservationSlots:
 
     def close(self):
         self._closed = True
+        if self.frames is not None:
+            self.frames.close()
         self._pulse.set()
 
     def _ready(self, previous, now):

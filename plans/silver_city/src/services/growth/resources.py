@@ -8,7 +8,7 @@ from .. import case_review_query as case, dungeon_query, pin_unlock_query
 from ..daily_preparation_query import PRICE, TRAINING
 from ..synthesize_materials import MONSTER_MATERIALS as MATERIALS, PRODUCTS
 from .skills import BASE_BOOKS, SKILL_BOOKS, STORY
-from .reader import Reader, check
+from .reader import Reader, ReadUnavailable, check
 from . import reviews
 
 ENERGY = 770003
@@ -210,9 +210,97 @@ class Supply:
         self.details["collection"] = result
         return self.finish("completed" if not self.remaining(self.refresh())[0] else "route_incomplete")
 
-    def train(self, max_energy, reserve, difficulty, *, discover=False):
+    def _training(self, gid, reserve, difficulty, **kwargs):
         from ..daily_preparation import run_training
+        from .entrance import nearby_options
 
+        check(not self.preview and type(gid) is int and gid in TRAINING, "预览模式或历练关卡无效")
+        stage = TRAINING[gid]
+        _world(self.reader)
+        return_options = nearby_options(self.reader, gid) if isinstance(self.reader, Reader) else {}
+        with _session(self.config, self.reader) as session:
+            return run_training(session, category=stage.category, stage=stage.name,
+                                difficulty=difficulty, reserve_energy=reserve, **kwargs,
+                                **return_options, **training_events(self, stage.name))
+
+    def _training_receipt(self, gid, last, copies, *, allow_untracked=False):
+        check(last["group_id"] == gid and last["claimed"] is True, "历练扣费或关卡未确认，停止")
+        previous = self.current
+        nav = last.get("navigation", {})
+        if nav.get("point_id") and nav.get("tag_id") and nav.get("group_id") == gid:
+            self.reader.training_entrances = {**getattr(self.reader, "training_entrances", {}),
+                                              gid: (nav["point_id"], nav["tag_id"])}
+        self.spent[ENERGY] = self.spent.get(ENERGY, 0) + PRICE * copies
+        receipt = Counter()
+        for item in last["rewards"]:
+            key, count = item["item_id"], item["count"]
+            check(type(key) is int and key > 0 and type(count) is int and count > 0, "历练结算物品无效")
+            receipt[key] += count
+        tracked = {k: n for k, n in receipt.items() if k in previous.stock}
+        check(receipt and (tracked or allow_untracked), "结算与仓库不符，停止")
+        # Only repeat reads for late inventory updates. Never resubmit a reward.
+        for attempt in range(4):
+            if attempt:
+                sleep(.25)
+            try:
+                self.refresh()
+            except ReadUnavailable:
+                if attempt == 3:
+                    raise
+                continue
+            actual = _changes(previous, self.current)
+            if all(actual.get(k, 0) >= v for k, v in tracked.items()):
+                return actual, dict(receipt)
+        raise ValueError("结算与仓库不符，停止")
+
+    def train_copy(self, gid, reserve, difficulty):
+        """Take one copy, returning cumulative inventory gains for the growth queue."""
+        batch = self._training(gid, reserve, difficulty, target=1)
+        if batch["reason"] == "insufficient_energy" and not batch["copies"] and not batch["energy_spent"]:
+            return None
+        check(batch["reason"] == "completed" and batch["energy_spent"] == PRICE and batch["copies"] == 1,
+              "历练扣费或关卡未确认，停止")
+        last = batch["last"]
+        actual, _ = self._training_receipt(gid, last, 1)
+        self.details.setdefault("rounds", []).append(dict(group_id=gid, difficulty=last["difficulty"], gained=actual))
+        return _changes(self.before, self.current)
+
+    def train_batch(self, gid, reserve, difficulty, *, target, multiplier=2, options=None, on_settled=None):
+        """Farm up to target reward copies. Report measured gains separately from settlement items."""
+        check(on_settled is None or callable(on_settled), "历练结算回调无效")
+        copies = rounds = 0
+        gained, rewards = Counter(), Counter()
+
+        def settle(last):
+            nonlocal copies, rounds
+            count = last["multiplier"]
+            check(type(count) is int and 1 <= count <= multiplier and copies + count <= target
+                  and last["energy_spent"] == count * PRICE and last["status"] == "completed"
+                  and (difficulty == "highest_unlocked" or last["difficulty"] == difficulty),
+                  "历练份数、难度或扣费未确认，停止")
+            # Gear and motivation items may be omitted from the character growth catalog.
+            actual, receipt = self._training_receipt(
+                gid, last, count, allow_untracked=gid == 20102 or TRAINING[gid].category == "行装整顿")
+            copies += count
+            rounds += 1
+            gained.update(actual)
+            rewards.update(receipt)
+            row = dict(round=rounds, copies=count, energy_spent=count * PRICE, group_id=gid,
+                       difficulty=last["difficulty"], gained=actual, rewards=receipt)
+            self.details.setdefault("rounds", []).append(row)
+            if on_settled is not None:
+                return on_settled(row)
+
+        batch = self._training(gid, reserve, difficulty, target=target, multiplier=multiplier,
+                               options=options, on_settled=settle)
+        reason = batch["reason"]
+        check(batch["copies"] == copies and batch["rounds"] == rounds and batch["energy_spent"] == copies * PRICE
+              and (reason == "completed" if copies == target else reason in ("replan", "insufficient_energy")),
+              "批量历练进度与逐场结算不符，停止")
+        return dict(rounds=rounds, copies=copies, energy_spent=copies * PRICE, reason=reason,
+                    gained=dict(gained), rewards=dict(rewards))
+
+    def train(self, max_energy, reserve, difficulty, *, discover=False):
         def needed(gaps, xp):
             return list(dict.fromkeys(([20101] if xp else []) +
                                       [20101 if k in BOOKS else DUNGEONS[k] for k in gaps]))
@@ -236,42 +324,21 @@ class Supply:
             gains = self.refresh()
             if gains:
                 return self.finish("replan_after_travel")
-        total = 0
         while remaining or xp:
             candidates = needed(remaining, xp)
             energy, access = _availability(self.reader, candidates)
             gid = next((k for k in candidates if access[k] == "ready"), None)
             if gid is None:
                 return self.finish("pending" if "pending" in access.values() else "locked")
-            if total + PRICE > max_energy:
+            if self.spent.get(ENERGY, 0) + PRICE > max_energy:
                 return self.finish("budget")
             if energy - reserve < PRICE:
                 return self.finish("energy")
             if missing:
                 return self.finish("navigation_missing")
-            stage = TRAINING[gid]
-            previous = self.current
-            _world(self.reader)
-            with _session(self.config, self.reader) as session:
-                # One copy at a time. Do not assume a drop rate or buy a second copy speculatively.
-                batch = run_training(session, category=stage.category, stage=stage.name,
-                                     difficulty=difficulty, target=1, reserve_energy=reserve,
-                                     **training_events(self, stage.name))
-            if batch["reason"] == "insufficient_energy" and not batch["copies"]:
+            gains = self.train_copy(gid, reserve, difficulty)
+            if gains is None:
                 return self.finish("energy")
-            last = batch["last"]
-            check(batch["reason"] == "completed" and batch["energy_spent"] == PRICE and batch["copies"] == 1
-                  and last["group_id"] == gid and last["claimed"] is True, "历练扣费或关卡未确认，停止")
-            total += PRICE
-            self.spent[ENERGY] = total
-            gains = self.refresh()
-            actual = _changes(previous, self.current)
-            receipt = Counter()
-            for item in last["rewards"]:
-                if item["item_id"] in self.current.stock:
-                    receipt[item["item_id"]] += item["count"]
-            check(receipt and all(actual.get(k, 0) >= v for k, v in receipt.items()), "结算与仓库不符，停止")
-            self.details["rounds"].append(dict(group_id=gid, difficulty=last["difficulty"], gained=actual))
             new_remaining, new_xp = self.remaining(gains)
             if xp == new_xp and remaining == new_remaining:
                 return self.finish("no_progress")

@@ -387,7 +387,8 @@ class SilverCitySession:
     def navigate(self, planner, goal_cm, *, devices=(), hook_map=None, mode="observed", max_transfers=1,
                  timeout_ms=120000, record=True, on_event=None, actor=None, link_ids=None, trial=None, via_devices=None,
                  fast_travel=True, local_avoidance=True, guide_tips=False, on_combat=None, on_arrived=None,
-                 intermediate=False, auto_combat=False, public_host_pid=None, traffic_output_dir=None):
+                 intermediate=False, auto_combat=False, public_host_pid=None, traffic_output_dir=None,
+                 arrival=None):
         """Navigate from live feet. Use fast_travel=False for a ground-only trip without devices.
 
         Both optional callbacks run synchronously on the session owner thread.
@@ -404,8 +405,14 @@ class SilverCitySession:
         This binds ground controls, position, and traffic to the same host.
         Public auto_combat requires input.tap and keeps the same session.
         Optional traffic_output_dir stores diagnostic observations for replay.
+        arrival accepts Arrival.exact() (default), Arrival.radius(cm, ...) or
+        Arrival.condition(predicate). The goal remains a route hint for all
+        three. A live match brakes, a verified stationary match completes.
         """
+        from .arrival import Arrival
         from .device_travel import DeviceTravel
+        if arrival is not None and not isinstance(arrival, Arrival):
+            raise ValueError("Expected an Arrival policy.")
         if not self._movement_enabled or not self._camera_enabled:
             self._unsupported()
         with self._lock, self.target.operation(), background_movement.stop_channel(self.target) as stop:
@@ -435,7 +442,7 @@ class SilverCitySession:
                                     check_keys=guard.check_manual_keys, fast_travel=fast_travel,
                                     local_avoidance=local_avoidance, guide_tips=guide_tips,
                                     on_combat=on_combat, on_arrived=on_arrived, intermediate=intermediate,
-                                    auto_combat=auto_combat).run(
+                                    auto_combat=auto_combat, arrival=arrival).run(
                                         goal_cm, trial=trial, via_devices=via_devices)
 
     def navigate_device(self, planner, kind, *, setup_id=None, direction=None, mode="observed",

@@ -149,6 +149,26 @@ internal static class WorkbenchTests
         Check(s.GameRounds==2&&s.GameClaims==1&&s.StaminaSpent==5,"Retain confirmed arcade counters");
         Submit(new{type="result",run_id=s.RunId,seq=3,reason="insufficient_stamina"});
         Check(s.State==RunState.Partial,"Partial arcade job");
+        s.Begin("auto_play","自动玩游戏",new {mode="continuous"},"开始");
+        Submit(new{type="progress",run_id=s.RunId,seq=1,phase="waiting",step="auto_play",
+            energy=15,energy_spent=120,stamina=2,stamina_spent=13,coffee_claims=2,vine_claims=1,purchases=3,
+            summary="剩余资源不足一次"});
+        Check(s.Active && s.StateText=="等待恢复" && s.AutoPlay.Number("purchases")==3,"Waiting for recovered resources");
+        Check(!Submit(new{type="progress",run_id=s.RunId,seq=1,energy_spent=0}),"No replay of daily totals");
+        s.RequestStop();
+        Submit(new{type="stopped",run_id=s.RunId,seq=2,message="已停止"});
+        Check(s.State==RunState.Stopped && s.AutoPlay.Number("energy_spent")==120 &&
+            s.AutoSummary=="剩余资源不足一次","Preserve last verified report on stop");
+        s.Begin("auto_play","自动玩游戏",new {mode="execute"},"开始");
+        Check(s.AutoPlay.ValueKind==JsonValueKind.Undefined && s.AutoSummary=="","No old account data");
+        Submit(new{type="result",run_id=s.RunId,seq=1,pending=true,complete=false});
+        Check(s.NeedsReview,"Unknown property purchase");
+        s.Begin("auto_play","自动玩游戏",new {mode="execute"},"开始");
+        Submit(new{type="result",run_id=s.RunId,seq=1,complete=false});
+        Check(s.State==RunState.Partial,"Blocked daily goal");
+        s.Begin("auto_play","自动玩游戏",new {mode="execute"},"开始");
+        Submit(new{type="result",run_id=s.RunId,seq=1,complete=true});
+        Check(s.State==RunState.Complete,"No more activities available today");
         s.Begin("vine","红藤秘弈",null,"启动");
         Check(s.GameRounds==null && s.StaminaSpent==null && s.GameClaims==null,"No inherited charges");
     }

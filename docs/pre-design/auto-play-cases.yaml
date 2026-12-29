@@ -1,0 +1,132 @@
+# 第一阶段设计用例。各项独立，未列出的其他任务均视为已处理。
+# 示例价格、角色、时间与掉落均为合成数据。不是任务输入，也不是游戏运行记录。
+status: design_only
+energy_price: 30
+energy_cases:
+  # 目标所需份数由本用例的模拟回执给出，执行时不能提前认定掉落。
+  - id: empty_targets_ignore_saved
+    goals: []
+    old_growth_goals: [A]
+    energy: 137
+    goal_copies_needed: 0
+    expected: {goal_copies: 0, stock_copies: 4, left: 17, upgraded: []}
+  - id: reach_goal_then_stock
+    goals: [A]
+    energy: 240
+    goal_copies_needed: 3
+    expected: {goal_copies: 3, stock_copies: 5, left: 0, upgraded: [A]}
+  - id: gated_first_role
+    goals: [A, B]
+    world_blocked: [A]
+    energy: 100
+    goal_copies_needed: 2
+    expected: {goal_copies: 2, stock_copies: 1, left: 10, upgraded: [B], keep: [A]}
+  - id: unfinished_carries_over
+    goals: [A]
+    energy: 59
+    goal_copies_needed: 3
+    expected: {goal_copies: 1, stock_copies: 0, left: 29, keep: [A]}
+  - id: insufficient_one_copy
+    goals: []
+    energy: 29
+    goal_copies_needed: 0
+    expected: {goal_copies: 0, stock_copies: 0, left: 29, upgraded: []}
+
+stock_cases:
+  # reference 和 available 依次为阅历、盎司。available 为扣除明确承诺后的余额。
+  - id: only_next_breakthrough
+    next_break_missing: {fluid: 2}
+    later_break_missing: {fluid: 8}
+    confirmed_drop: {fluid: 3}
+    expected: {next_action: stock_general, more_fluid_runs: 0}
+  - id: balance_by_coverage
+    reference: [100000, 20000]
+    available: [50000, 16000]
+    confirmed_drop: [40000, 1000]
+    expected: {first: xp, after_drop: money}
+  - id: stock_fallback
+    reference: [100000, 20000]
+    available: [50000, 16000]
+    locked: [xp]
+    expected: {first: money}
+  - id: both_closed
+    reference: [100000, 20000]
+    available: [50000, 16000]
+    locked: [xp, money]
+    expected: {first: blocked, spent: 0}
+
+arcade_cases:
+  # 只开放给定费用的玩法。minimum 为今日仍缺的成功领奖局数。
+  # red_copies 是本场景中一次可核实的可领份数上限，0 表示不可用。
+  - id: avoid_greedy_dead_end
+    stamina: 8
+    coffee_prices: [4]
+    red_copies: 1
+    expected: {coffee_rounds: 2, red_rounds: 0, red_claimed: 0, left: 0}
+  - id: mixed_costs
+    stamina: 13
+    coffee_prices: [4]
+    red_copies: 1
+    expected: {coffee_rounds: 2, red_rounds: 1, red_claimed: 1, left: 0}
+  - id: respect_minimum
+    stamina: 8
+    coffee_prices: [4]
+    red_copies: 1
+    minimum: {red: 1}
+    expected: {coffee_rounds: 0, red_rounds: 1, red_claimed: 1, left: 3}
+  - id: copies_do_not_replace_rounds
+    stamina: 20
+    coffee_prices: []
+    red_copies: 4
+    minimum: {red: 2}
+    expected: {coffee_rounds: 0, red_rounds: 2, red_claimed: 4, left: 0}
+  - id: coffee_only
+    stamina: 11
+    coffee_prices: [4, 6]
+    red_copies: 0
+    expected: {coffee_rounds: 2, red_rounds: 0, red_claimed: 0, left: 1}
+
+estate_cases:
+  # 证券与古董币分别计账。编号仅用于合成用例。
+  - id: buy_early_unlock_and_revisit
+    initial: {securities: 90, coins: 6}
+    income: {securities: 10, coins: 0}
+    houses:
+      - {id: 1, currency: securities, price: 40}
+      - {id: 2, currency: securities, price: 60, requires: 1}
+      - {id: 3, currency: coins, price: 10}
+    after_arcade: {securities: 0, coins: 4}
+    expected: {opening: [1, 2], follow_up: [3], securities: 0, coins: 0}
+  - id: cooldown_does_not_block_purchase
+    initial: {securities: 50, coins: 0}
+    income_cooldown: true
+    houses:
+      - {id: 1, currency: securities, price: 40}
+      - {id: 2, currency: securities, price: 20}
+    expected: {opening: [2], follow_up: [], securities: 30, coins: 0}
+
+continuity_cases:
+  - id: same_day_recovery
+    events: [energy_29, stamina_3, wait, energy_30, stamina_4]
+    expected: [one_energy_copy, one_coffee_at_four, wait]
+  - id: one_paid_round_unconfirmed_exit
+    events: [red_claim_confirmed, world_return_unknown, reconnect]
+    expected: [one_claim_recorded, pause_for_review, no_resubmit]
+  - id: paid_without_title
+    events: [purchase_sent, wallet_debited, ownership_unknown, restart, next_game_day]
+    expected: [keep_pending, pause_for_review, no_resubmit]
+  - id: same_day_manual_stop
+    events: [stop, resources_recovered, next_game_day]
+    expected: [remain_stopped, keep_goals]
+  - id: verified_new_day
+    events: [role_partially_done, coffee_minimum_met, next_game_day]
+    expected: [keep_goals, reset_daily_counts, reread_live_state]
+  - id: unknown_day
+    events: [coffee_minimum_met, local_midnight, server_day_unknown]
+    expected: [keep_daily_counts, mark_day_unknown]
+  - id: account_change
+    events: [plan_for_A, switch_to_B, resume]
+    expected: [invalidate_session, no_actions_on_B]
+  - id: nothing_left_to_buy
+    events: [all_owned, goals_complete, energy_60, stamina_8, coffee_at_four]
+    expected: [two_stock_copies, two_coffee_claims, retain_coins]

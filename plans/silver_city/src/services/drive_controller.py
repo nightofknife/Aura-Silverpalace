@@ -6,6 +6,7 @@ from math import ceil, dist
 from time import sleep
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
+from . import material_timing
 from .drive_command import HANDOFF, Drive, invalid, validate_run
 from .drive_input import DriveInputs
 from .drive_recording import DriveLog
@@ -82,6 +83,11 @@ class DriveController:
 
     def __init__(self, io, *, directory=None, wait=sleep, observation_slots: ObservationSlots | None = None):
         self.observation_slots = observation_slots
+        self._frames = observation_slots.frames if isinstance(observation_slots, ObservationSlots) else None
+        if self._frames is not None:
+            if (getattr(io, "service", None) or {}).get("control_transport") != "public_host_v1":
+                raise TargetRuntimeError("motion_target_changed", "Ground frames require a public motion reader.")
+            io.sampler.reader.ground_frames = self._frames
         self.io = io
         self.now = io.sampler.now_ms
         self.directory, self.wait = directory, wait
@@ -96,6 +102,9 @@ class DriveController:
         self.last_clock = None
         self.started = self.ended = None
         self.capture_handoff = False
+        self._timing = None
+        self._look_sent = self._forward_sent = False
+        self._stride_attempted = False
 
     def _check(self):
         if self.inputs:
@@ -161,6 +170,9 @@ class DriveController:
                 or phase != "warmup" and state["quality"] != "ready"):
             raise TargetRuntimeError("drive_state_lost", "Incomplete direct motion data.", sample)
         self.gait.observe(state["support"]["gait"], sample["ms"])
+        if self._timing is not None and phase in ("active", "coast"):
+            # Include the coast: contact or grab range can first be entered after braking.
+            self._timing.sample(state)
         return state
 
     def _stationary(self, phase, budget_ms):
@@ -218,9 +230,37 @@ class DriveController:
         until = state["sample"]["ms"] + 150
         if cmd.expires_ms is not None:
             until = min(until, self.started+cmd.expires_ms)
+        # A traffic observer may still be computing the initial clear lane.
+        # No control exists to renew or neutralize yet. Once a camera or
+        # movement command has been sent, every stop goes through the writer.
+        if (self.observation_slots is not None and self.forward_axis
+                and (getattr(self.io, "service", None) or {}).get("control_transport") == "public_host_v1"
+                and getattr(getattr(self.inputs, "writer", None), "sent", None) is False
+                and not (cmd.forward or cmd.right or cmd.look_yaw or cmd.look_pitch or jump or set_gait)):
+            self.io.check_manual_keys()
+            self.log.decide(state, cmd, "waiting_for_lane")
+            return
         decision = self.log.decide(state, cmd, walk_release=self.forward_axis and self.response.braking,
                                    requested_forward=self.response.requested_forward if self.forward_axis else None)
+        # Count attempts, including a stride whose acknowledgement never came.
+        # This must not depend on whether material timing is enabled.
+        if cmd.forward or cmd.right or jump:
+            self._stride_attempted = True
+        timing = self._timing
+        if timing is not None:
+            sent = self.now()
         self.inputs.apply(cmd, decision=decision, until_ms=until, sprint=sprint, set_gait=set_gait, jump=jump)
+        if timing is not None:
+            ack = self.now()
+            data = dict(sample_age_ms=round(sent-state["sample"]["ms"], 2), ack_ms=round(ack-sent, 2))
+            if not self._look_sent and (cmd.look_yaw or cmd.look_pitch):
+                self._look_sent = True
+                timing.mark("drive_look_ack", **data)
+            if not self._forward_sent and cmd.forward > 0:
+                self._forward_sent = True
+                timing.mark("drive_forward_ack", **data)
+            if ack - state["sample"]["ms"] >= 95:
+                timing.mark("drive_slow_update", **data)
 
     def _control(self, policy, duration_ms, phase="active", *, landing=None):
         # The first call can repeat the game clock from the preceding idle
@@ -247,12 +287,26 @@ class DriveController:
             self.inputs = DriveInputs(self.io, self.log)
         self.started = self.now()
         end = self.started + duration_ms
+        timing = self._timing if phase == "active" else None
+        if timing is not None:
+            origin = state["pose"]["feet_xyz_cm"][:2]
+            timing.mark("drive_ready", combined_reads=self._frames is not None)
+            stage = "decision"
+            cycle = {"read_ms": round(self.now()-read_started, 2)}
+            previous = None
+            stage_at = self.now()
         self.inputs.start(end)
         index = 0
         finishing = False
         try:
             while self.now() < end:
                 if state is not None:
+                    if timing is not None and origin is not None:
+                        # Measure real displacement, not a movement request or a turn in place.
+                        shifted = dist(state["pose"]["feet_xyz_cm"][:2], origin)
+                        if shifted >= 2:
+                            timing.mark("drive_moving", displacement_cm=round(shifted, 1))
+                            origin = None
                     self._progress(state)
                     cmd = None if finishing else policy(deepcopy(state), self.now()-self.started)
                     self._check()
@@ -274,24 +328,50 @@ class DriveController:
                         raise _SpecialHandoff(state)
                     if not isinstance(cmd, Drive):
                         invalid("A drive policy must return Drive or None.")
+                    if timing is not None:
+                        now = self.now()
+                        cycle["decision_ms"] = round(now-stage_at, 2)
+                        stage, stage_at = "apply", now
                     self._apply(state, cmd)
+                    if timing is not None:
+                        cycle["apply_ms"] = round(self.now()-stage_at, 2)
                     if finishing and not self.response.braking:
                         break
                 if self.forward_axis:
                     # Count the read, policy and confirmed input in the same
                     # period. A late command leaves no artificial idle time.
-                    due = min(end, next_forward_read(read_started, self.now(), self.period,
+                    period = self._frames.read_period(self.period) if self._frames is not None else self.period
+                    due = min(end, next_forward_read(read_started, self.now(), period,
                                                      duplicate=state is None))
-                    if self.observation_slots is not None and state is not None and due < end:
+                    if self._frames is None and self.observation_slots is not None and state is not None and due < end:
                         self.observation_slots.offer(due - self.now())
                 else:
                     index = max(index+1, ceil((self.now()-self.started)/self.period))
                     due = min(end, self.started+index*self.period)
+                if timing is not None:
+                    stage, stage_at = "wait", self.now()
                 self._until(due)
                 read_started = self.now()
                 if read_started >= end:
                     break
+                if timing is not None:
+                    cycle["wait_ms"] = round(read_started-stage_at, 2)
+                    previous, cycle = cycle, {}
+                    stage, stage_at = "read", read_started
                 state = self._sample(phase)
+                if timing is not None:
+                    stage_at = self.now()
+                    cycle["read_ms"] = round(stage_at-read_started, 2)
+                    cycle["duplicate"] = state is None
+                    stage = "decision"
+        except TargetRuntimeError as exc:
+            if timing is not None:
+                cycle[stage+"_ms"] = round(self.now()-stage_at, 2)
+                timing.mark("drive_error", code=exc.code, reason=(exc.detail or {}).get("reason"),
+                            stage=stage, cycle=cycle, previous=previous,
+                            combined=bool(self._frames and self._frames.last_combined),
+                            since_read_ms=round(self.now()-read_started, 2))
+            raise
         finally:
             self.inputs.stop()
             self.ended = self.now()
@@ -299,6 +379,8 @@ class DriveController:
             # Keep the owner's unresolved state for the failure record.
             if self.inputs.released:
                 self.inputs = None
+                if timing is not None:
+                    timing.mark("drive_released")
 
     def _restore(self, state):
         if state["support"]["gait"] == self.initial:
@@ -320,6 +402,9 @@ class DriveController:
         if not callable(policy) or hasattr(self, "log") or type(capture_handoff) is not bool:
             invalid("Expected a new controller and callable feedback policy.")
         self.capture_handoff = capture_handoff
+        self._timing = material_timing.current()
+        if self._timing is not None:
+            self._timing.mark("drive_start")
         self.period = 1000 / hz
         self.log = DriveLog(self.now, hz=hz, duration_ms=duration_ms, service=self.io.service,
                             record=record, directory=self.directory, forward_axis=self.forward_axis)
@@ -335,6 +420,8 @@ class DriveController:
             self._control(policy, duration_ms, landing=landing)
             elapsed_ms = self.ended - self.started
             stopped = self._stationary("coast", 4000)
+            if self._timing is not None:
+                self._timing.mark("drive_settled")
             # An axis has no persistent walk selection to toggle after release.
             final = self._restore(stopped) if restore_gait and not self.forward_axis else stopped
             self._check()
@@ -354,6 +441,8 @@ class DriveController:
                     "navigation_traffic_unavailable", "navigation_traffic_blocked", "navigation_traffic_displaced",
                     "movement_stalled", "navigation_no_stride", "navigation_handoff_blocked", "public_host_rejected"):
                 exc.detail = {**(exc.detail or {}), "input_released": released}
+                if exc.code in ("drive_expired","public_host_rejected"):
+                    exc.detail["stride_attempted"] = self._stride_attempted
             self.log.finish(exc, released=released, initial_gait=self.initial, **self._axis_report())
             raise
         return self.log.finish(None, released=True, stationary=True, background=True, system_input=False,

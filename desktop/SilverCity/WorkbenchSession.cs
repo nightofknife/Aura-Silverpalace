@@ -23,7 +23,8 @@ internal sealed class WorkbenchSession : INotifyPropertyChanged
     public bool HasRun => State!=RunState.Idle;
     public string StateText => State switch
     {
-        RunState.Running => Command=="growth" ? "托管中" : "运行中",
+        RunState.Running when Command=="auto_play" && Phase=="waiting" => "等待恢复",
+        RunState.Running => Command is "growth" or "auto_play" ? "托管中" : "运行中",
         RunState.Stopping => "正在停止",
         RunState.Stopped => "已停止",
         RunState.Complete => "已完成",
@@ -43,6 +44,8 @@ internal sealed class WorkbenchSession : INotifyPropertyChanged
     public JsonElement Growth { get; private set; }
     public JsonElement Groups { get; private set; }
     public JsonElement Assist { get; private set; }
+    public JsonElement AutoPlay { get; private set; }
+    public string AutoSummary { get; private set; } = "";
     public int? PointId { get; private set; }
     public string Material { get; private set; } = "";
     public int PendingEnergy { get; private set; }
@@ -74,7 +77,8 @@ internal sealed class WorkbenchSession : INotifyPropertyChanged
         RunId=Guid.NewGuid().ToString("N");
         seq=0;
         State=RunState.Running;
-        Last=Materials=Map=Training=Budget=Growth=Groups=Assist=Markers=default;
+        Last=Materials=Map=Training=Budget=Growth=Groups=Assist=Markers=AutoPlay=default;
+        AutoSummary="";
         PointId=null;
         Material=Change="";
         GameRounds=GameClaims=StaminaSpent=null;
@@ -106,6 +110,12 @@ internal sealed class WorkbenchSession : INotifyPropertyChanged
             seq=index;
         }
         Last=data;
+        if(Command=="auto_play")
+        {
+            // A stop or an uncertain receipt can arrive without a new account snapshot.
+            if(data.Number("energy")!=null || data.Number("energy_spent")!=null)AutoPlay=data;
+            if(data.Text("summary") is {Length:>0} summary)AutoSummary=summary;
+        }
         if(Command=="assist" && data.Number("revision") is int revision && revision>=(Assist.Number("revision")??0))
             Assist=data;
         if(Command=="markers" && data.Number("revision") is int rev && rev>=(Markers.Number("revision")??0))
@@ -176,7 +186,7 @@ internal sealed class WorkbenchSession : INotifyPropertyChanged
                 }
             }
             string reason=data.Text("reason");
-            State=HasPendingPayment || data.Flag("needs_review") ||
+            State=HasPendingPayment || data.Flag("needs_review") || (Command=="auto_play" && data.Flag("pending")) ||
                 data.Text("code") is "input_result_unknown" or "progress_unconfirmed" ||
                 reason is "progress_unconfirmed" or "return_unconfirmed" ? RunState.Review :
                 type=="stopped" ? RunState.Stopped :
@@ -184,7 +194,7 @@ internal sealed class WorkbenchSession : INotifyPropertyChanged
                 reason is "unfinished" or "locked" or "lost" or "reward_unavailable" or "cost_changed" or
                     "insufficient_stamina" or "insufficient_energy" or "weekly_limit" ||
                 (Command=="materials" && !Arguments.Flag("preview") && !data.Flag("complete")) ||
-                (Command=="growth" && !data.Flag("complete")) ||
+                (Command is "growth" or "auto_play" && !data.Flag("complete")) ||
                 (Command=="combat" && reason!="outside_fight") ? RunState.Partial : RunState.Complete;
         }
         SetEvent(phase.Length==0 ? type : phase,data.Text("message"));

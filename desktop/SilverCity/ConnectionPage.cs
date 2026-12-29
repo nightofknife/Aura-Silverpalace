@@ -215,6 +215,7 @@ public partial class MainWindow
             foreach(var value in rewardResults.Values)value.Text="等待检查";
             SetConnection(false,next.Guidance,next.Caption);
             InvalidateGrowth();
+            InvalidateAutoPlay();
         }
         startup=next;
         if(!closing && verify==null)HostView.Sync(next.Host);
@@ -316,7 +317,11 @@ public partial class MainWindow
         connection=state;
         string message=state.Ready?state.Client+"  ·  基础连接已就绪":state.Message;
         SetConnection(state.Ready,message,state.Caption);
-        if(!state.Ready || old?.Ready==true && old.Pid!=state.Pid)InvalidateGrowth();
+        if(!state.Ready || old?.Ready==true && old.Pid!=state.Pid)
+        {
+            InvalidateGrowth();
+            InvalidateAutoPlay();
+        }
         UpdateConnectionPage();
         if(monitor && old!=null && (old.Ready!=state.Ready || state.Ready&&old.Pid!=state.Pid))
             Log("游戏连接",state.Ready?message:"连接中断  ·  "+message);

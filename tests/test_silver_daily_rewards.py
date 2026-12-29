@@ -228,6 +228,30 @@ def game(monkeypatch):
     return SimpleNamespace(lua=lua, query=run, task=task, keys=keyboard, writes=writes)
 
 
+@pytest.mark.parametrize("name,title,ready", [
+    ("Text_Title", "累计消耗10点空闲行程", True),
+    ("Text_Title", "累计消耗150点精力", True),
+    ("Text_Title", "是否消耗10点空闲行程", False),
+    ("Text_Title", "累计消耗10点空闲行程购买", False),
+    ("Text_Info", "累计消耗10点空闲行程", False),
+])
+def test_progress_label_in_completed_daily_row(game, name, title, ready):
+    game.lua.globals().title = title
+    game.lua.globals().field = name
+    game.lua.execute("""
+    dm.DailyMissionInfo.MissionList[4].IsGetActivePoint=true
+    daily()
+    local inner=panel.Slot_Main:GetChildAt(0)
+    local row=inner:GetChildAt(1).WidgetTree.RootWidget
+    local label=make_node(field,row,'SPTextBlock')
+    label.GetText=function()return title end
+    """)
+    raw, state = game.task.read("daily")
+    assert state["missions"] == [3]
+    assert game.query(q.button("mission", raw)) == ("ready" if ready else "wait")
+    assert not game.writes
+
+
 def test_preview_does_not_navigate_or_click(game):
     summary = game.task.run(q.GROUPS, True)
     assert not game.writes and not game.keys.press_key.called
@@ -261,6 +285,36 @@ def test_timeout_is_not_retried(game):
         game.task.run(["daily"], False)
     assert e.value.code == "input_result_unknown" and len(game.writes) == 1
     assert e.value.detail["daily_rewards"]["groups"]["daily"]["receipts"] == []
+
+
+@pytest.mark.parametrize("failure", ["shortcut", "account", "world", "unknown"])
+def test_only_unsent_shortcut_and_verified_world_can_be_deferred(game, monkeypatch, failure):
+    error = ValueError("写入结果未知") if failure == "unknown" else rewards.ShortcutUnavailable("入口尚未就绪")
+    menu = MagicMock()
+    menu.enter.side_effect = error
+    monkeypatch.setattr(rewards, "WorldMenu", lambda *_: menu)
+    checks = []
+
+    def world(reader):
+        checks.append(reader.uid)
+        if len(checks) == 2:
+            if failure == "world":
+                raise ValueError("无法确认大世界")
+            if failure == "account":
+                reader.uid = "999"
+
+    monkeypatch.setattr("plans.silver_city.src.services.growth.resources._world", world)
+    with pytest.raises(TargetRuntimeError) as caught:
+        game.task.run(["daily"], False)
+    exc = caught.value
+    assert not game.writes and not game.keys.press_key.called
+    assert exc.detail["group"] == "daily" and not exc.detail["daily_rewards"]["groups"]["daily"]["receipts"]
+    assert checks == ([] if failure == "unknown" else ["123", "123"])
+    if failure == "shortcut":
+        assert exc.code == "rewards_deferred" and exc.detail["submitted"] is False
+        assert exc.detail["returned_to_world"] is True
+    else:
+        assert exc.code != "rewards_deferred" and "returned_to_world" not in exc.detail
 
 
 @pytest.mark.parametrize("scene", [
@@ -318,10 +372,19 @@ def test_guide_resolves_daily_tab_by_module_and_localized_name(game):
       if id==105 then return {SubModuleName='DetectiveGuideDailyActivity',TransID='城中漫游'} end end}}
     _SP.LocalizeUtil={GetLocalizeText=function(x)return x end}
     _SP.ModuleManager.CurrentModule.SubModules.DetectiveGuide={ViewModel={GetWidgetLuaObjectByUserWidget=function()return a end}}
+    guideController=a
     """)
     assert game.query(q.PAGE) == "guide"
+    game.lua.execute("guideController.bOnControllerFadeInAnimationEndCalled=false")
+    assert game.query(q.READY_DAILY) == "wait"
+    game.lua.execute("guideController.bOnControllerFadeInAnimationEndCalled=true")
+    game.lua.execute("guideController.TabSelectIndex=2")
+    assert game.query(q.READY_DAILY) == "wait" and game.query(q.OPEN_DAILY) == "wait"
+    game.lua.execute("guideController.TabSelectIndex=1")
+    assert game.query(q.READY_DAILY) == "ready"
     assert game.query(q.OPEN_DAILY) == "sent"
     assert game.query(q.PAGE) == "daily"
+    assert game.query(q.READY_DAILY) == "daily"
     assert game.query(q.OPEN_DAILY) == "X/changed"
 
 
@@ -500,6 +563,57 @@ def test_pass_transition_and_obsolete_data_do_not_authorize_click(game):
     assert game.lua.globals().clicks == 0
 
 
+@pytest.mark.parametrize("initial", ["nil", "{}"])
+def test_cold_pass_can_load_late_after_world_transition(game, monkeypatch, initial):
+    game.lua.execute("data=_SP.ModuleManager.CurrentModule.SubModules.BigMonthCard.SubSystems.Data "
+                     "data.BigMonthCardInfo=" + initial)
+    assert game.query(q.inspect("battle_pass")) == "unloaded"
+    waits = []
+
+    def settle(delay):
+        if delay == .15:
+            waits.append(delay)
+            if len(waits) == 25:
+                game.lua.execute("data.BigMonthCardInfo=bp")
+
+    monkeypatch.setattr(rewards, "sleep", settle)
+    report = game.task.run(["battle_pass"], False)["groups"]["battle_pass"]
+    assert report["before"]["pending"] and not report["after"]["pending"]
+    assert len(report["receipts"]) == len(game.writes) == 1
+    assert game.query(q.PAGE) == "world"
+
+
+@pytest.mark.parametrize("blocked", [False, True])
+def test_unloaded_pass_requires_verified_close_before_deferral(game, monkeypatch, blocked):
+    game.lua.execute("data=_SP.ModuleManager.CurrentModule.SubModules.BigMonthCard.SubSystems.Data "
+                     "data.BigMonthCardInfo={}")
+    if blocked:
+        monkeypatch.setattr(rewards, "sleep", lambda delay: game.lua.execute("popup()") if delay == .15
+                            and game.query(q.PAGE) == "battle_pass" else None)
+    world = MagicMock()
+    monkeypatch.setattr("plans.silver_city.src.services.growth.resources._world", world)
+    with pytest.raises(TargetRuntimeError) as failure:
+        game.task.run(["battle_pass"], False)
+    exc = failure.value
+    group = exc.detail["daily_rewards"]["groups"]["battle_pass"]
+    assert group["after"] == dict(unloaded=True, pending=None) and not group["receipts"]
+    game.keys.press_key.assert_called_once_with("l")
+    assert not game.writes
+    if blocked:
+        assert exc.code == "rewards_rejected" and not world.called
+        assert game.query(q.PAGE).startswith("X/blocked")
+    else:
+        assert exc.code == "rewards_deferred" and world.call_count == 2
+        assert game.query(q.PAGE) == "world" and exc.detail["submitted"] is False
+
+
+def test_pass_missing_title_waits_and_partial_model_is_not_an_empty_pass(game):
+    game.lua.execute("pass() panel.UMG_Common_Top=nil bp.level=nil")
+    assert game.query(q.PAGE) == "wait"
+    assert game.query(q.inspect("battle_pass")) == "X/model"
+    assert game.lua.globals().clicks == 0
+
+
 
 @pytest.mark.parametrize("label,expected", [("04:58后可领取收益", "cooldown"), ("升级", "X/label")])
 def test_realty_panel_is_final_authority(game, label, expected):
@@ -658,6 +772,25 @@ def test_dispatch_repeat_once_with_same_teams(game, cooldown):
     game.writes.clear()
     game.task.run(["property_income"], False)
     assert not game.writes
+
+
+def test_menu_failure_after_rent_and_renewal_keeps_confirmed_receipts(game, monkeypatch):
+    game.lua.execute(_DISPATCH_SCENE)
+    close = game.task.close
+
+    def fail_after_close(*args):
+        close(*args)
+        raise ValueError("返回时无法确认菜单")
+
+    monkeypatch.setattr(game.task, "close", fail_after_close)
+    with pytest.raises(TargetRuntimeError) as failure:
+        game.task.run(["property_income"], False, buy_property=True)
+    exc = failure.value
+    assert exc.code == "rewards_navigation" and "submitted" not in exc.detail
+    group = exc.detail["daily_rewards"]["groups"]["property_income"]
+    assert [r["action"] for r in group["receipts"]] == ["property_income", "dispatch_claim", "dispatch_repeat"]
+    assert "purchase" not in group and game.lua.globals().income == 0
+    assert game.query(q.PAGE) == "world"
 
 
 @pytest.mark.parametrize("flag", ["changed", "partial", "mismatch"])
@@ -820,6 +953,20 @@ def test_purchase_uses_income_after_dispatch_and_before_daily(estates):
     assert [row["id"] for row in report["purchase"]["receipts"]] == [2, 3, 1]
     assert report["purchase"]["after"]["balances"][6] == 660
     assert groups["daily"]["after"]["points"] == 70
+
+
+def test_unsent_menu_after_purchase_is_not_deferred_or_retried(estates, monkeypatch):
+    menu = MagicMock()
+    menu.enter.side_effect = rewards.ShortcutUnavailable("收租入口尚未就绪")
+    monkeypatch.setattr(rewards, "WorldMenu", lambda *_: menu)
+    with pytest.raises(TargetRuntimeError) as failure:
+        estates.task.run(["property_income"], False, buy_property=True, property_order="buy_property,income,dispatch")
+    exc = failure.value
+    assert exc.code == "rewards_navigation" and "submitted" not in exc.detail
+    group = exc.detail["daily_rewards"]["groups"]["property_income"]
+    assert [r["id"] for r in group["purchase"]["receipts"]] == [2, 3, 4]
+    assert estates.lua.globals().payments == 3 and estates.lua.globals().income == 810
+    menu.enter.assert_called_once()
 
 
 def test_purchase_requires_parent_and_explicit_opt_in(estates):

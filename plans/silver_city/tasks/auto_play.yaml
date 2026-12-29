@@ -1,0 +1,68 @@
+meta:
+  role: user_task
+  domain: 自动游戏
+  title: 自动玩游戏
+  description: 优先提升指定角色，剩余精力自动备料，分配咖啡与红藤行程，领取日常并尽早买齐地产。默认只计算。
+  entry_point: true
+  concurrency: exclusive
+  inputs:
+    - name: mode
+      type: string
+      title: 模式（inspect 读取、plan 规划、save 保存、execute 一轮、continuous 持续、reconcile 人工核对后解除暂停）
+      enum: [inspect, plan, save, execute, continuous, reconcile]
+      default: plan
+    - {name: goals, title: 按优先级填写角色ID=等级，空格分隔，留空只备料, type: string, default: ""}
+    - {name: use_saved, title: 使用本账号已存托管计划（其余设置请保留默认值）, type: boolean, default: false}
+    - {name: reserve_energy, title: 保留精力, type: number, strict_integer: true, min: 0, max: 9999, default: 0}
+    - {name: category, title: 历练分类（与关卡一起留空自动规划）, type: string, default: ""}
+    - {name: stage, title: 历练关卡, type: string, default: ""}
+    - {name: difficulty, title: 难度（0 为最高已解锁）, type: number, strict_integer: true, min: 0, max: 6, default: 0}
+    - {name: target, title: 最多领取份数（0 为自动）, type: number, strict_integer: true, min: 0, max: 9999, default: 0}
+    - {name: multiplier, title: 单场优先倍率（余一份时自动单倍）, type: number, strict_integer: true, min: 1, max: 2, default: 2}
+    - {name: max_energy, title: 精力额度（0 按余额规划）, type: number, strict_integer: true, min: 0, max: 9999, default: 0}
+    - {name: auto_parry, title: 自动弹反, type: boolean, default: true}
+    - {name: auto_dodge, title: 自动闪避, type: boolean, default: true}
+    - {name: auto_skill, title: 自动技能, type: boolean, default: true}
+    - {name: auto_ultimate, title: 自动终结技, type: boolean, default: true}
+    - {name: mistletoe, title: 新增金枝槲寄生（0 跳过）, type: number, strict_integer: true, min: 0, max: 9999, default: 0}
+    - {name: sand, title: 新增可回收白砂（0 跳过）, type: number, strict_integer: true, min: 0, max: 9999, default: 0}
+    - {name: core, title: 新增短效电激核心（0 跳过）, type: number, strict_integer: true, min: 0, max: 9999, default: 0}
+    - {name: snail, title: 新增小罐螺（0 跳过）, type: number, strict_integer: true, min: 0, max: 9999, default: 0}
+    - name: games
+      title: 行程分配（自动、咖啡、红藤、关闭）
+      type: string
+      enum: [auto, coffee, red_vine, "off"]
+      default: auto
+    - {name: coffee_min, title: 咖啡每日最低领奖局数, type: number, strict_integer: true, min: 0, max: 100, default: 0}
+    - {name: vine_min, title: 红藤每日最低领奖局数, type: number, strict_integer: true, min: 0, max: 100, default: 0}
+    - {name: buy_property, title: 购地（允许用完证券和古董币，含托管期间新增余额）, type: boolean, default: true}
+    - {name: confirmed, title: 确认按上述设置消耗资源或已人工核对上次结果, type: boolean, default: false}
+steps:
+  play:
+    action: auto_play
+    params:
+      mode: "{{ inputs.mode }}"
+      goals: "{{ inputs.goals }}"
+      use_saved: "{{ inputs.use_saved }}"
+      games: "{{ inputs.games }}"
+      coffee_min: "{{ inputs.coffee_min }}"
+      vine_min: "{{ inputs.vine_min }}"
+      reserve_energy: "{{ inputs.reserve_energy }}"
+      category: "{{ inputs.category }}"
+      stage: "{{ inputs.stage }}"
+      difficulty: "{{ inputs.difficulty }}"
+      target: "{{ inputs.target }}"
+      multiplier: "{{ inputs.multiplier }}"
+      max_energy: "{{ inputs.max_energy }}"
+      auto_parry: "{{ inputs.auto_parry }}"
+      auto_dodge: "{{ inputs.auto_dodge }}"
+      auto_skill: "{{ inputs.auto_skill }}"
+      auto_ultimate: "{{ inputs.auto_ultimate }}"
+      mistletoe: "{{ inputs.mistletoe }}"
+      sand: "{{ inputs.sand }}"
+      core: "{{ inputs.core }}"
+      snail: "{{ inputs.snail }}"
+      buy_property: "{{ inputs.buy_property }}"
+      confirmed: "{{ inputs.confirmed }}"
+returns:
+  auto_play: "{{ nodes.play.output }}"

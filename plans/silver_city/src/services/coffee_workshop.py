@@ -14,10 +14,17 @@ _NAME, _START, _PEAK = controls.TITLE, controls.DAILY, controls.PEAK
 _ACTIVE = (controls.BEANS, controls.EXTRAS, controls.HEAT, controls.FROTH)
 
 
+def _changed_scene_read(exc):
+    return (exc.code == "public_host_rejected" and exc.detail.get("operation") in ("coffee.read", "data.batch")
+            and exc.detail.get("reason") == "SCENE_CHANGED")
+
+
 class Workshop:
-    def __init__(self, target):
+    def __init__(self, target, *, before_claim=None, on_claim=None):
         self.target = target
         self.ui = CoffeeUI(target)
+        self.before_claim = before_claim
+        self.on_claim = on_claim
         self.orders = deque(maxlen=100)
         self.submitted = 0
 
@@ -45,23 +52,64 @@ class Workshop:
 
     def return_to_world(self):
         self.check_window()
-        self.ui.close_menu()
-        deadline = monotonic() + 12
+        try:
+            menu = self.ui.close_menu()
+        except TargetRuntimeError as exc:
+            # Only an explicit rejection of a selector read precedes the click.
+            if not _changed_scene_read(exc):
+                raise
+            self.ui.exit_scene()
+            menu = self.ui.close_menu()
+        deadline = monotonic() + 60
+        confirmed = None
+        rebound = False
+        stable = 0
         while monotonic() < deadline:
-            sleep(.15)
+            sleep(.25)
             self.check_window()
-            panels = self.ui.panels()
-            if any("Popup" in p.kind for p in panels):
-                raise TargetRuntimeError("coffee_return", "返回大世界时出现弹窗，已停止。")
-            kinds = {p.kind for p in panels}
-            if controls.MENU in kinds or "UMG_MainUIController_C" not in kinds:
+            try:
+                panels = self.ui.panels()
+                ready = any(p.kind == "UMG_MainUIController_C" for p in panels)
+                if any(p.layer == "CanvasPanel_LayerLoading" or p.name in ("Image_DisableInput", "Image_BottomMovieShow")
+                       for p in panels):
+                    stable = 0
+                    continue
+                prompts = [p for p in panels if "Popup" in p.kind]
+                if prompts:
+                    stable = 0
+                    if (len(prompts) != 1 or prompts[0].kind != controls.DECISION
+                            or (confirmed is not None and prompts[0] != confirmed)
+                            or (confirmed is None and menu not in panels)):
+                        raise TargetRuntimeError("coffee_return", "返回大世界时出现未知弹窗，已停止。")
+                    if confirmed is None:
+                        self.ui.confirm_exit(menu, prompts[0])
+                        confirmed = prompts[0]
+                    continue
+                if not ready or any(p.kind in (controls.MENU, controls.MAIN, controls.PAUSE)
+                                    or "Settlement" in p.kind for p in panels):
+                    stable = 0
+                    continue
+                sample, (scene, player) = self.ui.host.read("scene.get", "player.get")
+            except TargetRuntimeError as exc:
+                stable = 0
+                if not rebound and _changed_scene_read(exc):
+                    self.ui.exit_scene()
+                    rebound = True
+                    continue
+                if exc.code not in ("umg_root", "public_sample_incomplete") and not (
+                        exc.code == "public_host_rejected" and exc.detail.get("operation") in ("coffee.read", "data.batch")
+                        and exc.detail.get("reason") in ("BRIDGE_BUSY", "TIMEOUT", "COFFEE_READ_FAILED")):
+                    raise
                 continue
-            sample, (scene, player) = self.ui.host.read("scene.get", "player.get")
             if (0 <= sample["sample_age_ms"] <= 150 and scene.get("map") == "SP_OW_Main"
                     and scene.get("world_state") == 1 and scene.get("paused") is False
                     and player.get("player_controlled") is True and player.get("move_input_ignored") is False
                     and player.get("cursor_visible") is False):
-                return
+                stable += 1
+                if stable >= 2:
+                    return
+            else:
+                stable = 0
         raise TargetRuntimeError("coffee_return", "未确认已恢复大世界控制，未重复点击。")
 
     def start_round(self, menu, expected_mode=None):
@@ -238,6 +286,8 @@ class Workshop:
                 paid = int(match[1])
                 if expected_cost is not None and paid != expected_cost:
                     raise TargetRuntimeError("coffee_cost", "结算消耗与所选关卡不符，未领取。")
+                if self.before_claim is not None:
+                    self.before_claim()
                 if controls.claim_reward(self.ui, view, report, paid, before) != "dispatched":
                     raise TargetRuntimeError("coffee_claim_unknown", "领取状态未知，不重发。")
                 continue
@@ -252,6 +302,9 @@ class Workshop:
         after = int(self.ui.send("balance"))
         if paid and before - after != paid:
             raise TargetRuntimeError("coffee_claim_unknown", "空闲行程变动与领取消耗不符，不重发。")
+        if paid and self.on_claim is not None:
+            # A failed exit must not lose the already verified debit.
+            self.on_claim(paid)
         self._return_to_menu(view, label, report["mode"])
         return {**report, "state": "menu", "claimed": bool(paid), "stamina_cost": paid,
                 "stamina_before": before, "stamina_after": after}

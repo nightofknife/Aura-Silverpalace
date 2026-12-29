@@ -1,5 +1,5 @@
 """Coffee worker over a single PC host. User input never supplies code or widget paths."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import re
 
 from ....aura_base.src.platform.contracts import TargetRuntimeError
@@ -16,6 +16,7 @@ _READ = frozenset((*cc.FIELDS, "balance", "score", "targets", "panels", "gauge",
 _WRITE = frozenset((*cc.BUTTONS, "to_daily", "to_peak", "choose_daily", "beans", "extras", "heat",
                     "froth", "pause_peak", "exit_peak", "confirm_peak", "continue_peak", "continue_failed",
                     "claim_daily", "claim_peak"))
+_UNDERLAYS = (cc.MAIN, "UMG_CoffeeMake_Achievement_C")
 
 
 class CoffeeUI(UmgClient):
@@ -31,19 +32,33 @@ class CoffeeUI(UmgClient):
         if type(paid) is not bool or self.host is not None:
             raise ValueError("Invalid coffee session")
         self._check()
-        with PublicHost(self._binding[0], _host_pid()) as host:
-            info = host.info
-            if "coffee.act" not in info.get("write_methods", ()) or "coffee.read" not in info.get("read_methods", ()):
-                raise TargetRuntimeError("coffee_host_outdated", "请更新到支持咖啡工坊的 AuraHost。")
-            if (info.get("write_ready") is not True or info.get("control_ready") is not True
-                    or info.get("held_actions") != [] or info.get("control_active") is not False):
-                raise TargetRuntimeError("coffee_control_busy", "请先结束其他控制任务。")
-            self.host, self.mode = host, "paid" if paid else "free"
+        with ExitStack() as sessions:
+            self._sessions = sessions
             try:
+                self._open(_host_pid(), paid)
                 yield self
             finally:
                 self._issued.clear()
-                self.host = self.mode = None
+                self.host = self.mode = self._sessions = None
+
+    def _open(self, pid, paid):
+        host = self._sessions.enter_context(PublicHost(self._binding[0], pid))
+        info = host.info
+        if "coffee.act" not in info.get("write_methods", ()) or "coffee.read" not in info.get("read_methods", ()):
+            raise TargetRuntimeError("coffee_host_outdated", "请更新到支持咖啡工坊的 AuraHost。")
+        if (info.get("write_ready") is not True or info.get("control_ready") is not True
+                or info.get("held_actions") != [] or info.get("control_active") is not False):
+            raise TargetRuntimeError("coffee_control_busy", "请先结束其他控制任务。")
+        self.host, self.mode = host, "paid" if paid else "free"
+
+    def exit_scene(self):
+        """Only after a rejected scene read. Keep both PIDs and drop reward permission."""
+        self._check()
+        pid = self.host.pid
+        self._sessions.close()
+        self._issued.clear()
+        self.host = self.mode = None
+        self._open(pid, False)
 
     def send(self, op, panel=None, **args):
         self._check()
@@ -81,7 +96,9 @@ class CoffeeUI(UmgClient):
     def close_menu(self):
         """Resolve the close button on this exact selector and submit it only once."""
         menu = self.panel(cc.MENU)
-        if any("Popup" in p.kind or "Settlement" in p.kind or p.kind in (cc.MAIN, "UMG_MainUIController_C")
+        if any("Popup" in p.kind or "Settlement" in p.kind or p.kind in (cc.PAUSE, "UMG_MainUIController_C")
+               or (p.kind in _UNDERLAYS and not (p.layer == menu.layer == "CanvasPanel_LayerDefault"
+                                                  and p.z == menu.z and p.rank < menu.rank))
                or p.name == "Image_DisableInput" or p.layer in ("CanvasPanel_LayerHigh", "CanvasPanel_LayerLoading")
                for p in self._issued):
             raise TargetRuntimeError("coffee_close", "选关页被遮挡，未关闭咖啡工坊。")
@@ -98,11 +115,47 @@ class CoffeeUI(UmgClient):
                 and all(w.get("panel_oid") == owner and w.get("visible") is True and w.get("enabled") is True
                         and w.get("geometry_ready") is True for w in (title, button))):
             raise TargetRuntimeError("coffee_close", "未确认咖啡工坊标题和关闭按钮。")
+        self._activate(owner, button)
+        return menu
+
+    def _activate(self, owner, button):
         self._check()
         receipt = self.host.request("ui.activate", dict(widget_oid=button["oid"]), timeout=1.8)
         if not (receipt.get("executed") is True and receipt.get("delivered") is True
                 and receipt.get("widget_oid") == button["oid"] and receipt.get("page_oid") == owner):
             raise TargetRuntimeError("input_result_unknown", "关闭咖啡工坊的回执不完整，未重复点击。")
+
+    def confirm_exit(self, menu, dialog):
+        """Only the selector's leave-café prompt. Never end an active round."""
+        self._check()
+        if (menu not in self._issued or dialog not in self._issued or dialog.kind != cc.DECISION
+                or menu.kind != cc.MENU or dialog.layer != "CanvasPanel_LayerDialogue" or dialog.z <= menu.z):
+            raise TargetRuntimeError("coffee_return", "无法确认咖啡工坊退场提示。")
+        sample, (pages,) = self.host.read("ui.panels")
+        selectors = [p for p in pages["panels"] if p["kind"] == cc.MENU]
+        prompts = [p for p in pages["panels"] if "Popup" in p["kind"]]
+        if (pages.get("complete") is not True or not 0 <= sample["sample_age_ms"] <= 150
+                or len(selectors) != 1 or selectors[0]["name"] != menu.name
+                or len(prompts) != 1 or prompts[0]["name"] != dialog.name or prompts[0]["kind"] != cc.DECISION
+                or any("Settlement" in p["kind"] or p["kind"] == cc.PAUSE or p["name"] == "Image_DisableInput"
+                       for p in pages["panels"])):
+            raise TargetRuntimeError("coffee_return", "选关页或退场提示发生变化。")
+        owner = prompts[0]["oid"]
+        primary = "UMG_Popup_Bottom_Button.Btn_1"
+        paths = [cc.TITLE, "UMG_Popup_Top_Decision.TextBlock_Title", "TextBlock_Content",
+                 "UMG_Popup_Bottom_Button.Btn_2.Text_Info", primary+".Text_Info", primary+".Btn_ClickArea"]
+        owners = [selectors[0]["oid"]] + [owner]*5
+        items = [dict(method="ui.widget", args=dict(panel_oid=oid, path=path.split(".")))
+                 for oid, path in zip(owners, paths)]
+        sample, rows = self.host.request("data.batch", dict(items=items), timeout=1)
+        button = rows[-1]
+        if (not 0 <= sample["sample_age_ms"] <= 150 or len(rows) != len(paths)
+                or any(w.get("panel_oid") != oid or w.get("visible") is not True or w.get("enabled") is not True
+                       or w.get("geometry_ready") is not True for w, oid in zip(rows, owners))
+                or [r.get("text") for r in rows[:-1]] != ["咖啡工坊", "结束经营", "是否退出咖啡工坊？", "返回", "退出"]
+                or button.get("button") is not True or button.get("name") != "Btn_ClickArea" or not button.get("oid")):
+            raise TargetRuntimeError("coffee_return", "当前提示并非退出咖啡工坊。")
+        self._activate(owner, button)
 
     def _request(self, panel=None, paths=(), *, label=None, click=False, prefix=None):
         if prefix is not None:

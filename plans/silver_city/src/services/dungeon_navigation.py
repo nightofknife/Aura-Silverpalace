@@ -220,7 +220,9 @@ class DungeonTrip:
         # three consecutive stationary, grounded samples and the ordinary HUD.
         sampler = self._sampler()
         previous, stable = None, 0
-        for state in sampler.stream(hz=10, duration_ms=40000):
+        # A single missed 10 Hz slot exceeds the sampler's 150 ms continuity
+        # limit. Leave headroom during level streaming without weakening checks.
+        for state in sampler.stream(hz=24, duration_ms=60000):
             self._check()
             generation = state["sample"].get("generation")
             if generation is not None and generation != self.generation:

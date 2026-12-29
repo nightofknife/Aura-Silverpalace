@@ -18,7 +18,7 @@ public partial class MainWindow
     Button? grabLauncher,homeHost;
     static readonly Dictionary<string,string> Routes=new()
     {
-        ["start_game"]="start_game",["close_game"]="close_game",
+        ["start_game"]="start_game",["close_game"]="close_game",["auto_play"]="auto_play",
         ["growth"]="growth",["materials"]="materials",["training"]="training",["assist"]="assist",["markers"]="markers",
         ["coffee"]="coffee",["vine"]="vine",["resume"]="vine",["combat"]="combat",["rewards"]="rewards"
     };
@@ -82,6 +82,8 @@ public partial class MainWindow
         Tool("\uE839","连接管理",ShowConnection,true);
         Tool("\uE700","展开或收起任务列表",()=>{sideExpanded=SideWidth.Width.Value==0;ResizeShell();},true);
         Item("home","工作台","\uECA5");
+        Section("自动游戏");
+        Item("auto_play","自动玩游戏","\uE7FC");
         Section("目标托管");
         Item("growth","角色养成","\uE9D9");
         Section("指定任务");
@@ -168,7 +170,7 @@ public partial class MainWindow
             icon.Foreground=ColorOf(selected?Willow.Warm:teal);
         }
         var path=highlight switch {
-            "home"=>"任务概览","growth"=>"目标托管    ›    角色养成",
+            "home"=>"任务概览","growth"=>"目标托管    ›    角色养成","auto_play"=>"自动游戏    ›    自动玩游戏",
             "assist"=>"实时辅助    ›    战斗辅助",
             "markers"=>"实时辅助    ›    地图标注",
             "settings" or "log" or "maps" or "pose"=>pageNames[highlight],
@@ -180,6 +182,7 @@ public partial class MainWindow
         combatForm=null;updateCombatEstimate=updateGameEstimate=null;rewardTarget=null;rewardForm=null;rewardResults.Clear();
         updateAssist=null;
         updateMarkers=null;
+        updateAutoPlay=null;
         categoryBox=stageBox=difficultyBox=null;
         readers.Clear();ClearDashboard();
         if(next!="pose")autoPose=false;
@@ -188,6 +191,7 @@ public partial class MainWindow
         {
             case "home": if(workspace)Dashboard();else Home();break;
             case "growth": GrowthPage();break;
+            case "auto_play": AutoPlayPage();break;
             case "start_game" or "close_game": GameTaskPage(next);break;
             case "coffee": Game(true);break;
             case "vine": Game(false);break;
@@ -246,10 +250,14 @@ public partial class MainWindow
                 Space(Txt("请核对最后一次消耗与奖励，未确认前不会自动继续。",13,muted),5)),
                 Click("查看运行记录",()=>Navigate("log"))),padding:18),13));
         }
-        var goal=Click("设置养成目标   ›",()=>Navigate("growth"),true);
-        Add(Space(Panel(Pair(Col(Txt("目标托管",19,teal,true),
+        var automatic=Panel(Col(Pair(Txt("自动游戏",19,teal,true),
+            Click("自动玩游戏   ›",()=>Navigate("auto_play"),true)),
+            Space(Txt("优先培养指定角色，用剩余精力备料。自动分配小游戏行程、收取奖励与购置地产。",14,muted),10)),padding:18);
+        var managed=Panel(Col(Pair(Txt("目标托管",19,teal,true),
+            Click("设置养成目标   ›",()=>Navigate("growth"))),
             Space(Txt(string.IsNullOrWhiteSpace(options.LastGoal)?"选定角色、等级与技能，先核对材料缺口和本次预算。":
-                "上次保存  ·  "+options.LastGoal,14,muted),7)),goal)),16));
+                "上次保存  ·  "+options.LastGoal,14,muted),10)),padding:18);
+        Add(Space(Two(automatic,managed),16));
         var quick=new UniformGrid {Columns=4};
         quick.SizeChanged+=(_,e)=>quick.Columns=e.NewSize.Width<820?2:4;
         foreach(var (key,detail) in new (string,string)[]{

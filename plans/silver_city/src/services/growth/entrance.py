@@ -8,10 +8,26 @@ from .reader import check
 from .resources import _availability, _session, _world
 
 
-def marker(reader, group):
-    check(type(group) is int and group in range(20301, 20307), "不支持此关卡的入口探访")
+def marker(reader, group, *, entrance=None):
+    already_open = entrance is not None
+    check(type(group) is int and group in TRAINING and (already_open or group in range(20301, 20307)),
+          "不支持此关卡的入口探访")
     check(reader.uid.isdecimal())
     stage = TRAINING[group]
+    required = ("row.State~=2 or d:IsWorldDungeonUnlock(group)~=true" if already_open
+                else "row.State~=1 or d:IsWorldDungeonUnlock(group)~=false")
+    destination = "local v=p.Position return table.concat({p.ID,v.x,v.y,v.z},',')"
+    if already_open:
+        point, tag = entrance
+        check(all(type(n) is int and n > 0 for n in entrance))
+        destination = f"local point,tagID={point},{tag} " + """
+if p.ID~=point then return 'unavailable' end
+local tag=mods.MapSubModule:GetTagData(100,8,tagID) or mods.MapSubModule:GetTagData(100,9,tagID)
+if not tag or tag.TagID~=tagID or tag.MapID~=100 or tag.SubRegionID~=p.MapID
+ or tag.bUnlock~=true or (tag.TagType~=8 and tag.TagType~=9)
+ or not tag.LocationX or not tag.LocationY or not tag.LocationZ then return 'unavailable' end
+return table.concat({p.ID,tag.LocationX,tag.LocationY,tag.LocationZ},',')
+"""
     raw = reader.request(f"local group,account,expected={group},'{reader.uid}','{stage.name}' " + """
 local sp=_SP
 local mods=sp.ModuleManager.CurrentModule.SubModules
@@ -20,8 +36,9 @@ local dt=sp.DataManager.DataTableMap
 local row=d:GetWorldDungeonInfo(group)
 if tostring(sp.NetWork:GetPlayerUID())~=account or not row or row.ID~=group
  or row.bPendingAward~=false then return 'X/account_or_reward' end
-if row.State~=1 or d:IsWorldDungeonUnlock(group)~=false or d:IsDungeonGroupUnlock(group)~=true
- or d:GetDungeonTabIDByGroupID(group)~=4 then return 'unavailable' end
+if """ + required + f""" or d:IsDungeonGroupUnlock(group)~=true
+ or d:GetDungeonTabIDByGroupID(group)~={stage.tab} then return 'unavailable' end
+""" + """
 local cfg=dt.P_RepeatableDungeonsGroupTable[group]
 local ui=dt.C_RepeatableDungeonsGroupTable[group]
 if not cfg or cfg.ID~=group or not ui or ui.ID~=group
@@ -30,15 +47,26 @@ local lm=mods.LocationPointModule
 local p=lm.SubSystems.TeleportPoint.TeleportPointInstTable[cfg.TeleportPointID]
 if not p or p.ID~=cfg.TeleportPointID or p.Type~=106 or p.TemplateID~=241406002 or p.POITaskID~=0
  or p.MapID//1000000000~=100 or not p.Position then return 'unavailable' end
-local v=p.Position
-return table.concat({p.ID,v.x,v.y,v.z},',')
-""")
+""" + destination)
     if raw == "unavailable":
         return None
     pin, *xyz = raw.split(",")
     pos = tuple(map(float, xyz))
     check(len(pos) == 3 and all(abs(n) < 10**7 for n in pos) and int(pin) > 0, "历练入口位置异常")
     return int(pin), pos
+
+
+def nearby_options(reader, group):
+    # Map marker, not the free teleport spawn. The first verified 20101
+    # destination is also known across sessions. Revalidate both IDs live.
+    pair = getattr(reader, "training_entrances", {}).get(group)
+    if pair is None and group == 20101:
+        pair = (1112463, 104115)
+    if pair is not None:
+        current = marker(reader, group, entrance=pair)
+        if current:
+            return dict(entrance_marker=current[1])
+    return {}
 
 
 def route(nav, start, goal, pins, check_keys):
