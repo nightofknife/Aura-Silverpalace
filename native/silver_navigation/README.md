@@ -1,0 +1,104 @@
+# 白银之城 PC 静态路径规划
+
+此目录提供独立的 C++20 地面规划器、离线烘焙工具和 Python 调用接口。适用于 SP_OW_Main 的 V9 步行网格，输入为脚底与目标的世界 XYZ 厘米，Z 朝上。指定原来的行走能力，胶囊半径 42 厘米、高 192 厘米、上步 45 厘米。
+
+本轮覆盖 P0 至 P4，并在 C++ 查询中加入全图步行主干、路口独立转向和横穿。正式任务入口、行走器和局部避障保持原样。新接口只处理静态步行，显式请求传送、设备或其他特殊能力会失败。现场的车、人、战斗、障碍更新和设备操作不在此库的职责内。
+
+## 构建
+
+需要 Visual Studio 2022 的 x64 C++ 工具、CMake 3.20 或更新版、Node.js、map-viewer 的锁定依赖和带 NumPy 的 Python。构建默认使用仓库 .venv，也可以传 `-Python` 指定解释器。在仓库根目录使用 PowerShell。已有 map-viewer 依赖时跳过安装。使用全新输出目录。
+
+```powershell
+npm ci --prefix plans/silver_city/map-viewer
+$dir = "dist/silver_city/native-planner"
+& native/silver_navigation/build.ps1 -Destination $dir
+& .venv/Scripts/python.exe -B native/silver_navigation/tests/integration.py "$dir/silver_navigation.dll" "$dir/map"
+```
+
+CMake 默认取对应 v1.6.0 的 RecastNavigation 源码，固定提交 6dc1667f580357e8a2154c28b7867bea7e8ad3a7。已经有本地副本时给构建脚本加 `-RecastSource` 并传入包含 Detour 的源码根目录。只链接 Detour，许可证随构建产物一起安装。
+
+烘焙适配器读取现有 walk-main.detour 或同名 .gz、navigation-index.json、navigation-anchors.json、地形和车道资料。沿用 V9 的楼层拼缝校验和区域定义。导出的 world.bin 包含私有加载时所需的原始网格和有向边。sc_bake 产生 graph.bin。两个文件使用同一输入版本，必须配套。二进制缓存只供本地受信任的构建使用。bundle.json 提供构建用时及产物摘要。更换地图、交通、地形、胶囊参数或图结构时请重新生成。
+
+## 主干烘焙
+
+构建脚本用 tools/road_input.py 按路口关系还原机动车道，并核对交通资料摘要。相反方向的车道只有在几何和楼层匹配时才配对。sc_streets 读取 V9 地面和原生区域图，输出 streets.bin。运行时不依赖 Python 的烘焙脚本。
+
+- 沿道路两侧约每 10 米选择一个同层、位于车道外且有净空的步行接入口。路口按两两进出方向试算独立曲线，比较常规入口和两端同时向外提前 4 米。实际路权未知，两侧步行道由可走地面和车道分布估算。
+- 对街道之间的宽阔可走面补充连接。没有建筑室内或建筑群内部专用数据。地面本身存在未知项，不能把每个路口都有可用方向解释成任意两点可达。
+- 正反向分别检查高度、地面、台阶、净空和半径。每条边保存有向面序列。完整性检查失败时拒绝加载。street-summary.json、street-junctions.csv、street-checks.csv 和 street-gaps.csv 可用于检查覆盖。
+- 运行时从脚底和目标 XYZ 选择同层接入口及离开点，搜索有向主干，平滑拼接后对整条曲线重新扫掠。明显绕远时比较地面候选。主干缺失、几何不合适或预测失败时，回到普通地面规划。实际终点不变。额外精确复核无解时只再试一批几何明显不同的候选。
+
+## 离线调用
+
+```python
+from pathlib import Path
+import json
+from native.silver_navigation import NativePlanner, resolve
+
+base = Path("dist/silver_city/native-planner")
+cases = json.loads(Path("native/silver_navigation/tests/cases.json").read_bytes())
+request = cases["field"][0]["args"]
+with NativePlanner(base / "silver_navigation.dll", base / "map", revision=cases["revision"]) as nav:
+    route = resolve(nav, request)
+    if route["status"] == "ok":
+        walk = route["segments"][0]
+        print(route["wall_s"], walk["length_cm"], len(walk["corners_cm"]))
+    elif route["status"] == "verification_required":
+        print("此路线需要外部离线精确模拟")
+```
+
+- `nav.locate` 按实际地面高度定位，`nav.portal` 返回两个面之间的有向共享边、中心候选和余量。可用已确认的面编号消除歧义。
+- `nav.plan` 返回原生校验完成的候选集。候选自带有序面序列、三维几何、逐段真实高度、估计代价和精确模拟标志。不要把首选候选直接当作已通过精确模拟的结果。
+- 新构建默认读取配套的街道索引并优先横穿。可在 NativePlanner 构造时指定 `street_policy="cross"` 要求该索引存在，也可指定 `"early"` 放宽横穿比例。指定 `"off"` 用于对照。同一进程内用 `with nav.plain_search():` 临时停用。C 接口对应 sc_street_policy 和 sc_street_report。
+- `route["street"]["hit"]` 表示最终选用了主干。edge_ids 是配套 streets.bin 的边编号。span_cm 是拼接前的主干长度，retained_cm 为扣除接缝和过街调整后的保守估算。只有通过复核且真正选用主干的请求才计入命中。
+- `resolve` 默认执行按需精确复核。若需要精确结果且调用方没有提供模拟器，返回 verification_required。调用方可以传入已有的离线回放函数，例如 `evaluate=lambda walks: scorer.evaluate(walks)["results"]`。选择 `precision="required"` 会强制所有请求复核。参见 tests/replay.py。
+- 每个请求重新定位和查询。每个上下文一次处理一个请求。候选只在产生它的上下文和本次修订内有效。新请求使旧候选失效。相同环境下串行和并行结果按固定次序合并。
+- 对于地面分区不连通、搜索预算不足、楼层歧义和无法验证高度的情况，返回诊断。coverage_unknown 只表示当前地面资料不能证明可达。
+- C 接口在 include/silver_nav.h。原生查询仅使用 DLL 和二进制地图，运行时无需 Node。自动精确模拟和独立验收使用仓库现有 Python 依赖。
+
+## 规划方法
+
+| 阶段 | 实现 |
+|---|---|
+| P0 | tests/cases.json 固定历史 PC 六站的实际 XYZ、朝向和状态，另保留 14 条历史绕障场景的静态请求。baseline.py 使用正式 FastestPlanner，记录输入源码摘要、所有最终路线和预测轨迹。 |
+| P1 | 内存映射私有 V9 数据，构建原生 Detour 查询，逐边验证已过滤的跨层连接。烘焙时用连通分区排除孤岛。不同层同 XY 需要真正的地面连接。 |
+| P2 | 在每个有向共享边上按同层真实障碍边求净空脊线和车道偏好。沿边以最多 28 厘米的间距采样距离场，按 0.01 厘米量化。预存面内通行代价、区域内出入口见证路径以及过弯曲线。保留原始边界做精确验证。 |
+| P3 | 在区域图和面级图上做有向启发式搜索，主搜索状态使用进入边、16 个方向区间、3 个速度区间。按可用切线长度和侧向空间估算圆弧半径，以每秒 100 度估计时间，加入狭窄、地形和机动车道代价。另比较允许穿越开放区域的投影候选。 |
+| P4 | 沿原通道优化共享边上的通过位置。以端部曲率为零的五次 Bézier 连接相邻直线，在局部瓶颈沿墙面法向做平滑移位。XY 改动都重查 Z，先做不超过 20 厘米的地面扫掠，再用不超过 25 厘米的独立采样复核楼层。 |
+
+排序用的速度和角速度只影响选路。输出没有逐段速度命令。几何估时以 70 厘米附近的等距采样计算转向和连续制动代价。有限预算的多候选搜索不保证全局最优。
+
+精确模拟的触发条件为静态净空扣去一个 60 Hz 最高速仿真帧后小于 45 厘米、采样峰值转角超过 24 度、地形等效代价超过 100 厘米或路程短于 350 厘米。达成任一条件即触发。每批最多模拟三条，完整扫掠失败的候选不能入选。未触发时仍然执行全部原生地面校验。按需选择是启发式策略，不能据此推断未来实机碰撞率。
+
+## 行人路线与过街
+
+没有人行道路权标签的地方以可走地面、同层车道中心线和有效净空推断路外通道。在地面网格中保留横穿道路的可能。机动车道内沿道路方向的距离和预计降速的代价更高，反向行走同样计入。平行电车轨道与活动车辆没有混入静态机动车道数据。
+
+规划器按车道的局部切线把相邻同方向车道组合成过街段。进入和离开前后通过多项式调整，让曲线在路外转向，尽量短直地横穿。修改后重新检查地面、净空、时间和转角。行进中的净空和起终点净空分别计价，避免贴墙终点掩盖途中瓶颈。这里没有移动终点或增加速度指令。
+
+独立计时以 50 毫秒一步恢复模拟脚底位置，包含停住不动的采样帧。每次恢复都与原模拟轨迹逐点核对。按实际位移分为高速（至少 6.5 米/秒）、低速移动（0.02 至 2 米/秒）和静止（低于 0.02 米/秒），中间速度另外保留。车道最近线段需与脚底高度相差不超过 1 米。进入距中心线 2 米的范围后，与切线夹角合并正反方向，30 度以内为沿车道，60 度及以上为横穿，中间为斜穿。交叉路口只计最近的合格线段。没有把车道带当成车辆真实碰撞范围。
+
+全图主干和早期 P0 至 P4 的四轮交替计时与路线质量见 [六站结果](RESULTS.md)。步行主干和路口分流的小样本研究见 [experiments](experiments/README.md)。全图主干现已接入本目录的规划器。
+
+## 复现对比
+
+全图主干与普通 C++ 的同条件六站对照使用以下命令。传入可选的 `--reference` 并指定上版 native1.json，可逐点核对普通规划是否复现。每轮交换顺序，清空预测缓存。计时结束后再做完整行走回放与独立扫掠。
+
+```powershell
+& .venv/Scripts/python.exe -B native/silver_navigation/tests/street_compare.py $dir "dist/silver_city/city-benchmark" --rounds 4
+```
+
+从仓库根目录执行。结果目录应当不存在。全程离线，不连客户端。图表用 Matplotlib 和 Windows 微软雅黑字体。
+
+```powershell
+$py = ".venv/Scripts/python.exe"
+$dir = "dist/silver_city/native-planner"
+$results = "dist/silver_city/native-planner-benchmark"
+& $py -B native/silver_navigation/tests/benchmark.py $dir $results --rounds 4
+& $py -B native/silver_navigation/tests/results.py $results
+& $py -B native/silver_navigation/tests/plots.py $results
+```
+
+每轮都启动新的规划会话，先执行同一条不计时的转场请求。首算包含请求、几何、验证、必要的预测、排序及结果返回。单独记录会话加载。冷请求核对缓存命中与各轮几何。第一轮额外回放 14 条样本。强制精确模拟另跑一轮。所有最终选中路线都再由独立模拟器和原有 JS 地面验证器检查，事后验收结果不会反馈给本次选线。扰动测试冻结路线，使用两种起始偏航偏差和 40 至 60 毫秒的采样间隔。
+
+指标定义见 tests/results.py。最小余量从已按胶囊收缩过的网格边界计算，时序余量再扣除相邻仿真位置之间三分之一路程。车道里程按照同高度层车道中心线两侧 2 米统计。全程没有加入真实动态交通。

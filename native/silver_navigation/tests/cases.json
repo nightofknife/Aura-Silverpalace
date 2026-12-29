@@ -1,0 +1,549 @@
+{
+  "revision": "fc6be2b23725b20325d03282836c43d7ac537f0a3db3606aed85ffe3e66d9d61",
+  "warmup": {
+    "feet_cm": [
+      141893.726063,
+      44886.583549,
+      32116.917758
+    ],
+    "goal_cm": [
+      136579.77294921875,
+      29075.750732421875,
+      32149.533081054688
+    ],
+    "grounded": true,
+    "capabilities": [],
+    "max_transfers": 0,
+    "rolling_walk": true,
+    "camera_yaw": -118.859896,
+    "camera_pitch": -11.348153,
+    "character_yaw": -118.85990450106,
+    "gait": "Run"
+  },
+  "field": [
+    {
+      "n": 1,
+      "pin": 11112401,
+      "args": {
+        "feet_cm": [
+          136590.818366,
+          29076.918038,
+          32148.848392
+        ],
+        "goal_cm": [
+          135553.6376953125,
+          33824.22180175781,
+          32131.0546875
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": 176.532316,
+        "camera_pitch": -11.207456,
+        "character_yaw": 176.53232242788,
+        "gait": "Walk"
+      }
+    },
+    {
+      "n": 2,
+      "pin": 11122402,
+      "args": {
+        "feet_cm": [
+          135551.777038,
+          33836.110867,
+          32129.837723
+        ],
+        "goal_cm": [
+          122865.00244140625,
+          47344.9951171875,
+          32439.407348632812
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": 94.500131,
+        "camera_pitch": -10.438315,
+        "character_yaw": 94.500129416982,
+        "gait": "Walk"
+      }
+    },
+    {
+      "n": 3,
+      "pin": 11212401,
+      "args": {
+        "feet_cm": [
+          122866.87588,
+          47340.607006,
+          32440.60001
+        ],
+        "goal_cm": [
+          123246.59423828125,
+          78145.17211914062,
+          32114.999389648438
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": 111.837654,
+        "camera_pitch": -9.772901,
+        "character_yaw": 111.83765785313,
+        "gait": "Walk"
+      }
+    },
+    {
+      "n": 4,
+      "pin": 11122401,
+      "args": {
+        "feet_cm": [
+          123239.743944,
+          78163.994696,
+          32113.150096
+        ],
+        "goal_cm": [
+          141327.44140625,
+          71663.56201171875,
+          32111.99951171875
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": 106.701556,
+        "camera_pitch": -11.029222,
+        "character_yaw": 106.70155460735,
+        "gait": "Walk"
+      }
+    },
+    {
+      "n": 5,
+      "pin": 11422401,
+      "args": {
+        "feet_cm": [
+          141314.59127,
+          71671.666193,
+          32108.972734
+        ],
+        "goal_cm": [
+          138073.9990234375,
+          82893.88427734375,
+          32105.999755859375
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -32.539336,
+        "camera_pitch": 0.122529,
+        "character_yaw": -32.539337306517,
+        "gait": "Walk"
+      }
+    },
+    {
+      "n": 6,
+      "pin": 11222402,
+      "args": {
+        "feet_cm": [
+          138080.476402,
+          82858.65355,
+          32106.79624
+        ],
+        "goal_cm": [
+          129137.109375,
+          94322.25341796875,
+          32415.435791015625
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": 99.458425,
+        "camera_pitch": -11.006282,
+        "character_yaw": 99.458427761539,
+        "gait": "Walk"
+      }
+    }
+  ],
+  "holdout": [
+    {
+      "n": 1,
+      "args": {
+        "feet_cm": [
+          108064.1357421875,
+          117059.09423828125,
+          32432.305908203125
+        ],
+        "goal_cm": [
+          101237.39013671875,
+          116508.28857421875,
+          32430.255126953125
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": 22.431656,
+        "camera_pitch": -11.0174,
+        "character_yaw": 22.431656683692,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 2,
+      "args": {
+        "feet_cm": [
+          62995.318603515625,
+          73769.15283203125,
+          33819.000244140625
+        ],
+        "goal_cm": [
+          67724.53002929688,
+          78707.8857421875,
+          33200.69274902344
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -127.427723,
+        "camera_pitch": -11.018522,
+        "character_yaw": -127.42772508203,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 3,
+      "args": {
+        "feet_cm": [
+          130049.0234375,
+          82005.27954101562,
+          32088.040161132812
+        ],
+        "goal_cm": [
+          124741.80908203125,
+          79091.66870117188,
+          32113.882446289062
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -151.734675,
+        "camera_pitch": -9.816792,
+        "character_yaw": -156.44332396475,
+        "gait": "Run",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 4,
+      "args": {
+        "feet_cm": [
+          168594.71435546875,
+          77839.39208984375,
+          33653.65905761719
+        ],
+        "goal_cm": [
+          169253.84521484375,
+          75624.52392578125,
+          33645.294189453125
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -0.721746,
+        "camera_pitch": -10.428969,
+        "character_yaw": -0.72174895415895,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 5,
+      "args": {
+        "feet_cm": [
+          77365.7470703125,
+          28934.011840820312,
+          34920.001220703125
+        ],
+        "goal_cm": [
+          64518.035888671875,
+          25923.294067382812,
+          36083.99963378906
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -18.373008,
+        "camera_pitch": -12.606062,
+        "character_yaw": -18.373010237895,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 6,
+      "args": {
+        "feet_cm": [
+          77320.51391601562,
+          28928.054809570312,
+          34920.001220703125
+        ],
+        "goal_cm": [
+          64518.035888671875,
+          25923.294067382812,
+          36083.99963378906
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": 52.437988,
+        "camera_pitch": -11.111745,
+        "character_yaw": 52.437986466678,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 7,
+      "args": {
+        "feet_cm": [
+          159845.32470703125,
+          74556.17065429688,
+          32416.2353515625
+        ],
+        "goal_cm": [
+          169253.84521484375,
+          75624.52392578125,
+          33645.294189453125
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": 27.896473,
+        "camera_pitch": -1.542607,
+        "character_yaw": 27.896459876178,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 8,
+      "args": {
+        "feet_cm": [
+          117020.00732421875,
+          114817.41943359375,
+          33530.999755859375
+        ],
+        "goal_cm": [
+          101237.39013671875,
+          116508.28857421875,
+          32430.255126953125
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -132.915126,
+        "camera_pitch": -10.994065,
+        "character_yaw": -132.91513022669,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 9,
+      "args": {
+        "feet_cm": [
+          54280.17578125,
+          62032.672119140625,
+          33964.825439453125
+        ],
+        "goal_cm": [
+          80091.91284179688,
+          84899.01733398438,
+          33707.70263671875
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -131.826184,
+        "camera_pitch": 0.141931,
+        "character_yaw": -131.82618488073,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 10,
+      "args": {
+        "feet_cm": [
+          75867.32177734375,
+          57231.829833984375,
+          32969.99816894531
+        ],
+        "goal_cm": [
+          77335.16845703125,
+          28944.720458984375,
+          34920.001220703125
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": 19.409113,
+        "camera_pitch": -10.071034,
+        "character_yaw": 52.615812040855,
+        "gait": "Run",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 11,
+      "args": {
+        "feet_cm": [
+          75915.00244140625,
+          57105.145263671875,
+          32948.28796386719
+        ],
+        "goal_cm": [
+          77335.16845703125,
+          28944.720458984375,
+          34920.001220703125
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -69.595833,
+        "camera_pitch": -10.071034,
+        "character_yaw": -72.456650979545,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 12,
+      "args": {
+        "feet_cm": [
+          64496.17919921875,
+          25921.743774414062,
+          36083.99963378906
+        ],
+        "goal_cm": [
+          92715.85693359375,
+          37616.278076171875,
+          33859.08203125
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -176.749797,
+        "camera_pitch": -6.868666,
+        "character_yaw": -176.74979537853,
+        "gait": "Run",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 13,
+      "args": {
+        "feet_cm": [
+          141340.90576171875,
+          71650.87890625,
+          32111.99951171875
+        ],
+        "goal_cm": [
+          168622.6318359375,
+          77838.76342773438,
+          33653.9306640625
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -45.089419,
+        "camera_pitch": 1.107967,
+        "character_yaw": -45.089418772437,
+        "gait": "Walk",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "n": 14,
+      "args": {
+        "feet_cm": [
+          175502.35595703125,
+          57593.8232421875,
+          32092.172241210938
+        ],
+        "goal_cm": [
+          159859.716796875,
+          74563.76342773438,
+          32418.942260742188
+        ],
+        "grounded": true,
+        "capabilities": [],
+        "max_transfers": 0,
+        "rolling_walk": true,
+        "camera_yaw": -36.018262,
+        "camera_pitch": -9.60482,
+        "character_yaw": -30.364612628845,
+        "gait": "Run",
+        "velocity_xy_cm_s": [
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}
