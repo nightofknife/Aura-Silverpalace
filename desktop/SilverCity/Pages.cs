@@ -82,6 +82,9 @@ public partial class MainWindow
         }
         Item("home","首页","\uE80F");
         Item("connection","游戏连接","\uE839");
+        Section("指定任务");
+        Item("start_game","启动游戏","\uE768");
+        Item("close_game","关闭游戏","\uE7E8");
         Section("小游戏");
         Item("coffee","咖啡工坊","\uEC32");
         Item("vine","红藤秘弈","\uE8C8");
@@ -116,6 +119,7 @@ public partial class MainWindow
         {
             case "home": Home();break;
             case "connection": ConnectionPage();break;
+            case "start_game" or "close_game": GameTaskPage(next);break;
             case "coffee": Game(true);break;
             case "vine": Game(false);break;
             case "combat": CombatPage();break;
@@ -131,6 +135,27 @@ public partial class MainWindow
     }
     void PageTitle(string title,string text) { Heading.Text=title;Description.Text=text; }
     void Add(UIElement item) => Body.Children.Add(item);
+    void GameTaskPage(string command)
+    {
+        bool start=command=="start_game";
+        string title=start?"启动游戏":"关闭游戏";
+        PageTitle(title,start?"在后台启动白银之城，进入大世界。":"退出游戏和官方启动器，保留常驻宿主。");
+        linkNote=Txt(linkMessage,14,teal,true);
+        var intro=Col(linkNote);
+        foreach(var line in start ? new[]{
+            "先检查并按需启动配套宿主，再从后台启动游戏。启动器持续显示「等待中」时会尝试重启一次。",
+            "使用当前登录的账号，识别登录页上的「开始游戏」。遇到登录、更新或额外提示时，请手动处理。",
+            "确认角色已在大世界自由活动后完成，最多等待 5 分钟。"
+        } : new[]{
+            "向唯一的游戏窗口请求正常退出，最多等待 30 秒。游戏窗口仍在时不会强制结束客户端。",
+            "退出官方启动器，包括已缩到托盘的实例。若游戏已经退出，仍会检查启动器和残留进程。",
+            "只清理已核对路径和签名的残留进程。保留常驻宿主。"
+        })intro.Children.Add(Space(Txt(line,14,ink),12));
+        intro.Children.Add(Space(Txt("停止任务只结束等待，已经发出的请求无法撤销。",13,muted),15));
+        intro.Children.Add(Space(Row(Command(title,async ()=>await Run(command),true),
+            Space(Click("游戏连接",()=>Navigate("connection")),left:10)),20));
+        Add(Panel(intro));
+    }
     Button Tile(bool coffee)
     {
         var art = new Artwork(coffee) {Height=148,HorizontalAlignment=HorizontalAlignment.Stretch};
@@ -151,6 +176,8 @@ public partial class MainWindow
             Click("游戏连接",()=>Navigate("connection")),
             Space(Command("检查环境",async ()=>await Run("check")),left:8)));
         Add(Panel(connect,"#E7F1ED",13));
+        Add(Space(Row(Click("启动游戏",()=>Navigate("start_game"),true),
+            Space(Click("关闭游戏",()=>Navigate("close_game")),left:10)),14));
         Add(Space(Two(Tile(true),Tile(false)),18));
         Add(Space(Txt("大世界",16,ink,true),22,0,0,10));
         Button Quick(string glyph,string title,string summary,string route)

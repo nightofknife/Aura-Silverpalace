@@ -28,6 +28,12 @@ DEST = BUILD/NAME
 HOST_NAME = "AuraHost.exe"
 
 
+PLAN_FILES = ("config.yaml", "tasks/coffee_workshop.yaml", "tasks/red_vine.yaml", "tasks/daily_rewards.yaml",
+              "tasks/start_game.yaml", "tasks/close_game.yaml",
+              "tasks/collect_materials.yaml",
+              "src/services/red_vine/red_vine_joint.npz")
+
+
 def host_source(path=None):
     """Select only the supplied redistributable. Never search for or execute a host."""
     source = Path(path or os.environ.get("AURA_HOST_EXE") or BUILD/"host"/HOST_NAME)
@@ -132,7 +138,9 @@ def engine():
     # PyInstaller only logs a missing hidden import. Fail here before
     # producing a worker that cannot open a bridge session.
     from plans.aura_base.src.platform.windows.wgc_session import PersistentWgcSession
+    import comtypes.client
     PersistentWgcSession(hwnd=0).close()
+    automation = comtypes.client.GetModule("UIAutomationCore.dll")
     with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
         work = Path(tmp)
         binary = compile_source(SOURCE/"learn.cpp", work/"sim.dll", shared=True, portable=True)
@@ -144,11 +152,11 @@ def engine():
                "--add-binary", str(binary)+os.pathsep+"tools/red_vine_native",
                "--add-binary", str(motion)+os.pathsep+"native/flat_motion/build",
                "--hidden-import", "windows_capture",
+               "--hidden-import", automation.__name__,
                "--collect-submodules", "packages.aura_core",
                "--exclude-module", "export_chest_atlas", "--exclude-module", "tkinter",
                "--exclude-module", "PySide6", "--exclude-module", "PyQt6"]
-        for name in ("config.yaml", "tasks/coffee_workshop.yaml", "tasks/red_vine.yaml", "tasks/daily_rewards.yaml",
-                     "tasks/collect_materials.yaml", "src/services/red_vine/red_vine_joint.npz"):
+        for name in PLAN_FILES:
             f = PLAN/name
             cmd += ["--add-data", str(f)+os.pathsep+f.parent.relative_to(ROOT).as_posix()]
         subprocess.run([*cmd, str(ROOT/"desktop/worker.py")], check=True, cwd=ROOT)

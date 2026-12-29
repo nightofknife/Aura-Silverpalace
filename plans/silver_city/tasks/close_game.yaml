@@ -1,0 +1,15 @@
+meta:
+  role: user_task
+  domain: 连接
+  title: 关闭游戏
+  description: 正常退出白银之城和官方启动器，清理同一安装目录下经签名核对的残留进程。保留常驻宿主。
+  entry_point: true
+  concurrency: exclusive
+  inputs: []
+
+steps:
+  close:
+    action: close_game
+
+returns:
+  close_game: "{{ nodes.close.output }}"

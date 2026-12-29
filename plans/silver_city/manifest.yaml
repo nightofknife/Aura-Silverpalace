@@ -216,6 +216,22 @@ exports:
       type: Any
       required: false
       default: 日常筹备
+  - name: start_game
+    module: plans.silver_city.src.actions.game_actions
+    function: start_game
+    public: false
+    read_only: false
+    timeout: 320
+    description: 通过官方启动器启动白银之城，在登录页开始游戏并核对大世界状态。
+    parameters: []
+  - name: close_game
+    module: plans.silver_city.src.actions.game_actions
+    function: close_game
+    public: false
+    read_only: false
+    timeout: 75
+    description: 退出白银之城和官方启动器，清理已核实的残留进程。
+    parameters: []
   - name: background_gamepad
     module: plans.silver_city.src.actions.gamepad_actions
     function: background_gamepad
@@ -875,6 +891,12 @@ exports:
     description: 读取当前桥接的目标、取帧及输入能力。
     role: user_tool
     domain: 连接
+  - id: close_game
+    title: 关闭游戏
+    source: tasks/close_game.yaml
+    description: 正常退出白银之城和官方启动器，清理同一安装目录下经签名核对的残留进程。保留常驻宿主。
+    role: user_task
+    domain: 连接
   - id: coffee_workshop
     title: 咖啡工坊
     source: tasks/coffee_workshop.yaml
@@ -995,6 +1017,12 @@ exports:
     description: 查询当前页面的标签条目、所选序号和可见状态。
     role: user_tool
     domain: 连接
+  - id: start_game
+    title: 启动游戏
+    source: tasks/start_game.yaml
+    description: 先启动配套常驻宿主。通过官方启动器启动客户端，在登录页开始游戏，直到确认角色可在大世界自由活动。已有客户端时不重复启动。
+    role: user_task
+    domain: 连接
   - id: steer_ground
     title: 神经网络辅助短程移动
     source: tasks/steer_ground.yaml
@@ -1021,4 +1049,4 @@ exports:
     domain: 导航
 metadata:
   generated_by: ManifestGenerator
-  generated_at: '2026-12-28T05:48:24Z'
+  generated_at: '2026-12-29T07:54:01Z'

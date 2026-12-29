@@ -34,7 +34,7 @@ internal static class OfficialLauncher
         using var launched = Process.Start(new ProcessStartInfo(file)
         {
             WorkingDirectory = Path.GetDirectoryName(file)!,
-            UseShellExecute = false
+            UseShellExecute = false, WindowStyle = ProcessWindowStyle.Minimized
         }) ?? throw new InvalidOperationException("官方启动器未能打开。");
     }
 

@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     string LogFile => Path.Combine(data, "运行日志.txt");
     string OptionsFile => Path.Combine(data, "设置.json");
     readonly WorkerClient worker = new();
+    readonly HostManager hostManager = new(new LocalHostSystem(Root));
     readonly DispatcherTimer clock = new() {Interval=TimeSpan.FromSeconds(1)};
     readonly Stopwatch timer = new();
     readonly Dictionary<string,Button> menu = new();
@@ -150,10 +151,12 @@ public partial class MainWindow : Window
 
     async Task Run(string command, object? args = null, bool confirmed = false, bool quiet = false)
     {
-        if (busy || closing) return;
-        bool active = command is "coffee" or "vine" or "resume" or "chests" or "collections" or "combat" or "training" or "rewards" or "materials";
+        if (busy || closing || verify!=null) return;
+        bool lifecycle = command is "start_game" or "close_game";
+        bool active = lifecycle || command is "coffee" or "vine" or "resume" or "chests" or "collections" or "combat" or "training" or "rewards" or "materials";
         stopping = false;
         current = command switch {
+            "start_game" => "启动游戏", "close_game" => "关闭游戏",
             "coffee" => "咖啡工坊", "vine" => "红藤秘弈", "resume" => "红藤续局",
             "training" => "关卡历练", "combat" => "当前战斗",
             "rewards" => "日常奖励收取",
@@ -170,7 +173,22 @@ public partial class MainWindow : Window
         }
         try
         {
-            JsonElement result = await worker.Request(command, args, confirmed);
+            StartupInfo? expected=null;
+            if(lifecycle)
+            {
+                expected=await Task.Run(()=>hostManager.CheckOrder(command=="start_game"));
+                if(stopping||closing)throw new OperationCanceledException();
+                if(!expected.Allows(command))throw new InvalidOperationException(expected.Guidance);
+                if(command=="close_game")
+                {
+                    var target=expected.Game is { } game?$"白银之城（PID {game.Pid}）和官方启动器":"官方启动器";
+                    if(MessageBox.Show(this,$"确认关闭{target}？\n请先保存进度。助手会清理已核实的残留进程，保留常驻宿主。",
+                        "关闭游戏",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)
+                        throw new OperationCanceledException();
+                    confirmed=true;
+                }
+            }
+            JsonElement result = await worker.Request(command, args, confirmed, expected);
             if (closing && !active) return;
             string type = result.Text("type"), message = result.Text("message");
             if (command=="rewards") ShowRewardResults(result);
@@ -214,7 +232,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException)
         {
             Job.Text = current + "  ·  已停止";
-            Hint.Text = "已取消启动。";
+            Hint.Text = "已取消本次操作。";
             if (command=="materials") SetMaterialMessage(Hint.Text);
             Log(current, Hint.Text);
         }
@@ -243,6 +261,7 @@ public partial class MainWindow : Window
             Hint.ToolTip = Hint.Text;
             SetBusy(false,false);
             if (closing) _ = Dispatcher.BeginInvoke(Close);
+            else if(lifecycle)await Run("status", quiet:true);
         }
     }
 

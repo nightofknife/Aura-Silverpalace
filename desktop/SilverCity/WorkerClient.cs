@@ -39,6 +39,7 @@ sealed class WorkerClient : IDisposable
     Task<string>? errors;
     bool stopRequested;
     bool dispatched;
+    bool gameTasks;
     static readonly Encoding Utf8 = new UTF8Encoding(false);
     public Action<string,JsonElement>? Progress;
     public int[] Stages { get; private set; } = [];
@@ -75,18 +76,24 @@ sealed class WorkerClient : IDisposable
         if (hello.Text("type") != "ready") throw new IOException("后台程序版本不匹配。");
         Stages = hello.GetProperty("stages").Deserialize<int[]>()!;
         Training = TrainingCatalog.Parse(hello.GetProperty("training"));
+        gameTasks=hello.TryGetProperty("capabilities",out var list) &&
+                  list.EnumerateArray().Any(v=>v.GetString()=="game_lifecycle");
         Ready = true;
         CatalogReady?.Invoke();
     }
 
-    public async Task<JsonElement> Request(string command, object? args = null, bool confirmed = false)
+    public async Task<JsonElement> Request(string command, object? args = null, bool confirmed = false,
+        StartupInfo? expected=null)
     {
         stopRequested = dispatched = false;
         try
         {
             await ConnectAsync();
             if (stopRequested) throw new OperationCanceledException();
-            process!.StandardInput.WriteLine(JsonSerializer.Serialize(new {command, args = args ?? new { }, confirmed}));
+            if(expected!=null && !gameTasks)throw new IOException("当前后台未提供游戏启停任务，请完整更新运行库。");
+            process!.StandardInput.WriteLine(JsonSerializer.Serialize(new {command, args = args ?? new { }, confirmed,
+                game_pid=expected?.Game?.Pid,host_pid=expected?.Host.Identity?.Pid,
+                game_started=expected?.Game?.Started,host_started=expected?.Host.Identity?.Started}));
             dispatched = true;
             while (true)
             {
