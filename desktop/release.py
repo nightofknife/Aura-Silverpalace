@@ -44,12 +44,14 @@ def host_source(path=None):
 
 
 def maps():
+    from desktop import markers
     from desktop.route_map import base_map
     sys.path.insert(0, str(PLAN/"reproduction/python"))
     from export_chest_atlas import terrain
     folder = DEST/"地图"
     folder.mkdir(exist_ok=True)
     (folder/"主城路网.json").write_text(atlas.encode(base_map()), encoding="utf8")
+    (folder/"地图标注.json").write_text(atlas.encode(markers.layer()), encoding="utf8")
     template = (PLAN/"map-viewer/src/chest-atlas.html").read_text("utf8")
     if (PLAN/"map-viewer/dist/pc/index.html").exists():
         background = terrain()
@@ -58,9 +60,38 @@ def maps():
         template = template.replace(".25 步行面参考", "坐标网格").replace("PC 1.0.0.25 步行面", "坐标网格")
     template = template.replace("%%TERRAIN%%", background)
     data = json.loads((PLAN/"data/collection-atlas/coordinates.json").read_text("utf8"))
+    marker_terrain(folder, data["bounds"])
     for key, name in atlas.NAMES.items():
         rendered = template.replace("%%ATLAS%%", atlas.encode(atlas.static_data(data, key)))
         (folder/(name+".html")).write_text(rendered, encoding="utf8")
+
+
+def marker_terrain(folder, bounds):
+    """Top-down shaded relief. Match the collection atlas' 50 cm projection."""
+    import cv2
+    import numpy as np
+
+    mesh = DEFAULT_PC_NAVIGATION / "walk-main.detour"
+    if not mesh.is_file():
+        mesh = mesh.with_suffix(".detour.gz")
+    with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
+        subprocess.run(["node", "scripts/marker-terrain.mjs", str(mesh), tmp], check=True, cwd=PLAN/"map-viewer")
+        vertices = np.fromfile(Path(tmp)/"vertices", "<f4").reshape(-1, 3)
+        faces = np.fromfile(Path(tmp)/"faces", "<u4").reshape(-1, 3)
+    left, bottom, right, top = bounds
+    # Detour uses metres with Y up and negative world Y along Z.
+    xy = np.rint(vertices[:, (0, 2)]*2 + [-left/50, top/50]).astype(np.int32)
+    triangles = xy[faces]
+    z = np.clip((vertices[:, 1][faces].mean(axis=1)-285)*1.7+28, 1, 248).astype(np.uint8)
+    height = np.zeros(((top-bottom)//50, (right-left)//50), dtype=np.uint8)
+    for i in np.argsort(z):
+        cv2.fillConvexPoly(height, triangles[i], int(z[i]))
+    # Keep labels, roads and route strokes separate so they remain crisp at any zoom.
+    contrast = height.astype(np.float32) - cv2.GaussianBlur(height, (0, 0), 3)
+    relief = np.clip((height.astype(np.float32)-80)*.24 + contrast*.56, -35, 24)
+    bgr = np.clip(np.array([211, 226, 222], np.float32) + relief[:, :, None], 0, 255).astype(np.uint8)
+    bgr[height == 0] = (191, 204, 192)
+    (folder/"主城地形.png").write_bytes(cv2.imencode(".png", bgr)[1].tobytes())
 
 
 def copy_navigation_file(source: Path, target: Path):

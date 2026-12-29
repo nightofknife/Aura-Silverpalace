@@ -72,7 +72,17 @@ def main():
         from desktop.route_map import base_map
         if json.loads(archive.read(release.NAME + "/地图/主城路网.json")) != base_map():
             raise ValueError("Bundled road layer is stale")
+        from desktop import markers
+        if json.loads(archive.read(release.NAME + "/地图/地图标注.json")) != markers.layer():
+            raise ValueError("Bundled marker layer is stale")
+        with archive.open(release.NAME + "/地图/主城地形.png") as terrain:
+            from PIL import Image
+            with Image.open(terrain) as raster:
+                if raster.format != "PNG" or raster.size != (3680, 2880):
+                    raise ValueError("Incorrect marker terrain dimensions")
+                raster.verify()
         verify_data(archive)
+
     verify_navigation()
     tag = "V" + release.VERSION.removesuffix(".0")
     output = release.BUILD / f"Aura-Silverpalace-{tag}-win64.zip"

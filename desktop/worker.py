@@ -26,7 +26,7 @@ from plans.silver_city.src.services.red_vine.env import RoundEnv
 from plans.silver_city.src.services.red_vine.joint import JointPolicy
 from plans.silver_city.src.services.red_vine.modes import RedVineTask
 from tools.red_vine_native.runtime import runtime
-from desktop import atlas, growth, materials, route_map, training
+from desktop import atlas, growth, markers, materials, route_map, training
 
 BUNDLE = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 ROOT = Path(sys.executable).resolve().parents[1] if getattr(sys, "frozen", False) else Path.cwd()
@@ -64,6 +64,8 @@ def config():
 
 def check_input(command, args, confirmed=False):
     """Use the plan's real enums, limits and defaults, even for direct pipe clients."""
+    if command == "markers":
+        return markers.validate(args)
     if command in ("training", "combat"):
         return training.validate(command, args, confirmed)
     if command == "growth":
@@ -137,8 +139,9 @@ def self_check():
     choices = model.hands(hand)
     if not choices or model.version != "joint-value-3":
         raise ValueError("红藤模型校验失败。")
+    previews = {"materials": {"mistletoe": True, "preview": True}, "rewards": {"preview": True}}
     for k in TASKS:
-        check_input(k, {"mistletoe": True, "preview": True} if k == "materials" else {})
+        check_input(k, previews.get(k, {}))
     for key, name in atlas.NAMES.items():
         _, data, _ = atlas.load(ROOT/"地图"/(name+".html"))
         if "snapshot" in data or len(data["points"]) != (3997 if key == "collections" else 511):
@@ -154,6 +157,8 @@ def self_check():
     if (layer.get("map_id") != route_map.MAP or layer.get("revision") != route_map.revision()
             or not layer.get("roads") or layer.get("points") != route_map.map_points()):
         raise ValueError("采集路网与地图版本不匹配。")
+    if json.loads((ROOT / "地图/地图标注.json").read_bytes()) != markers.layer():
+        raise ValueError("地图标注与当前图集不匹配。")
     return dict(message="本地资源检查通过。各玩法将在任务开始时核对连接。", model=model.version,
                 choices=len(choices), stages=sorted(ROOMS), training=training.catalog(), material_anchors=anchors,
                 growth=True, roads=len(layer["roads"]))
@@ -164,6 +169,7 @@ class Responses:
     def __init__(self, req):
         self.id = req.get("run_id")
         self.task = req["command"]
+        self.markers = markers.Control() if self.task == "markers" else None
         self.seq = 0
         self.claims = self.rounds = self.stamina = 0
         self.may_have_submitted = False
@@ -305,6 +311,13 @@ def execute(req, *, material_run=None):
         return _game_task(req)
     if command != "status":
         check_order(req)
+    if command == "markers":
+        stream = _responses.get()
+        if not stream or not stream.id or not stream.markers:
+            raise ValueError("地图标注需要独立的任务编号。")
+        game = _bound_process(req, "game")
+        _bound_process(req, "host")
+        return markers.run(game.pid, args, stream.markers, lambda **event: send("progress", **event))
     if command in ("combat", "training"):
         # The bound public host verifies the target. No legacy status gate.
         return training.execute(command, config(), req.get("game_pid"), args,
@@ -378,6 +391,8 @@ def run_one(req, stop):
                 return "result", result
             return "result", execute(req)
     except asyncio.CancelledError:
+        if req["command"] == "markers":
+            return "stopped", dict(message="已停止实时标注。")
         if req["command"] in GAME_TASKS:
             return "stopped", dict(message="已停止等待，已发出的启动或退出请求不会撤销。")
         if requires_review(req):
@@ -432,9 +447,9 @@ def serve():
     active = None
     stop = threading.Event()
 
-    def work(req):
+    def work(req, stream):
         nonlocal active
-        token = _responses.set(Responses(req))
+        token = _responses.set(stream)
         try:
             kind, payload = run_one(req, stop)
             with lock:
@@ -447,7 +462,7 @@ def serve():
             _responses.reset(token)
 
     send("ready", stages=sorted(ROOMS), training=training.catalog(),
-         capabilities=["run_id", "training", "growth", "map", "host_order", "game_lifecycle"])
+         capabilities=["run_id", "training", "growth", "map", "host_order", "game_lifecycle", "markers"])
     try:
         for line in sys.stdin:
             req = json.loads(line)
@@ -455,10 +470,19 @@ def serve():
                 if req["command"] == "stop":
                     if active is not None and req.get("run_id") in (None, active_id):
                         stop.set()
+                elif req["command"] == "markers_update":
+                    # A late setting must not affect another request or start a new job.
+                    if (active is not None and stream.markers and active_id
+                            and req.get("run_id") == active_id and not stop.is_set()):
+                        try:
+                            stream.markers.update(req.get("revision"), req.get("args"))
+                        except ValueError:
+                            stop.set()
                 elif active is None:
                     active_id = req.get("run_id")
+                    stream = Responses(req)
                     stop.clear()
-                    active = threading.Thread(target=work, args=(req,), daemon=False)
+                    active = threading.Thread(target=work, args=(req, stream), daemon=False)
                     active.start()
                 else:
                     send("busy", message="已有操作正在进行。", run_id=req.get("run_id"), seq=1)
