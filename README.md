@@ -2,11 +2,17 @@
 
 白银之城是下一款 3D 大世界游戏脚本的工作名。这个目录从 [Aura-Resonance 的主线提交 d255e58](https://github.com/nightofknife/Aura-Resonance/tree/d255e58a0ad1ceee08234521c61616161f8a16ba) 提取运行时，保留原 [MIT 许可证](LICENSE)。
 
+## Windows 桌面助手
+
+[下载 Windows x64 便携包](https://github.com/nightofknife/Aura-Silverpalace/releases/latest) · [使用说明](desktop/使用说明.txt) · [构建与验证](desktop/README.md#构建)
+
+完整解压后双击 `白银之城助手.exe`，等工作台显示「等待游戏」再启动游戏。助手默认先启动配套的 AuraHost，顶栏「宿主面板」可查看运行状态。游戏已先启动时，请退出游戏，等宿主就绪后再启动。
+
 ## 代码结构
 
 | 路径 | 职责 |
 | --- | --- |
-| [桌面助手](desktop/README.md) | 在大世界页面检查和采集材料、领取日常奖励或启动自动战斗。关卡历练支持普通关卡和重案回顾。 |
+| [桌面助手](desktop/README.md) | 在「目标托管」规划角色养成，在「指定任务」选择历练、采集、咖啡、红藤或日常奖励。工作台显示任务进度和预算。 |
 | [启动游戏](plans/silver_city/tasks/start_game.yaml) 和 [关闭游戏](plans/silver_city/tasks/close_game.yaml) | 启动并确认角色进入大世界。退出时关闭客户端、启动器并清理已核实的残留进程。 |
 | [角色养成](docs/pc-character-growth.md) | 通过 Aura 任务规划角色等级、突破和技能，按预算调用[养成资源任务](docs/pc-growth-resources.md)。默认只预览。 |
 | [日常奖励收取](docs/daily-rewards.md) | 检查或领取城市地产、城中漫游和侦探行令奖励。 |
@@ -37,7 +43,7 @@
 
 ## 启动游戏和关闭游戏
 
-桌面版在「指定任务」中选择。命令行在管理员终端执行下方对应的一条命令。启动前请先运行配套的 AuraHost，保持账号已登录。关闭任务可以在客户端或宿主已退出时单独运行。命令行提交关闭任务会直接请求退出，请先保存进度。
+桌面版在「指定任务」中选择，助手会按需启动常驻宿主。命令行用户请先运行配套的 AuraHost，再在管理员终端执行下方对应的一条命令。请保持账号已登录。关闭任务可以在客户端或宿主已退出时单独运行。命令行提交关闭任务会直接请求退出，请先保存进度。
 
 ~~~powershell
 & .\.venv\Scripts\python.exe cli.py run silver_city tasks:start_game.yaml

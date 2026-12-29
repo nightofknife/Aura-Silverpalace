@@ -18,6 +18,95 @@ public partial class MainWindow
     bool inspecting,autoStartPending;
     string? hostError;
     IInputElement? priorFocus;
+    TextBlock? panelIssue;
+    Button? copyHostPid;
+
+    void HostShortcut_Click(object sender,RoutedEventArgs e)
+    {
+        ShowConnection();
+        if(HostView.Embedded)SetHostPane(true);
+    }
+
+    async void CopyHostPid_Click(object sender,RoutedEventArgs e)
+    {
+        if(sender is not Button button || verify!=null || startup.Host.Identity is not { } id)return;
+        try
+        {
+            Clipboard.SetText(id.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            button.Content="已复制";
+        }
+        catch(System.Runtime.InteropServices.COMException){button.Content="剪贴板忙";}
+        await Task.Delay(1300);
+        button.Content="复制 PID";
+    }
+
+    void ResizeDrawer()
+    {
+        HostShortcutText.Visibility=Shell.ActualWidth>=1040?Visibility.Visible:Visibility.Collapsed;
+        bool panel=HostPane.Visibility==Visibility.Visible;
+        bool narrow=panel && Shell.ActualWidth<HostView.NaturalWidth+96;
+        double inset=narrow?4:10;
+        DrawerBody.Margin=narrow?new(14,14,14,15):new(27,20,27,24);
+        DrawerFrame.Margin=new(inset);
+        double available=Math.Max(0,Shell.ActualWidth-2*inset);
+        DrawerFrame.Width=panel?Math.Min(available,Math.Max(660,HostView.NaturalWidth+76)):Math.Min(available,446);
+        UpdateHostJump();
+    }
+
+    void UpdateHostJump()
+    {
+        HostJump.Visibility=HostPane.Visibility==Visibility.Visible && HostView.CanScroll
+            ?Visibility.Visible:Visibility.Collapsed;
+        HostJump.Content=HostView.AtEnd?"回到顶部  ↑":"输入通道  ↓";
+        AutomationProperties.SetName(HostJump,HostView.AtEnd?"回到宿主面板顶部":"跳到宿主输入通道");
+    }
+
+    void HostJump_Click(object sender,RoutedEventArgs e)=>HostView.Jump();
+
+    void HostBack_Click(object sender,RoutedEventArgs e)
+    {
+        SetHostPane(false);
+        hostButton?.Focus();
+    }
+
+    void SetHostPane(bool open)
+    {
+        HostPane.Visibility=HostBack.Visibility=open?Visibility.Visible:Visibility.Collapsed;
+        DrawerScroll.Visibility=open?Visibility.Collapsed:Visibility.Visible;
+        DrawerTitle.Text=open?"宿主面板":"连接管理";
+        CloseDrawer.ToolTip=open?"收起面板，保持宿主运行":"关闭连接管理";
+        ResizeDrawer();
+        if(open)HostBack.Focus();
+    }
+
+    void OnHostViewChanged()
+    {
+        if(!HostView.Embedded && HostPane.Visibility==Visibility.Visible)SetHostPane(false);
+        UpdateConnectionPage();
+    }
+
+    async Task OpenHostPanel()
+    {
+        if(startup.Host.Identity==null)
+        {
+            await InspectStartup(true,true);
+            return;
+        }
+        if(!HostView.Embedded && startup.Host.Compatible && verify==null)
+            HostView.Sync(startup.Host);
+        if(HostView.Embedded)
+        {
+            SetHostPane(true);
+            return;
+        }
+        if(verify!=null)return;
+        try
+        {
+            if(!await Task.Run(hostManager.Reveal))hostError="未能打开宿主，请重新检查连接。";
+        }
+        catch(Exception ex){hostError=ex.Message;}
+        UpdateConnectionPage();
+    }
 
     void GameTaskPage(string command)
     {
@@ -59,6 +148,7 @@ public partial class MainWindow
     void HideConnection()
     {
         if(!DrawerLayer.IsVisible)return;
+        SetHostPane(false);
         DrawerLayer.Visibility=Visibility.Collapsed;
         if(priorFocus is UIElement {IsVisible:true} focus)focus.Focus();
         priorFocus=null;
@@ -67,6 +157,7 @@ public partial class MainWindow
     void ShowConnection()
     {
         if(!DrawerLayer.IsVisible)priorFocus=Keyboard.FocusedElement;
+        SetHostPane(false);
         DrawerLayer.Visibility=Visibility.Visible;
         ConnectionContent.Children.Clear();
         DrawerScroll.ScrollToTop();
@@ -79,28 +170,24 @@ public partial class MainWindow
         hostGuide=Txt("",14,teal,true);
         ConnectionContent.Children.Add(Space(Panel(hostGuide,Willow.Wash,15),0,0,0,16));
         AddLine("01","常驻宿主 · AuraHost",out hostCaption,out hostLine);
+        hostButton=Click("启动常驻宿主",async ()=>await OpenHostPanel());
+        hostButton.HorizontalAlignment=HorizontalAlignment.Left;
+        hostButton.Padding=new(15,7,15,7);
+        copyHostPid=new Button{Content="复制 PID",Padding=new(13,7,13,7)};
+        copyHostPid.Click+=CopyHostPid_Click;
+        AutomationProperties.SetName(copyHostPid,"复制宿主进程号");
+        ConnectionContent.Children.Add(Space(Row(hostButton,Space(copyHostPid,left:9)),bottom:13));
+        panelIssue=Txt("",13,Willow.Wine);
+        ConnectionContent.Children.Add(Space(panelIssue,bottom:9));
         AddLine("02","游戏客户端",out clientCaption,out clientLine);
         AddLine("03","角色连接",out bridgeCaption,out bridgeLine);
-        hostButton=Click("启动常驻宿主",async ()=>
-        {
-            if(startup.Host.Identity!=null)
-            {
-                try
-                {
-                    if(!await Task.Run(hostManager.Reveal))hostError="暂时未找到宿主窗口。";
-                }
-                catch(Exception ex){hostError=ex.Message;}
-                UpdateConnectionPage();
-            }
-            else await InspectStartup(true,true);
-        });
-        launchButton=Click("打开官方启动器并等待",async ()=>await WaitForConnection(true),true);
+        launchButton=Click("打开启动器并等待",async ()=>await WaitForConnection(true),true);
         waitButton=Click("等待连接",async ()=>await WaitForConnection(false));
         checkButton=Click("重新检查",async ()=>await InspectStartup(false,true));
         var controls=new WrapPanel();
-        foreach(var b in new[]{hostButton,launchButton,waitButton,checkButton})
+        foreach(var b in new[]{launchButton,waitButton,checkButton})
         {
-            b.Padding=new(11,8,11,8);
+            b.Padding=b==launchButton?new(22,8,22,8):new(10,8,10,8);
             controls.Children.Add(Space(b,right:8,bottom:8));
         }
         ConnectionContent.Children.Add(controls);
@@ -130,6 +217,7 @@ public partial class MainWindow
             InvalidateGrowth();
         }
         startup=next;
+        if(!closing && verify==null)HostView.Sync(next.Host);
         UpdateConnectionPage();
     }
 
@@ -165,17 +253,26 @@ public partial class MainWindow
             grabLauncher.Content=hasLauncher?"启动游戏":"等待游戏连接";
             grabLauncher.IsEnabled=!locked;
         }
+        HostShortcut.Visibility=HostView.Embedded?Visibility.Visible:Visibility.Collapsed;
         if(hostLine==null)return;
+        copyHostPid!.Visibility=state.Compatible?Visibility.Visible:Visibility.Collapsed;
+        copyHostPid.IsEnabled=state.Identity!=null && !inspecting;
         hostGuide!.Text=error || !startup.CanRun ? guide : StartupInfo.Instructions;
         hostGuide.Foreground=ColorOf(error?Willow.Wine:teal);
         hostCaption!.Text=state.Caption;
-        hostLine.Text=state.Detail;
+        hostLine.Text=state.Detail+(HostView.Embedded?"  ·  已嵌入助手":"");
+        HostNote.Text=(state.Owned?"由本助手启动":"已复用外部宿主")+"    ·    "+
+            (ready?"角色已连接":caption)+"    ·    收起面板后宿主继续运行";
+        panelIssue!.Text=HostView.Problem??"";
+        panelIssue.Visibility=HostView.Problem==null?Visibility.Collapsed:Visibility.Visible;
+        if(!HostView.Embedded && HostPane.Visibility==Visibility.Visible)SetHostPane(false);
         clientCaption!.Text=startup.Order==StartOrder.MultipleGames?"多个客户端":startup.Game==null?"等待启动":"已运行";
         clientLine!.Text=startup.Game is { } game ? $"游戏 PID {game.Pid}"+(startup.Order==StartOrder.GameFirst?" · 启动顺序错误":""):
             !hasLauncher?"未找到官方启动器，请按顺序手动启动。":"请在官方启动器中手动启动游戏。";
         bridgeCaption!.Text=ready?"已连接":startup.Order==StartOrder.GameFirst?"已阻止":"待核对";
         bridgeLine!.Text=connection?.Message ?? (startup.Order==StartOrder.GameFirst?"按正确顺序重新启动游戏后再检查角色。":"宿主运行后，还需等待游戏和角色连接。");
-        hostButton!.Content=state.Identity!=null?"打开宿主窗口":"启动常驻宿主";
+        hostButton!.Content=state.Identity==null?"启动常驻宿主":
+            HostView.Problem!=null || !state.Compatible?"查看宿主窗口":"宿主面板";
         hostButton.IsEnabled=!inspecting && (state.Identity!=null || (!locked && startup.CanStart));
         launchButton!.Visibility=startup.CanLaunch && hasLauncher?Visibility.Visible:Visibility.Collapsed;
         launchButton.IsEnabled=!locked && startup.CanLaunch && hasLauncher;

@@ -52,13 +52,17 @@ internal static class WorkbenchTests
         test=new();
         manager=new(test);
         manager.Inspect(true);
-        Check(manager.Release(false) && test.Closes==0,"Keep running");
+        Check(manager.Release(false) && test.Closes==0 && test.Reveals==1,"Keep running with a usable host window");
         test=new(){Ready=false};
         manager=new(test);
         var pending=manager.CheckOrder(true);
         Check(pending.Host.Owned && !pending.CanLaunch && !pending.CanStart && !pending.CanRun,"Host window pending");
         test.Ready=true;
         Check(manager.CheckOrder(true).CanLaunch && test.Starts==1,"Wait for host without duplicates");
+        test.Ready=false;
+        Check(!manager.CheckOrder(true).CanLaunch && test.Starts==1,"Do not trust a stale window");
+        test.Ready=true;
+        Check(manager.CheckOrder().CanLaunch,"Recover recreated window");
         test=new(){Games=[new(12,1)]};
         manager=new(test);
         var late=manager.CheckOrder(true);

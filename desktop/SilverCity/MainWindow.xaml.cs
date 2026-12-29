@@ -73,7 +73,8 @@ public partial class MainWindow : Window
         PreviewKeyDown += (_,e) =>
         {
             if(e.Key!=System.Windows.Input.Key.Escape)return;
-            if(DrawerLayer.IsVisible){HideConnection();e.Handled=true;}
+            if(HostPane.IsVisible){SetHostPane(false);hostButton?.Focus();e.Handled=true;}
+            else if(DrawerLayer.IsVisible){HideConnection();e.Handled=true;}
             else if(running){RequestStop();e.Handled=true;}
         };
         worker.CatalogReady=()=>{if(page is "combat" or "training" or "growth")Navigate(page);};
@@ -81,7 +82,9 @@ public partial class MainWindow : Window
             lastMessage=File.ReadLines(LogFile).LastOrDefault()??lastMessage;
         Hint.Text=StartupInfo.Instructions;
         ApplyTheme();
-        Shell.SizeChanged+=(_,_)=>ResizeShell();
+        HostView.Changed+=OnHostViewChanged;
+        HostView.ScrollChanged+=UpdateHostJump;
+        Shell.SizeChanged+=(_,_)=>{ResizeShell();ResizeDrawer();};
         Body.SizeChanged+=(_,e)=>{if(e.WidthChanged)LayoutDashboard();};
         Scroller.SizeChanged+=(_,_)=>LayoutDashboard();
         TitleRow.SizeChanged+=(_,_)=>UpdateCrest();
@@ -160,6 +163,11 @@ public partial class MainWindow : Window
             }
         }
         if (busy || closing) return;
+        if(HostView.Window is {Alive:false})
+        {
+            await InspectStartup(false,false);
+            return;
+        }
         ticks++;
         if (page=="pose" && autoPose && ticks%2==0)
             await Run("pose",quiet:true);
@@ -468,10 +476,22 @@ public partial class MainWindow : Window
                     "游戏仍在运行。若同时关闭常驻宿主，下次使用助手需要按顺序重启游戏。\n\n本次退出是否保留宿主？",
                     "保留游戏连接",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.Yes)==MessageBoxResult.No;
             }
+            HostView.Release(closeHost);
             if(!await Task.Run(()=>hostManager.Release(closeHost)))
                 MessageBox.Show(this,"宿主未确认正常退出，已保留其窗口，请手动检查。","常驻宿主");
         }
-        catch(Exception ex){Log("关闭宿主","未确认退出，已保留原进程。"+ex.Message);}
+        catch(Exception ex)
+        {
+            Log("关闭宿主","未确认退出，已保留原进程。"+ex.Message);
+            if(HostView.Embedded)
+            {
+                // Never destroy an external host's parent before returning its window.
+                closing=releasing=false;
+                clock.Start();
+                MessageBox.Show(this,"暂时无法还原宿主窗口。请处理宿主中的提示，再退出助手。","常驻宿主");
+                return;
+            }
+        }
         disposed=true;
         _=Dispatcher.BeginInvoke(Close);
     }

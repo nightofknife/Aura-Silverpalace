@@ -20,6 +20,14 @@
      <TextBlock Foreground="{StaticResource Accent}" FontFamily="{StaticResource Serif}" FontSize="20" FontWeight="Bold" Text="白银之城助手"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+     <Button x:Name="HostShortcut" Style="{StaticResource IconButton}" Visibility="Collapsed"
+             Click="HostShortcut_Click" Foreground="{StaticResource Accent}" Margin="0,0,6,0"
+             ToolTip="打开内嵌常驻宿主" AutomationProperties.Name="宿主面板">
+      <StackPanel Orientation="Horizontal">
+       <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE839;" FontSize="16"/>
+       <TextBlock x:Name="HostShortcutText" Margin="7,0,0,0" FontSize="14" Text="宿主面板"/>
+      </StackPanel>
+     </Button>
      <Button x:Name="Refresh" Style="{StaticResource IconButton}" Click="Connection_Click" AutomationProperties.Name="连接管理">
       <StackPanel Orientation="Horizontal">
        <Ellipse x:Name="Light" Width="8" Height="8" Fill="{StaticResource Gold}" VerticalAlignment="Center"/>
@@ -92,16 +100,29 @@
   </Grid>
   <Grid Grid.RowSpan="2" Visibility="Collapsed" x:Name="DrawerLayer" KeyboardNavigation.TabNavigation="Cycle">
    <Border Background="#4C302F29" MouseLeftButtonUp="Curtain_Click"/>
-   <Grid Width="446" HorizontalAlignment="Right" Margin="10" Background="{StaticResource Paper}">
-    <DockPanel Margin="27,20,27,24">
+   <Grid x:Name="DrawerFrame" Width="446" HorizontalAlignment="Right" Margin="10" Background="{StaticResource Paper}">
+    <DockPanel x:Name="DrawerBody" Margin="27,20,27,24">
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
       <Button x:Name="CloseDrawer" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Click="CloseDrawer_Click" AutomationProperties.Name="关闭" Content="&#xE711;" FontFamily="Segoe MDL2 Assets"/>
       <Button x:Name="DrawerStop" DockPanel.Dock="Right" Click="Stop_Click" Visibility="Collapsed" Padding="10,6" Foreground="#843C36" BorderBrush="#B49184" Content="停止任务" Margin="0,0,8,0"/>
-      <TextBlock Text="连接管理" Foreground="{StaticResource Accent}" FontFamily="{StaticResource Serif}" FontWeight="Bold" FontSize="19"/>
+      <Button x:Name="HostJump" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,0,8,0"
+              Click="HostJump_Click" Padding="12,6" Content="输入通道  ↓" AutomationProperties.Name="跳到宿主输入通道"/>
+      <Button x:Name="HostBack" DockPanel.Dock="Left" Visibility="Collapsed" Margin="0,0,12,0"
+              Click="HostBack_Click" Padding="11,6" Content="‹  返回连接" AutomationProperties.Name="返回连接管理"/>
+      <TextBlock x:Name="DrawerTitle" Text="连接管理" Foreground="{StaticResource Accent}" FontFamily="{StaticResource Serif}" FontWeight="Bold" FontSize="19"/>
      </DockPanel>
-     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="DrawerScroll">
-      <StackPanel x:Name="ConnectionContent" Margin="3,0,6,4"/>
-     </ScrollViewer>
+     <Grid>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="DrawerScroll">
+       <StackPanel x:Name="ConnectionContent" Margin="3,0,6,4"/>
+      </ScrollViewer>
+      <Grid x:Name="HostPane" Visibility="Collapsed">
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+       <TextBlock x:Name="HostNote" Foreground="{StaticResource Muted}" FontSize="14" Margin="0,0,0,12"/>
+       <Border Grid.Row="1" BorderThickness="1" BorderBrush="{StaticResource Gold}">
+        <local:HostSurface x:Name="HostView" AutomationProperties.Name="AuraHost 常驻宿主面板"/>
+       </Border>
+      </Grid>
+     </Grid>
     </DockPanel>
     <local:GoldOverlay CornerSize="60"/>
    </Grid>
