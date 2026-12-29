@@ -27,6 +27,15 @@ _WRITES = frozenset(("control.start", "control.update", "control.stop", "input.t
                      "coffee.act", "red_vine.act", "ui.activate"))
 
 
+def controlled_world(sample, scene, player):
+    """A fresh, playable main-world observation from one host batch."""
+    return (0 <= sample.get("sample_age_ms", -1) <= 150
+            and scene.get("map") == "SP_OW_Main" and scene.get("world_state") == 1
+            and scene.get("paused") is False and scene.get("in_combat") is False
+            and player.get("grounded") is True and player.get("player_controlled") is True
+            and player.get("cursor_visible") is False and player.get("move_input_ignored") is False)
+
+
 def _invalid_number(_):
     raise ValueError("Non-finite host number.")
 

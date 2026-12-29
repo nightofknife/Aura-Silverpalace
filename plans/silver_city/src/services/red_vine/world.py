@@ -6,6 +6,7 @@ from .....aura_base.src.platform.contracts import TargetRuntimeError
 from ..dungeon_navigation import DungeonTrip, _spawn
 from ..motion_reader import MotionReader
 from ..motion_sampler import MotionSampler
+from ..public_host import controlled_world as _controlled
 from . import public_query as wire, world_query as query
 
 
@@ -17,14 +18,6 @@ WORLD_PAGE = "wait/" + HUD
 def _require(ok, message, code="red_vine_navigation"):
     if not ok:
         raise TargetRuntimeError(code, message)
-
-
-def _controlled(sample, scene, player):
-    return (0 <= sample.get("sample_age_ms", -1) <= 150
-            and scene.get("map") == "SP_OW_Main" and scene.get("world_state") == 1
-            and scene.get("paused") is False and scene.get("in_combat") is False
-            and player.get("grounded") is True and player.get("player_controlled") is True
-            and player.get("cursor_visible") is False and player.get("move_input_ignored") is False)
 
 
 def _prompt(prompt):
