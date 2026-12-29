@@ -31,7 +31,7 @@ def _check(target, binding):
         control = scope.run_control
         if control is not None and (control.paused or control.epoch != scope.input_epoch):
             raise TargetRuntimeError("combat_interrupted", "战斗任务已暂停，停止本次输入。")
-    target.ensure_valid()
+    target.ensure_available()
     if (target.binding.pid, target.binding.hwnd) != binding:
         raise TargetRuntimeError("combat_target_changed", "游戏窗口已改变。")
     if win32api.GetAsyncKeyState(win32con.VK_ESCAPE) & 0x8000:

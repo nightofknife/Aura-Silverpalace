@@ -122,11 +122,9 @@ class RewardTask:
             control = scope.run_control
             if control and (control.paused or control.epoch != scope.input_epoch):
                 raise TargetRuntimeError("rewards_paused", "日常奖励收取已暂停。")
-        self.target.ensure_valid()
+        self.target.ensure_available()
         if self.binding != (self.target.binding.pid, self.target.binding.hwnd):
             raise TargetRuntimeError("rewards_changed", "游戏窗口已改变。")
-        if self.target.is_foreground() or self.target.is_minimized():
-            raise TargetRuntimeError("rewards_background", "请让游戏窗口失焦且未最小化。")
 
     def verify(self):
         self.check()

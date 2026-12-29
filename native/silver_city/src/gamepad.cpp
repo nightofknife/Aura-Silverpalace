@@ -22,10 +22,14 @@ Sample single_slot() {
     return result;
 }
 
-void settle(const Operation& op,AspReceipt& r) {
+void settle(const Operation& op,AspReceipt& r,HWND front,const RECT& clip) {
     const auto deadline=Clock::now()+400ms;
     while (Clock::now()<deadline) {
         op.check();
+        if (op.target.foreground()) return;
+        RECT current{};
+        if (front==GetForegroundWindow())
+            require(GetClipCursor(&current) && EqualRect(&current,&clip),ASP_WINDOW_CHANGED);
         if (auto held=op.capture_owner()) {
             // There was no capture at entry. Only cancel new capture of this game.
             require(held==op.target.window,ASP_WINDOW_CHANGED);
@@ -73,11 +77,17 @@ class Xbox final : public Gamepad {
         verify({});
         op.wait(0ms);
         r.flags|=ASP_SYSTEM_PAD;
-        const DWORD thread=GetWindowThreadProcessId(op.foreground,nullptr);
-        require(thread!=0,ASP_FOREGROUND);
-        op.target.post(WM_ACTIVATEAPP,TRUE,thread);
+        HWND front=GetForegroundWindow();
+        DWORD owner=0;
+        const DWORD thread=GetWindowThreadProcessId(front,&owner);
+        const bool notify=thread && owner!=op.target.pid;
+        RECT clip{};
+        if (notify) {
+            require(GetClipCursor(&clip),ASP_WINDOW_CHANGED);
+            op.target.post(WM_ACTIVATEAPP,TRUE,thread);
+        }
         const auto result=protect([&] {
-            settle(op,r);
+            if (notify) settle(op,r,front,clip);
             verify({});
             op.wait(0ms);
             r.flags|=ASP_SENT;
@@ -97,6 +107,7 @@ class Xbox final : public Gamepad {
             }
         });
         const auto ended=protect([&] {
+            if (!notify) return;
             DWORD pid=0;
             DWORD active=GetWindowThreadProcessId(GetForegroundWindow(),&pid);
             if (pid!=op.target.pid) op.target.post(WM_ACTIVATEAPP,FALSE,active);

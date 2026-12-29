@@ -222,7 +222,7 @@ def inspect_materials(session, targets):
             raise TargetRuntimeError("material_session", "未确认当前游戏的采集读取接口。")
         result = bridge_io.exchange(pid, data, operation="material_snapshot", kind="materials",
                                     timeout_ms=1800, mutating=False)
-        session.target.ensure_valid()
+        session.ensure_ready()
         if session.target.binding.pid != pid:
             raise TargetRuntimeError("material_session", "检查期间游戏进程发生变化。")
         snap = decode_snapshot(result, points, pid=pid, generation=status["generation"])

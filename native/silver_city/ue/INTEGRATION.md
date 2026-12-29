@@ -23,7 +23,7 @@ if ($LASTEXITCODE -ne 0) { throw '接收端未就绪，停止' }
 & .\bin\aspctl.exe @target hit 1207 251
 ```
 
-要求游戏在后台且未最小化，工具具备向目标发送消息的权限，输出 `receiver=1 route=receiver foreground=0 input_privilege_ok=1`。绑定失败时不会寻找别的窗口。接收端专用会话仅提供状态、命中、点击和拖动，画面由游戏方的实机取帧通道核对。原有 Shipping 客户端适用普通 `aspctl capture`，不带 `--receiver-hwnd`。
+游戏在前台或后台均可操作，请勿最小化。工具须有向目标发送消息的权限，输出应包含 `receiver=1 route=receiver` 和 `input_privilege_ok=1`。`foreground` 只反映当时的焦点。绑定失败时不会寻找别的窗口。接收端专用会话仅提供状态、命中、点击和拖动，画面由游戏方的实机取帧通道核对。原有 Shipping 客户端适用普通 `aspctl capture`，不带 `--receiver-hwnd`。
 
 | 现象 | 检查位置 |
 | --- | --- |

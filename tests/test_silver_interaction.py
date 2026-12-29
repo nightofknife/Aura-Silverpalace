@@ -3,6 +3,7 @@ import json
 import os
 import struct
 from copy import deepcopy
+from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -101,7 +102,9 @@ class SelectionTests(unittest.TestCase):
             dict(ok=True, result=pose_record("I\terror", 12.55)),
             dict(ok=True, result=pose_record(encode(self.raw), 12.60), generation=2),
         ]):
-            stream = MotionSampler(motion_reader.MotionReader(os.getpid(), interaction=True))
+            # Advance wall time independently of the duplicated game clock, even on coarse Windows timers.
+            stream = MotionSampler(motion_reader.MotionReader(os.getpid(), interaction=True),
+                                   clock=count(0, .001).__next__)
             self.assertTrue(stream.sample()["interaction"]["usable"])
             for reason in ("stale", "interaction_read_failed", "motion_target_changed"):
                 s = stream.sample()

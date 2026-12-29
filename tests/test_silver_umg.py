@@ -118,9 +118,10 @@ def test_changed_target_foreground_and_expiry(pair, monkeypatch):
         client.read(p, "Group")
     scope.checkpoint.side_effect = None
     client.target.is_foreground.return_value = True
-    with pytest.raises(TargetRuntimeError, match="unfocused"):
-        client.click(p, WRAP, label=TEXT)
-    assert io.call_count == 1
+    io.side_effect = [reply("dispatched"), reply("panels")]
+    client.click(p, WRAP, label=TEXT)
+    assert sum(c.kwargs["mutating"] for c in io.call_args_list) == 1
+    client.target.focus.assert_not_called()
 
 
 def test_postcondition_timeout_never_repeats(pair):
@@ -161,7 +162,7 @@ def test_discovery_checks_prefix_and_paths(pair):
 def test_window_lost_after_click_is_not_a_precondition_failure(pair):
     client, io = pair
     panel = client.panel("Test_C")
-    client.target.ensure_valid.side_effect = [None, TargetRuntimeError("lost", "lost")]
+    client.target.ensure_available.side_effect = [None, TargetRuntimeError("lost", "lost")]
     io.return_value = reply("dispatched")
     with pytest.raises(TargetRuntimeError) as exc:
         client.click(panel, WRAP, label=TEXT)

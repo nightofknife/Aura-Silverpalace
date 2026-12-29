@@ -21,7 +21,7 @@ public partial class MainWindow
 
     void RewardsPage()
     {
-        PageTitle("日常奖励","从大世界启动，保持游戏失焦且未最小化。");
+        PageTitle("日常奖励","从大世界启动，前后台均可运行。");
         var form=rewardForm=Col(SprigHeading("收取范围"));
         var summary=Col(SprigHeading("最近检查与收取"));
         form.IsEnabled=!running;

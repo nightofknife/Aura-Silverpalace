@@ -23,7 +23,7 @@ public partial class MainWindow
     {
         bool start=command=="start_game";
         string title=pageNames[command];
-        PageTitle(title,start?"在后台启动白银之城，进入大世界。":"退出游戏和官方启动器，保留常驻宿主。");
+        PageTitle(title,start?"启动白银之城，进入大世界。":"退出游戏和官方启动器，保留常驻宿主。");
         homeState=Txt("",20,teal,true);
         homeNote=Txt("",14,muted);
         var controls=new WrapPanel();
@@ -32,7 +32,7 @@ public partial class MainWindow
         Add(Panel(Col(homeState,Space(homeNote,9,0,0,18),controls),Willow.Wash));
         var steps=Col(SectionHeading(start?"启动顺序":"退出前请保存进度"));
         foreach(var line in start ? new[]{
-            "先检查并按需启动配套宿主，再从后台启动游戏。启动器持续显示「等待中」时会尝试重启一次。",
+            "先检查并按需启动配套宿主，再通过官方启动器打开游戏。启动器持续显示「等待中」时会尝试重启一次。",
             "使用当前登录的账号，识别登录页上的「开始游戏」。遇到登录、更新或额外提示时，请手动处理。",
             "确认角色已在大世界自由活动后完成，最多等待 5 分钟。"
         } : new[]{

@@ -185,7 +185,7 @@ public partial class MainWindow
 
     void MaterialsPage()
     {
-        PageTitle("材料采集","从大世界开始 · 游戏窗口失焦且未最小化");
+        PageTitle("材料采集","从大世界开始 · 前后台均可运行");
         if (materialForm==null)
         {
             materialCheck=Click("只检查",async ()=>await StartMaterials(true));

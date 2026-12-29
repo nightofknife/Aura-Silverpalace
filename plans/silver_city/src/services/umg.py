@@ -79,7 +79,7 @@ class UmgClient:
         scope = current_operation_scope()
         if scope is not None:
             scope.checkpoint()
-        self.target.ensure_valid()
+        self.target.ensure_available()
         binding = self.target.binding
         if (binding.pid, binding.hwnd) != self._binding:
             raise TargetRuntimeError("umg_target_changed", "UMG target changed.")
@@ -89,8 +89,6 @@ class UmgClient:
             raise TargetRuntimeError("umg_stale", "Use a panel from the latest query on this client.")
         data = umg_query.command(panel, paths, label=label, click=click, prefix=prefix)
         self._check()
-        if click and self.target.is_foreground():
-            raise TargetRuntimeError("umg_foreground", "Background operation requires an unfocused window.")
         reply = bridge_io.exchange(self._binding[0], data, operation="umg_click" if click else "umg_read",
                                    kind="umg", timeout_ms=1100, mutating=click)
         try:

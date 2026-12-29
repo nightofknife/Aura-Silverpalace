@@ -37,22 +37,6 @@ DWORD integrity(HANDLE proc) {
     if (!IsValidSid(sid) || !*GetSidSubAuthorityCount(sid)) return 0;
     return *GetSidSubAuthority(sid,*GetSidSubAuthorityCount(sid)-1);
 }
-HWND external_foreground(const Binding& target,Access access,HWND initial=nullptr) {
-    const auto limit=Clock::now()+50ms;
-    for (;;) {
-        HWND active=GetForegroundWindow();
-        DWORD pid=0;
-        if (active && GetWindowThreadProcessId(active,&pid)) {
-            require(pid!=target.pid && (access!=Access::controller || !initial || active==initial),
-                    ASP_FOREGROUND);
-            return active;
-        }
-        // During a desktop switch Windows can momentarily have no foreground.
-        // Do not post anything until a non-game recipient of focus is known.
-        require(access==Access::window && Clock::now()<limit,ASP_FOREGROUND);
-        Sleep(3);
-    }
-}
 }
 
 Binding bind_game(uint32_t requested) {
@@ -116,14 +100,11 @@ Operation::Operation(const Binding& binding, std::atomic_uint64_t& counter, Acce
     require(rc==WAIT_OBJECT_0 || rc==WAIT_ABANDONED,ASP_BUSY);
     locked=true;
     try {
-        client=target.viewport();
-        if (access!=Access::observe) {
-            require(target.allowed,ASP_ACCESS_DENIED);
-            foreground=external_foreground(target,access);
-            if (access==Access::controller) require(GetClipCursor(&clip),ASP_WINDOW_CHANGED);
-            require(!capture_owner(),ASP_WINDOW_CHANGED);
-        }
+        if (access!=Access::key) client=target.viewport();
+        if (access!=Access::observe) require(target.allowed,ASP_ACCESS_DENIED);
         check();
+        if (access==Access::controller && !target.foreground())
+            require(!capture_owner(),ASP_WINDOW_CHANGED);
     } catch (...) {
         ReleaseMutex(mutex.value);
         throw;
@@ -141,25 +122,22 @@ HWND Operation::capture_owner() const {
 
 void Operation::check() const {
     require(ticket==cancellations.load(),ASP_CANCELLED);
+    if (access==Access::key) {
+        // A targeted key has no pixel or capture dependency.
+        require(target.alive(),ASP_TARGET_LOST);
+        require(IsWindowVisible(target.window),ASP_MINIMIZED);
+        return;
+    }
     const RECT current=target.viewport();
     require(EqualRect(&client,&current),ASP_WINDOW_CHANGED);
-    if (foreground) {
-        external_foreground(target,access,foreground);
-        require(ticket==cancellations.load(),ASP_CANCELLED);
-        // Global cursor clipping may be owned by an unrelated app. Only the
-        // controller backend posts activation notifications to the game.
-        if (access==Access::controller) {
-            RECT now{};
-            require(GetClipCursor(&now) && EqualRect(&clip,&now),ASP_WINDOW_CHANGED);
-        }
-    }
 }
 
 void Operation::wait(std::chrono::milliseconds duration) const {
     const auto deadline=Clock::now()+duration;
     for (;;) {
         check();
-        require(!foreground || !capture_owner(),ASP_WINDOW_CHANGED);
+        if (access==Access::controller && !target.foreground())
+            require(!capture_owner(),ASP_WINDOW_CHANGED);
         const auto left=std::chrono::ceil<std::chrono::milliseconds>(deadline-Clock::now());
         if (left<=0ms) break;
         Sleep(static_cast<DWORD>(std::min(10ms,left).count()));

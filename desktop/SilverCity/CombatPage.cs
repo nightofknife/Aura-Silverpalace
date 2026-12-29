@@ -109,7 +109,7 @@ public partial class MainWindow
         section.Children.Add(Space(switches,5));
         section.Children.Add(Space(actionsNote,4));
         section.Children.Add(Space(Info((currentFight?"":"从大世界出发，自动传送、寻路、战斗和领奖。未解锁时停止，不自动降阶或补充精力。")+
-            "请关闭游戏内的进攻辅助和辅助化解，保持游戏窗口失焦且未最小化。"),12));
+            "请关闭游戏内的进攻辅助和辅助化解。前后台均可运行，无法确认战斗状态时停止。"),12));
         combatForm=Split(Panel(section,padding:25),Panel(estimatePanel,Willow.Wash),breakpoint:862);
         combatForm.IsEnabled=!running;
         Add(combatForm);

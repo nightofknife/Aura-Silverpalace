@@ -154,11 +154,9 @@ class Live:
         scope = current_operation_scope()
         if scope is not None:
             scope.checkpoint()
-        self.target.ensure_valid()
+        self.target.ensure_available()
         if (self.target.binding.pid, self.target.binding.hwnd) != self.binding:
             raise _error("游戏窗口已变更。")
-        if self.target.is_foreground() or self.target.is_minimized():
-            raise _error("游戏需要失焦且未最小化。")
 
     def _request(self, command, write=False):
         self._check()

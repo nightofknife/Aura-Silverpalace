@@ -49,8 +49,6 @@ class CoffeeUI(UmgClient):
         self._check()
         if self.host is None:
             raise TargetRuntimeError("coffee_closed", "咖啡工坊会话已结束。")
-        if self.target.is_foreground() or self.target.is_minimized():
-            raise TargetRuntimeError("coffee_background", "游戏需要失焦且未最小化。")
         write = op in _WRITE
         if not write and op not in _READ:
             raise ValueError("Unknown coffee operation")
@@ -101,8 +99,6 @@ class CoffeeUI(UmgClient):
                         and w.get("geometry_ready") is True for w in (title, button))):
             raise TargetRuntimeError("coffee_close", "未确认咖啡工坊标题和关闭按钮。")
         self._check()
-        if self.target.is_foreground() or self.target.is_minimized():
-            raise TargetRuntimeError("coffee_background", "游戏需要失焦且未最小化。")
         receipt = self.host.request("ui.activate", dict(widget_oid=button["oid"]), timeout=1.8)
         if not (receipt.get("executed") is True and receipt.get("delivered") is True
                 and receipt.get("widget_oid") == button["oid"] and receipt.get("page_oid") == owner):

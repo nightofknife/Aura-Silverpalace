@@ -1,4 +1,4 @@
-"""Background-only startup and normal exit of the PC client."""
+"""Start or close the bound PC client without assuming it owns or lacks focus."""
 from contextlib import contextmanager
 from dataclasses import replace
 from time import monotonic, time
@@ -85,7 +85,7 @@ def _start_client(host, scope, deadline, progress):
         _check_host(host, current)
         if current is not None:
             progress("window", f"已发现游戏进程 {current.pid}，正在等待游戏窗口。")
-            return current, invoked
+            return current
         if not invoked:
             invoked = launcher.invoke_start(can_launch)
             if invoked:
@@ -124,9 +124,8 @@ def start_game(config, *, host=None, expected=None, progress=lambda phase, messa
             raise TargetRuntimeError("game_changed", "游戏实例已变化，请重新检查。")
         _check_host(host, client)
 
-        invoked = False
         if client is None:
-            client, invoked = _start_client(host, scope, deadline, progress)
+            client = _start_client(host, scope, deadline, progress)
 
         def check_client():
             scope.checkpoint()
@@ -140,16 +139,10 @@ def start_game(config, *, host=None, expected=None, progress=lambda phase, messa
         while (window := _window(config, client)) is None:
             scope.sleep(.15)
             check_client()
-        if invoked:
-            check_client()
-            official_launcher.background(window.hwnd, client.pid, opened=True)
-            scope.sleep(.2)
 
         def check():
             check_client()
-            window.ensure_alive()
-            if window.is_foreground() or window.is_minimized():
-                raise TargetRuntimeError("game_not_background", "请保持游戏在后台且未最小化，已停止操作。")
+            window.ensure_available()
 
         with window.operation():
             game_entry.wait_for_world(client, host, scope, deadline, check, progress)
@@ -163,8 +156,6 @@ def _close_client(config, client, scope, progress):
             if _only(CLIENT) != client:
                 raise TargetRuntimeError("game_changed", "游戏实例已变化，已取消关闭。")
             window.ensure_alive()
-            if window.is_foreground():
-                raise TargetRuntimeError("game_not_background", "游戏在前台，未发送退出请求。请先切回助手。")
             scope.checkpoint()
             win32gui.PostMessage(window.hwnd, win32con.WM_CLOSE, 0, 0)
         progress("exiting", "已请求游戏正常退出，正在等待客户端结束。")

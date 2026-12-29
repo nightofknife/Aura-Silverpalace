@@ -41,9 +41,11 @@ def test_peak_claim_needs_boolean_approval():
     assert worker.check_input("coffee",args,True)["target"]==3000
 
 
-def test_coffee_uses_public_session_without_legacy_probe():
+@pytest.mark.parametrize("foreground", [True, False])
+def test_coffee_uses_public_session_without_legacy_probe(foreground):
     window = MagicMock()
-    window.is_foreground.return_value = window.is_minimized.return_value = False
+    window.is_foreground.return_value = foreground
+    window.is_minimized.return_value = False
     args = {"mode": "自动刷任务", "stage": 7, "times": 10}
     with patch.object(worker, "probe", side_effect=AssertionError("legacy probe")), \
             patch.object(worker.SilverCityWindow, "create", return_value=window), \
@@ -82,12 +84,14 @@ def test_training_rejects_invalid_values_before_connection(changes):
         worker.execute(dict(command="training",args={**TRAINING,**changes},confirmed=True))
 
 
-def test_current_fight_cannot_enter_or_claim_a_training_stage():
+@pytest.mark.parametrize("foreground,minimized", [(True, False), (False, False), (False, True)])
+def test_current_fight_cannot_enter_or_claim_a_training_stage(foreground, minimized):
     with pytest.raises(ValueError):
         worker.check_input("combat",TRAINING,True)
     session=MagicMock()
     session.target.binding.pid=17
-    session.target.is_minimized.return_value=session.target.is_foreground.return_value=False
+    session.target.is_minimized.return_value=minimized
+    session.target.is_foreground.return_value=foreground
     with patch.object(worker,"probe",side_effect=AssertionError("legacy status")), \
             patch.object(training.SilverCityWindow,"create",return_value=session.target), \
             patch.object(training.SilverCityBridgeAdapter,"open_session",side_effect=AssertionError), \
@@ -97,13 +101,24 @@ def test_current_fight_cannot_enter_or_claim_a_training_stage():
     assert "未操作领奖" in result["message"]
     assert solo.call_args.args[1] == SoloOptions(auto_dodge=False)
     assert solo.call_args.args[0] is session.target
-    solo.call_args.kwargs["check"]()
+    session.target.focus.assert_not_called()
 
 
-def test_worker_reports_partial_rewards_and_does_not_require_vine_runtime():
+def test_current_fight_rejects_changed_client():
+    target=MagicMock()
+    target.binding.pid=28
+    with patch.object(training.SilverCityWindow,"create",return_value=target), \
+            patch.object(training,"run_combat") as solo, pytest.raises(RuntimeError,match="游戏进程已变化"):
+        training.execute("combat",worker.config(),17,dict(options=SoloOptions()),None)
+    solo.assert_not_called()
+
+
+@pytest.mark.parametrize("foreground", [True, False])
+def test_worker_reports_partial_rewards_and_does_not_require_vine_runtime(foreground):
     session=MagicMock()
     session.target.binding.pid=73
-    session.target.is_minimized.return_value=session.target.is_foreground.return_value=False
+    session.target.is_minimized.return_value=False
+    session.target.is_foreground.return_value=foreground
     def run(s, **kw):
         assert s is session and kw["options"]==SoloOptions(auto_ultimate=False)
         assert kw["target"]==3 and kw["stage"]=="英雄的道路" and kw["difficulty"]==3

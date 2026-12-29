@@ -22,7 +22,7 @@ def test_original_solo_entry_uses_typed_host_only(io, old_entry, action_id):
     assert report["reason"] == "outside_fight" and report["released"]
     assert io.presses == [action_id] and not io.closed
     assert events[0]["kind"] == "open" and events[-1]["kind"] == "end"
-    assert target.ensure_valid.called
+    assert target.ensure_available.called
 
 
 def test_original_solo_observe_only_never_writes_or_resumes(io, old_entry):
@@ -377,6 +377,21 @@ def test_stale_frames_never_enable_writes(io,age,delay):
     io.frames=[frame()] * 20
     with pytest.raises(m.TargetRuntimeError):execute(timeout_s=.25)
     assert not io.presses and not io.active
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_unresponsive_client_stops_without_repeating_input(io, stale):
+    row = frame(distance=440)
+    if stale:
+        io.sample_age_ms = 80
+    else:
+        row[0]["tick"] = 1.
+    io.frames = [row] * 300
+    with pytest.raises(m.TargetRuntimeError) as error:
+        execute(timeout_s=30)
+    assert error.value.detail["reason"] == "battle_state_unavailable"
+    assert 14 <= io.now < 15 and not io.presses and not io.active
+    assert io.stops == (0 if stale else 1)
 
 
 def test_time_spent_releasing_approach_counts_against_action_budget(io,monkeypatch):

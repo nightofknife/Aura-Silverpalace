@@ -105,13 +105,11 @@ class DungeonTrip:
             control = scope.run_control
             if control and (control.paused or control.epoch != scope.input_epoch):
                 raise TargetRuntimeError("dungeon_interrupted", "关卡导航已暂停。")
-        self.target.ensure_valid()
+        self.target.ensure_available()
         binding = self.target.binding
         if ((binding.pid, binding.hwnd) != (self.pid, self.hwnd)
                 or (verify and self._generation() != self.generation)):
             raise TargetRuntimeError("dungeon_changed", "游戏窗口或桥接会话已改变。")
-        if self.target.is_foreground() or self.target.is_minimized():
-            raise TargetRuntimeError("dungeon_background", "后台导航需要游戏窗口失焦且未最小化。")
 
     def _request(self, step, data, *, write=False):
         self._check(verify=write)

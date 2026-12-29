@@ -81,7 +81,10 @@ def test_task_defaults_and_preview_never_start_navigation_or_collection(service)
     service.session.close.assert_called_once()
 
 
-def test_multiple_targets_progress_and_extra_credit(service):
+@pytest.mark.parametrize("foreground,minimized", [(True, False), (False, False), (False, True)])
+def test_multiple_targets_progress_and_extra_credit(service, foreground, minimized):
+    service.session.target.is_minimized.return_value = minimized
+    service.session.target.is_foreground.return_value = foreground
     def collect(session, targets, *, node, on_progress):
         assert session is service.session and targets == {41030001: 4, 41030002: 0}
         assert node == "bundled-node"
@@ -234,9 +237,8 @@ def test_manual_cancel_keeps_progress_when_exception_detail_is_incomplete(servic
     service.session.close.assert_called_once()
 
 
-@pytest.mark.parametrize("flag", ["is_foreground", "is_minimized"])
-def test_window_not_ready_for_movement_never_launches_node(service, flag):
-    getattr(service.session.target, flag).return_value = True
+def test_changed_target_never_launches_node(service):
+    service.session.target.binding.pid = -1
     kind, data = worker.run_one(request(core=True), Event())
     assert kind == "error" and not data["materials"]
     service.node.assert_not_called()

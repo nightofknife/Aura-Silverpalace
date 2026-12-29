@@ -62,7 +62,7 @@ UE={EWorldState={EWS_Normal=1,EWS_Fight=2},UGameplayStatics={GetPlayerController
     assert values == [True, False, False, False, False]
 
 
-def test_reader_guards_only_background_writes(monkeypatch):
+def test_reader_protects_menu_transitions_in_both_focus_states(monkeypatch):
     target = Mock(binding=SimpleNamespace(pid=42, hwnd=43))
     target.is_foreground.return_value = target.is_minimized.return_value = False
     bus = Mock(return_value=dict(ok=True, pid=42, generation=1, lua_ready=True, payload=dict(id="silver_city"),
@@ -78,6 +78,12 @@ def test_reader_guards_only_background_writes(monkeypatch):
     assert b"keepMenuCursor" in bus.call_args.args[1]
     settle.assert_called_once_with(reader, "menu")
     target.is_foreground.return_value = True
+    reader.request(body, write=True, transition="world")
+    settle.assert_called_with(reader, "world")
+    target.is_minimized.return_value = True
+    reader.request(body, write=True, transition="menu")
+    target.ensure_available.assert_called()
+    target.binding.hwnd += 1
     with pytest.raises(ValueError):
         reader.request(body, write=True, transition="world")
-    assert bus.call_args.args[1] == b"STATUS\n"
+    assert settle.call_count == 3

@@ -582,7 +582,7 @@ exports:
     public: false
     read_only: false
     timeout: null
-    description: 盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或切回游戏时停止。
+    description: 盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或无法确认实时状态时停止。
     parameters:
     - name: observe_only
       type: Any
@@ -858,7 +858,7 @@ exports:
   - id: background_camera
     title: 后台镜头转向
     source: tasks/background_camera.yaml
-    description: 在失焦、未最小化的大世界中按角度或世界 XY 转向。回读角度，确认停稳。只清零镜头输入。
+    description: 在大世界中按角度或世界 XY 转向，请勿最小化游戏窗口。回读角度，确认停稳。只清零镜头输入。
     role: user_tool
     domain: 导航
   - id: background_gamepad
@@ -882,7 +882,7 @@ exports:
   - id: background_pointer
     title: 后台虚拟指针
     source: tasks/background_pointer.yaml
-    description: 按客户区像素查询命中、更新虚拟位置、单击或拖动一次。游戏需失焦且未最小化，操作后需确认画面。
+    description: 按客户区像素查询命中、更新虚拟位置、单击或拖动一次。游戏可在前台或后台运行，请勿最小化，操作后需确认画面。
     role: user_tool
     domain: 连接
   - id: bridge_status
@@ -900,7 +900,7 @@ exports:
   - id: coffee_workshop
     title: 咖啡工坊
     source: tasks/coffee_workshop.yaml
-    description: 从大世界自动传送、走近并交互，或从选关页启动。可补齐三星、刷指定关卡奖励或挑战峰值营业，结束后返回大世界。游戏需失焦且未最小化。
+    description: 从大世界自动传送、走近并交互，或从选关页启动。可补齐三星、刷指定关卡奖励或挑战峰值营业，结束后返回大世界。游戏可在前台或后台运行。
     role: user_task
     domain: 小游戏
   - id: collect_materials
@@ -930,7 +930,7 @@ exports:
   - id: daily_rewards
     title: 日常奖励收取
     source: tasks/daily_rewards.yaml
-    description: 从大世界检查或领取城中漫游、通行证和房产投资收益。游戏需失焦且未最小化。不会代做任务、付费或选择自选奖励。
+    description: 从大世界检查或领取城中漫游、通行证和房产投资收益。游戏可在前台或后台运行。不会代做任务、付费或选择自选奖励。
     role: user_task
     domain: 大世界
   - id: dungeon_navigation
@@ -972,7 +972,7 @@ exports:
   - id: red_vine
     title: 红藤秘弈
     source: tasks/red_vine.yaml
-    description: 可从大世界自动传送、靠近并互动，也可从红藤秘弈活动页启动。对局结束后返回大世界。只有领奖模式消耗空闲行程。游戏需失焦且未最小化。
+    description: 可从大世界自动传送、靠近并互动，也可从红藤秘弈活动页启动。对局结束后返回大世界。只有领奖模式消耗空闲行程。游戏可在前台或后台运行。
     role: user_task
     domain: 小游戏
   - id: shop_exchange
@@ -1044,7 +1044,7 @@ exports:
   - id: unlock_fast_travel
     title: 自动解锁传送点
     source: tasks/unlock_fast_travel.yaml
-    description: 盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或切回游戏时停止。
+    description: 盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或无法确认实时状态时停止。
     role: user_task
     domain: 导航
 metadata:

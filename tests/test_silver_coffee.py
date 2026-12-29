@@ -103,9 +103,17 @@ def test_inconsistent_stars_not_reported(monkeypatch, run):
     assert err.value.code == "coffee_stars"
 
 
-@pytest.mark.parametrize("flag", ["is_foreground", "is_minimized"])
-def test_background_guard(run, flag):
-    getattr(run.target, flag).return_value = True
+@pytest.mark.parametrize("foreground,minimized", [(True, False), (False, False), (False, True)])
+def test_coffee_uses_bound_window_without_a_rendered_viewport(run, foreground, minimized):
+    run.target.is_foreground.return_value = foreground
+    run.target.is_minimized.return_value = minimized
+    run.check_window()
+    run.target.ensure_available.assert_called()
+    run.target.focus.assert_not_called()
+
+
+def test_lost_window_stops_before_panels(run):
+    run.target.ensure_available.side_effect = TargetRuntimeError("window_target_lost", "lost")
     with pytest.raises(TargetRuntimeError):
         run.run(start=True)
     run.ui.panels.assert_not_called()

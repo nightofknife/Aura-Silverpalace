@@ -56,7 +56,7 @@ public partial class MainWindow
         Add(tabs);
         var instructions=Info((coffee?"刷任务会在每次开始前核对费用，无法确认结算时停止。":
             "自动续打只处理本次任务中已确认的失败局。已有存档请使用「继续存档」。")+
-            "请让游戏窗口保持失焦且未最小化。");
+            "游戏可在前台或后台运行。");
         var body=Col(form,Space(error,4),Space(instructions,22));
         var estimate=new DockPanel{MinHeight=305};
         DockPanel.SetDock(start,Dock.Bottom);

@@ -158,13 +158,12 @@ void messages() {
         take(WM_KEYDOWN,'W'); take(WM_KEYDOWN,'D'); take(WM_KEYUP,'D'); take(WM_KEYUP,'W');
     }
     {
-        Operation strict(game,cancel,Access::controller);
-        strict.foreground=window; // emulate another foreground app since entry
-        CHECK(protect([&] {strict.check();})==ASP_FOREGROUND);
+        Operation pad(game,cancel,Access::controller);
+        CHECK(protect([&] {pad.check();})==ASP_OK);
+        ++cancel;
+        CHECK(protect([&] {pad.check();})==ASP_CANCELLED);
     }
     Operation op(game,cancel,Access::window);
-    op.foreground=window;
-    op.clip={1,1,2,2}; // an unrelated application's clip is not a targeted-key condition
     CHECK(protect([&] {op.check();})==ASP_OK);
     AspReceipt r{};
     const KeyStep path[]{{movement(0,1),10},{movement(1,1),10},{movement(1,0),10},

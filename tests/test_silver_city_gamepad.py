@@ -156,9 +156,15 @@ class GamepadTests(unittest.TestCase):
         self.backend.assert_not_called()
         self.post.assert_not_called()
 
-    def test_foreground_or_minimized_stop_before_attach(self):
+    def test_front_game_needs_no_activation_or_capture_change(self):
         self.foreground.return_value = 11
-        self.error("gamepad_foreground_conflict")
+        self.mouse.return_value = (b"game", self.target.hwnd)
+        receipt = self.tap()
+        self.assertTrue(receipt["released"] and receipt["detached"])
+        self.pad.press_button.assert_called_once_with("lb")
+        self.post.assert_not_called()
+
+    def test_minimized_stops_before_frame_dependent_tap(self):
         self.target.ensure_valid.side_effect = TargetRuntimeError("window_not_visible", "minimized")
         self.error("window_not_visible")
         self.backend.assert_not_called()
@@ -184,17 +190,27 @@ class GamepadTests(unittest.TestCase):
         self.assert_clean()
 
     def test_user_takes_focus_during_press_no_deactivation_of_real_foreground(self):
-        self.pad.press_button.side_effect = lambda key: setattr(self.foreground, "return_value", 11)
-        self.error("input_result_unknown")
+        def switch(key):
+            self.press(key)
+            self.foreground.return_value = 11
+            self.mouse.return_value = (b"game", self.target.hwnd)
+        self.pad.press_button.side_effect = switch
+        self.assertTrue(self.tap()["released"])
         self.post.assert_called_once_with(11, gp.win32con.WM_ACTIVATEAPP, 1, 52)
         self.pad.reset.assert_called_once()
         self.assertIsNone(self.pad.device)
 
-    def test_window_switch_during_connect_aborts_before_notification(self):
-        self.mocks["sleep"].side_effect = lambda dt: setattr(self.foreground, "return_value", 13)
-        self.error("gamepad_window_changed")
-        self.pad.press_button.assert_not_called()
-        self.post.assert_not_called()
+    def test_window_switch_during_connect_uses_current_thread_for_notification(self):
+        def switch(dt):
+            self.advance(dt)
+            self.foreground.return_value = 13
+        self.mocks["sleep"].side_effect = switch
+        self.assertTrue(self.tap()["released"])
+        self.pad.press_button.assert_called_once_with("lb")
+        self.assertEqual(self.post.call_args_list, [
+            call(11, gp.win32con.WM_ACTIVATEAPP, 1, 53),
+            call(11, gp.win32con.WM_ACTIVATEAPP, 0, 53),
+        ])
         self.assertIsNone(self.pad.device)
 
     def test_clip_change_during_notification_stops_before_button(self):

@@ -73,7 +73,7 @@ def _viewport(target, background_only):
 def probe_service(target):
     """Check availability without changing mode, hovering or sending a gesture."""
     try:
-        pid, _, _, _ = _viewport(target, True)
+        pid, _, _, _ = _viewport(target, background_only=False)
         reply = pointer_transport.request(pid, "mode", timeout_ms=500)
         if (reply.get("ok") is not True or reply.get("command") != "pointer_mode"
                 or type(reply.get("active")) is not bool):

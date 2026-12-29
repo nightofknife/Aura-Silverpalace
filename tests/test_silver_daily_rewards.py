@@ -219,7 +219,10 @@ def test_preview_does_not_navigate_or_click(game):
     assert summary["groups"]["property_income"]["before"]["amount"] == 810
 
 
-def test_collect_recalculate_and_repeat(game):
+@pytest.mark.parametrize("foreground,minimized", [(True, False), (False, False), (False, True)])
+def test_collect_recalculate_and_repeat(game, foreground, minimized):
+    game.task.target.is_minimized.return_value = minimized
+    game.task.target.is_foreground.return_value = foreground
     reports = game.task.run(q.GROUPS, False)["groups"]
     assert reports["daily"]["after"] == dict(points=70, missions=[], tiers=[], pending=0,
                                               collected=[1, 3, 6], claimed=[20, 40, 60])
@@ -329,10 +332,10 @@ def test_unknown_popup_does_not_receive_escape_or_lose_confirmed_progress(game):
 
 
 def test_disabled_or_wrong_context_never_gets_input(game):
-    game.task.target.is_foreground.return_value = True
-    with pytest.raises(TargetRuntimeError):
+    game.task.target.binding.hwnd += 1
+    with pytest.raises(TargetRuntimeError, match="窗口已改变"):
         game.task.run(["daily"], False)
-    game.task.target.is_foreground.return_value = False
+    game.task.target.binding.hwnd -= 1
     game.lua.execute("keys.OpenDungeon=71")
     with pytest.raises(TargetRuntimeError):
         game.task.run(["daily"], False)

@@ -39,8 +39,6 @@ class ReviewRun:
 
     def _guard(self):
         _check(self.target, self.binding)
-        require(not self.target.is_foreground() and not self.target.is_minimized(),
-                "请让游戏窗口保持失焦且未最小化。", "dungeon_background")
 
     @contextmanager
     def _page(self, level, previous=None):

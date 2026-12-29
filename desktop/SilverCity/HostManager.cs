@@ -53,7 +53,7 @@ internal sealed record StartupInfo(HostStatus Host,StartOrder Order,HostIdentity
         StartOrder.GameFirst => (Host.Compatible?"游戏先于宿主启动，当前会话无法正常工作。":
             "游戏已在运行，但常驻宿主未启动或已退出。")+"请退出游戏，确认常驻宿主已启动，再重新启动游戏。",
         StartOrder.MultipleGames => "请只保留一个游戏客户端。"+Instructions,
-        StartOrder.WaitingForGame => "常驻宿主已启动。选择「启动游戏」可在后台进入大世界。",
+        StartOrder.WaitingForGame => "常驻宿主已启动。选择「启动游戏」即可进入大世界。",
         StartOrder.HostFirst => "已确认常驻宿主先于游戏启动，正在核对角色连接。",
         StartOrder.Unknown => "暂时无法确认启动顺序，请重新检测。"+Instructions,
         _ => Instructions+Host.Detail+(Game!=null?" 请先退出游戏，待宿主就绪后再重新启动。":"")

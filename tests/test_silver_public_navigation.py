@@ -13,7 +13,7 @@ from plans.silver_city.src.services.combat.solo import SoloOptions
 
 
 def _ready(monkeypatch):
-    target = NS(operation=nullcontext, ensure_valid=Mock(), binding=NS(pid=90, hwnd=63))
+    target = NS(operation=nullcontext, ensure_available=Mock(), binding=NS(pid=90, hwnd=63))
     base = NS(_lock=nullcontext(), target=target, ensure_ready=Mock(), drive_character=Mock(),
               _movement_enabled=True, _camera_enabled=True)
     host = NS(pid=801, game_pid=90, epoch=7, request=Mock(), info=dict(

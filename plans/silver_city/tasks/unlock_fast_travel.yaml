@@ -2,7 +2,7 @@ meta:
   role: user_task
   domain: 导航
   title: 自动解锁传送点
-  description: 盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或切回游戏时停止。
+  description: 盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或无法确认实时状态时停止。
   entry_point: true
   concurrency: exclusive
   inputs:
