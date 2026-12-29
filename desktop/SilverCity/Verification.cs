@@ -134,9 +134,10 @@ public partial class MainWindow
                     if (id=="rewards")
                     {
                         var parameters=ReadParameters();
-                        if (parameters.Count!=3 || new[]{"daily","battle_pass","property_income"}
-                            .Any(key=>parameters.GetValueOrDefault(key) is not true))
-                            throw new InvalidOperationException("日常奖励的默认选项不完整。");
+                        if (parameters.Count!=RewardTitles.Count+RewardDefaults.Count
+                            || RewardTitles.Keys.Any(key=>parameters.GetValueOrDefault(key) is not true)
+                            || RewardDefaults.Any(kv=>!Equals(parameters.GetValueOrDefault(kv.Key),kv.Value)))
+                            throw new InvalidOperationException("日常奖励的默认开关或顺序不完整。");
                         modes.Add(new {id,i,parameters});
                         SetBusy(true,true);
                         if (rewardForm!.IsEnabled || !Stop.IsEnabled || actions.Any(b=>b.IsEnabled))
@@ -145,7 +146,12 @@ public partial class MainWindow
                         ShowRewardResults(JsonSerializer.SerializeToElement(new { groups=new {
                             daily=new {summary="活跃度 20，可领 2 项、1 档"},
                             battle_pass=new {summary="37 级，可领 3 项纪事、0 份奖励"},
-                            property_income=new {summary="房产 88952，情报 3576"} }}));
+                            property_income=new {summary="房产 88952，情报 3576。已购 1 处，未购 1 处，可买 0 处。余额 1 证券、132,912 古董币",
+                            purchase=new {
+                                properties=new[]{new {id=1,kind=3,name="光见教堂",price=500000,unit="证券",reason="余额不足"},
+                                    new {id=2,kind=5,name="青藤小居",price=800000,unit="古董币",reason="已购"}}} } }}));
+                        if(estateDetails?.Visibility!=Visibility.Visible || estateList?.Text.Contains("光见教堂")!=true)
+                            throw new InvalidOperationException("地产清单未显示。");
                         if(rewardResults.Values.Any(t=>t.Text.Length==0))
                             throw new InvalidOperationException("奖励检查结果未显示。");
                         await SavePage("rewards-preview-example");

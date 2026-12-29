@@ -130,14 +130,18 @@ local function classify(k)
  if k=='UMG_Common_ObtainItemsUI_C' then return 'items' end
  if k=='UMG_BigMonthCard_C' then return 'battle_pass' end
  if k=='UMG_RealtySystem_Main_C' then return 'property_income' end
+ if k=='UMG_RealtySystem_DetailsScreen_C' then return 'property_detail' end
 end
-local selected,page,items
+local selected,page,items,settlement,decision
 if _SP.UIManager.bErrorPanelShow then return 'X/blocked' end
 for _,p in ipairs(panels) do
  local k=p.kind
  local role=classify(k)
  if p.name=='Image_DisableInput' or p.layer=='CanvasPanel_LayerLoading'
-  or k=='UMG_BigMonthCard_Levelup_C' then return 'wait'
+  or k=='UMG_RealtySystem_Tip_C' or k=='UMG_BigMonthCard_Levelup_C'
+  or k=='UMG_GeneralTransitions_C' then return 'wait'
+ elseif k=='UMG_RealtySystem_Popup_Settlement_V2_C' and not settlement then settlement=p
+ elseif k=='UMG_Popup_Decision_C' and not decision then decision=p
  elseif role=='items' and not items then items=p
  elseif role and not selected then selected,page=p,role
  elseif role and (page=='world' or role=='world' or page=='menu' or role=='menu') then return 'wait'
@@ -150,6 +154,11 @@ for _,p in ipairs(panels) do
 end
 if not selected then return 'wait' end
 local w=selected.widget
+if decision then
+ if page~='property_detail' or items or settlement or decision.z<selected.z
+  or (decision.z==selected.z and decision.rank<=selected.rank) then return 'X/popup' end
+ page='property_decision'
+end
 if page=='battle_pass' then
  local t=w.UMG_Common_Top.WBP_Common_Title
  if tostring(t.Txt_Title:GetText())~='侦探行令' then return 'wait' end
@@ -165,6 +174,11 @@ if page=='guide' then
   w,page=inner,'daily'
  end
 end
+if settlement then
+ if page~='property_income' or items or settlement.z<selected.z
+  or (settlement.z==selected.z and settlement.rank<=selected.rank) then return 'X/popup' end
+ selected,w,page=settlement,settlement.widget,'settlement'
+end
 if items then
  if page=='world' or page=='menu' or page=='guide'
   or items.z<selected.z or (items.z==selected.z and items.rank<=selected.rank) then return 'X/popup' end
@@ -176,7 +190,7 @@ PAGE = guide._line(_PAGE + " return page")
 
 def close(page):
     """Only close the matched page through its own close control."""
-    if page not in (*GROUPS, "events", "items", "menu", "guide"):
+    if page not in (*GROUPS, "events", "items", "menu", "guide", "property_detail"):
         raise ValueError("Unknown reward page")
     return guide._line(_PAGE + umg._OBTAIN_EXIT + f" if page~='{page}' then return 'X/page' end " + """
 local button
@@ -217,7 +231,6 @@ return 'sent'
 _FIND = """
 local labels={
  menu={['地产']=true},
- dispatch_claim={['一键领取派遣收益']=true},dispatch_repeat={['再次派遣']=true},
  mission={['领取']=true},tier={[tostring(threshold)]=true}}
 local function visible(x)
  return x and x:IsVisible() and x:GetRenderOpacity()>0 and x:GetIsEnabled()
@@ -287,7 +300,19 @@ _PASS_BOUNDS = umg._BOUNDS_ALLOW_EMPTY_POPUP.replace(
        elseif p.kind=='UMG_BottomPopupPanel_C' then""")
 
 
-def pass_tab(events):
+def _event(click):
+    return " button.OnClicked:Broadcast() return 'sent'" if click else " return 'ready'"
+
+
+def realty_button(src, *, click):
+    """Same button and layer checks for income, assignments and purchases."""
+    return guide._line(src + """
+if not button or not button:IsVisible() or not button:GetIsEnabled() or button:GetVisibility()~=0
+ or not button:IsA(UE.UButton:StaticClass()) then return 'wait' end
+""" + umg._BOUNDS_ALLOW_EMPTY_POPUP + _event(click))
+
+
+def pass_tab(events, *, click=True):
     source, index = ("battle_pass", 1) if events else ("events", 0)
     return guide._line(_PAGE + f" if page~='{source}' then return 'X/tab' end local index={index} " + """
 local list=w.Tab_PC.List_Tab
@@ -296,7 +321,7 @@ local row=list:GetEntryWidgetFromItem(index)
 local button=row and row.Btn_ClickArea
 if not button or not row:IsVisible() or not button:IsVisible() or not button:GetIsEnabled()
  or not button:IsA(UE.UButton:StaticClass()) then return 'X/tab' end
-""" + _PASS_BOUNDS + " button.OnClicked:Broadcast() return 'sent'")
+""" + _PASS_BOUNDS + _event(click))
 
 
 def button(action, expected, threshold=0, *, click=False):
@@ -323,9 +348,8 @@ if not amount or tonumber(amount)<minAmount or tonumber(last)~=previous then ret
         src += f" if current~='{expected}' then return 'X/changed' end "
     if action == "mission":
         src += " if not current:match('^%d+|%d') then return 'X/mission' end "
-    dispatch = " button.OnClicked:Broadcast() return 'sent'" if click else " return 'ready'"
     if action == "property_income":
-        return guide._line(src + """
+        return realty_button(src + """
 local c=modules.RealtySystem.ViewModel:GetWidgetLuaObjectByUserWidget(w)
 local wrap=w.UMG_RS_CumulativeEarnings
 if not c or c.WidgetBP~=w or not c.bIsShow or not c.bOnControllerFadeInAnimationEndCalled
@@ -337,9 +361,7 @@ if label~='当前可领取' then return 'X/label' end
 local display=tostring(wrap.Text_CumulativeEarnings:GetText()):gsub(',','')
 if tonumber(display)~=c.TotalIncome or math.abs(c.TotalIncome-tonumber(amount))>10 then return 'wait' end
 local button=wrap.Btn_Claim
-if not button or not button:IsVisible() or button:GetVisibility()~=0 or not button:GetIsEnabled()
- or not button:IsA(UE.UButton:StaticClass()) then return 'wait' end
-""" + umg._BOUNDS_ALLOW_EMPTY_POPUP + dispatch)
+""", click=click)
     if group == "battle_pass":
         src += """
 local events,slots=current:match('^%d+|%d+|%d+|([^|]*)|([^|]*)|')
@@ -351,10 +373,10 @@ if not button or not wrap:IsVisible() or not wrap:GetIsEnabled() or not button:I
 if wrap:GetName()~='Btn_Reward' or button:GetName()~='Btn_ClickArea' or not wrap.Text_Info:IsVisible()
  or tostring(wrap.Text_Info:GetText())~='一键收取' then return 'X/label' end
 """
-        return guide._line(src + _PASS_BOUNDS + dispatch)
+        return guide._line(src + _PASS_BOUNDS + _event(click))
     if action == "tier":
         src += """
 local tiers=current:match('^%d+|[^|]*|([^|]*)|')
 if not (','..tiers..','):find(','..threshold..',',1,true) then return 'X/tier' end
 """
-    return guide._line(src + _FIND + dispatch)
+    return guide._line(src + _FIND + _event(click))

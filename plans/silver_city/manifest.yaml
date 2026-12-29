@@ -741,8 +741,8 @@ exports:
     function: daily_rewards
     public: false
     read_only: false
-    timeout: 180
-    description: 检查或收取日常活跃奖励、通行证等级奖励及房产投资收益。
+    timeout: 3600
+    description: 按指定的大类和子项顺序检查或执行日常奖励。购买地产默认开启，会使用证券和古董币。
     parameters:
     - name: daily
       type: Any
@@ -760,6 +760,50 @@ exports:
       type: Any
       required: false
       default: false
+    - name: buy_property
+      type: Any
+      required: false
+      default: true
+    - name: income
+      type: Any
+      required: false
+      default: true
+    - name: dispatch
+      type: Any
+      required: false
+      default: true
+    - name: mission
+      type: Any
+      required: false
+      default: true
+    - name: tier
+      type: Any
+      required: false
+      default: true
+    - name: events
+      type: Any
+      required: false
+      default: true
+    - name: levels
+      type: Any
+      required: false
+      default: true
+    - name: group_order
+      type: Any
+      required: false
+      default: property_income,daily,battle_pass
+    - name: property_order
+      type: Any
+      required: false
+      default: income,dispatch,buy_property
+    - name: daily_order
+      type: Any
+      required: false
+      default: mission,tier
+    - name: battle_pass_order
+      type: Any
+      required: false
+      default: events,levels
   - name: shop_exchange
     module: plans.silver_city.src.actions.shop_exchange_actions
     function: shop_exchange
@@ -930,7 +974,7 @@ exports:
   - id: daily_rewards
     title: 日常奖励收取
     source: tasks/daily_rewards.yaml
-    description: 从大世界检查或领取城中漫游、通行证和房产投资收益。游戏可在前台或后台运行。不会代做任务、付费或选择自选奖励。
+    description: 按指定的大类和子项顺序检查或执行日常奖励。购买地产默认开启，会使用证券和古董币。
     role: user_task
     domain: 大世界
   - id: dungeon_navigation

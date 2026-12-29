@@ -28,6 +28,8 @@ sealed class Options
     public string MarkerZone { get; set; } = "";
     public bool MarkerCamera { get; set; } = true;
     public bool HideCompletedMarkers { get; set; } = true;
+    public Dictionary<string,bool> RewardEnabled { get; set; } = new();
+    public Dictionary<string,string> RewardOrder { get; set; } = new();
 }
 
 public partial class MainWindow : Window
