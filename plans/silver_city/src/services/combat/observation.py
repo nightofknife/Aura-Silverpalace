@@ -173,10 +173,10 @@ def motion_evidence(rows):
     return result
 
 
-def _observe(host):
+def _observe(host, *, include_timeline=False):
     try:
         info = getattr(host, "info", None) or {}
-        items = WITH_TIMELINE if info.get("schema_version") in (
+        items = WITH_TIMELINE if include_timeline or info.get("schema_version") in (
             "2026-12-27.26", "2026-12-27.27", "2026-12-27.28", "2026-12-27.29", "2026-12-27.30",
             "2026-12-28.31") else FULL
         sample, rows = host.request("data.batch", {"items": items}, timeout=.38)

@@ -23,6 +23,8 @@ sealed class Options
     public bool OpenAfterRefresh { get; set; } = true;
     public string Map3D { get; set; } = "";
     public string LastGoal { get; set; } = "";
+    public bool AssistDodge { get; set; }
+    public bool AssistParry { get; set; }
     public string[] MarkerCategories { get; set; } = ["金枝槲寄生","思维图钉"];
     public string MarkerDistrict { get; set; } = "";
     public string MarkerZone { get; set; } = "";
@@ -43,6 +45,9 @@ public partial class MainWindow : Window
     string OptionsFile => Path.Combine(data, "设置.json");
     readonly WorkerClient worker = new();
     readonly DispatcherTimer clock = new() {Interval=TimeSpan.FromSeconds(1)};
+    readonly DispatcherTimer escapePoll = new() {Interval=TimeSpan.FromMilliseconds(16)};
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int key);
     readonly Stopwatch timer = new();
     readonly Dictionary<string,Button> menu = new();
     readonly Dictionary<string,TextBlock> navLabels = new();
@@ -77,12 +82,16 @@ public partial class MainWindow : Window
             Topmost = options.Pin;
         }
         worker.Progress = OnProgress;
+        // Only poll the emergency stop while a task is running. No focus changes or key grabs.
+        escapePoll.Tick+=(_,_)=>{
+            if(running && !stopping && (GetAsyncKeyState(0x1b)&0x8000)!=0)RequestStop();
+        };
         PreviewKeyDown += (_,e) =>
         {
             if(e.Key!=System.Windows.Input.Key.Escape)return;
-            if(HostPane.IsVisible){SetHostPane(false);hostButton?.Focus();e.Handled=true;}
+            if(running){RequestStop();e.Handled=true;}
+            else if(HostPane.IsVisible){SetHostPane(false);hostButton?.Focus();e.Handled=true;}
             else if(DrawerLayer.IsVisible){HideConnection();e.Handled=true;}
-            else if(running){RequestStop();e.Handled=true;}
         };
         worker.CatalogReady=()=>{if(page is "combat" or "training" or "growth")Navigate(page);};
         if (File.Exists(LogFile))
@@ -105,7 +114,7 @@ public partial class MainWindow : Window
             await InspectStartup(options.AutoHost,true);
         };
         Closing+=ClosingWindow;
-        Closed+=(_,_)=>{clock.Stop();worker.Dispose();};
+        Closed+=(_,_)=>{clock.Stop();escapePoll.Stop();worker.Dispose();};
     }
 
     void OnProgress(string command,JsonElement response)
@@ -121,10 +130,11 @@ public partial class MainWindow : Window
             else if(mapRun==work.RunId && work.Step is "materials" or "collect_materials")routeMap?.Update(work.Map);
         }
         if(position)return;
+        if(command=="assist")updateAssist?.Invoke();
         if(command=="materials")ShowMaterials(response);
         if(command=="growth")ShowGrowth(response);
         if(!stopping)Hint.ToolTip=Hint.Text=message;
-        if(message.Length!=0 && command!="markers")Log(current,message);
+        if(message.Length!=0 && command!="markers" && (command!="assist" || response.Text("phase")=="assist_config"))Log(current,message);
     }
 
     void Log(string title, string message)
@@ -196,6 +206,7 @@ public partial class MainWindow : Window
     {
         busy = value;
         running = value && active;
+        escapePoll.IsEnabled=running && verify==null;
         Refresh.IsEnabled = true;
         foreach (var b in actions) b.IsEnabled = !value;
         if (combatForm!=null) combatForm.IsEnabled=!running;
@@ -210,6 +221,7 @@ public partial class MainWindow : Window
         if (running) { timer.Restart(); Elapsed.Text = "00:00:00"; }
         else timer.Stop();
         UpdateGrowthControls();
+        updateAssist?.Invoke();
         updateMarkers?.Invoke();
         UpdateChrome();
         UpdateConnectionPage();
@@ -249,17 +261,19 @@ public partial class MainWindow : Window
             settings?.GetValueOrDefault("preview") is not true &&
             (command!="growth" || Equals(settings?.GetValueOrDefault("mode"),"execute"));
         bool active=submit||command is "chests" or "collections" or "materials" or "rewards" or "growth";
-        bool trackReceipt=!changingGame && command!="markers";
+        bool trackReceipt=!changingGame && command is not ("assist" or "markers");
         stopping=false;
         current=command switch {
             "markers"=>"地图标注",
             "start_game"=>"启动游戏","close_game"=>"关闭游戏",
             "coffee"=>"咖啡工坊","vine"=>"红藤秘弈","resume"=>"红藤续局",
-            "training"=>"关卡历练","combat"=>"当前战斗","growth"=>"角色养成",
+            "training"=>"关卡历练","combat"=>"当前战斗","growth"=>"角色养成","assist"=>"实时防御",
             "rewards"=>"日常奖励","materials"=>"材料采集","collections"=>"收集进度",
             "chests"=>"宝箱进度","pose"=>"角色信息","check"=>"环境检查",_=>"游戏连接"
         };
         SetBusy(true,active);
+        // In map guidance the player uses Esc to leave the game map.
+        if(command=="markers")escapePoll.Stop();
         bool began=false, growthSubmitted=false;
         if(!quiet)
         {
@@ -308,7 +322,8 @@ public partial class MainWindow : Window
                 work.Begin(command,current,args,"正在确认游戏状态…");
                 began=true;
                 Log(current,"开始运行  "+Describe(args));
-                if(command=="markers"){updateMarkers?.Invoke();UpdateChrome();}
+                if(command=="assist")updateAssist?.Invoke();
+                else if(command=="markers"){updateMarkers?.Invoke();UpdateChrome();}
                 else Navigate("home");
                 BeginReceipt(command);
             }
@@ -449,6 +464,7 @@ public partial class MainWindow : Window
         stopping = true;
         Stop.Content = "正在停止";
         Stop.IsEnabled = false;
+        updateAssist?.Invoke();
         updateMarkers?.Invoke();
         UpdateChrome();
         if (connectionWait!=null)

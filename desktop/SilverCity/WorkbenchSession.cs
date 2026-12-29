@@ -42,6 +42,7 @@ internal sealed class WorkbenchSession : INotifyPropertyChanged
     public JsonElement Budget { get; private set; }
     public JsonElement Growth { get; private set; }
     public JsonElement Groups { get; private set; }
+    public JsonElement Assist { get; private set; }
     public int? PointId { get; private set; }
     public string Material { get; private set; } = "";
     public int PendingEnergy { get; private set; }
@@ -73,7 +74,7 @@ internal sealed class WorkbenchSession : INotifyPropertyChanged
         RunId=Guid.NewGuid().ToString("N");
         seq=0;
         State=RunState.Running;
-        Last=Materials=Map=Training=Budget=Growth=Groups=Markers=default;
+        Last=Materials=Map=Training=Budget=Growth=Groups=Assist=Markers=default;
         PointId=null;
         Material=Change="";
         GameRounds=GameClaims=StaminaSpent=null;
@@ -105,6 +106,8 @@ internal sealed class WorkbenchSession : INotifyPropertyChanged
             seq=index;
         }
         Last=data;
+        if(Command=="assist" && data.Number("revision") is int revision && revision>=(Assist.Number("revision")??0))
+            Assist=data;
         if(Command=="markers" && data.Number("revision") is int rev && rev>=(Markers.Number("revision")??0))
             Markers=data;
         string step=data.Text("step");

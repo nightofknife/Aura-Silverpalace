@@ -18,11 +18,11 @@ from .bridge_io import _transfer
 
 _PIPE = r"\\.\pipe\AuraHost"
 _MAX = 1024 * 1024
-SCHEMA_VERSION = "2026-12-28.32"
+SCHEMA_VERSION = "2026-12-29.33"
 # Older hosts still serve navigation and combat without the optional timeline.
 SUPPORTED_SCHEMAS = ("2026-12-27.22", "2026-12-27.23", "2026-12-27.24", "2026-12-27.25",
                      "2026-12-27.26", "2026-12-27.27", "2026-12-27.28", "2026-12-27.29", "2026-12-27.30",
-                     "2026-12-28.31", SCHEMA_VERSION)
+                     "2026-12-28.31", "2026-12-28.32", SCHEMA_VERSION)
 _WRITES = frozenset(("control.start", "control.update", "control.stop", "input.tap", "training.act",
                      "coffee.act", "red_vine.act", "ui.activate"))
 

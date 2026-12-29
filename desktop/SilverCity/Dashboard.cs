@@ -92,7 +92,7 @@ public partial class MainWindow
         "training" or "farm_dungeon_materials"=>"关卡历练","farm_case_review"=>"重案回顾",
         "coffee"=>"咖啡工坊","vine"=>"红藤秘弈","resume"=>"红藤续局","combat"=>"当前战斗",
         "markers"=>"地图标注",
-        "rewards" or "daily_rewards"=>"日常奖励","hunt_materials"=>"狩猎材料",
+        "rewards" or "daily_rewards"=>"日常奖励","hunt_materials"=>"狩猎材料","assist"=>"战斗辅助",
         "synthesize_materials"=>"合成材料","convert_materials"=>"转化材料","shop_exchange"=>"购买材料",
         "skill"=>"提升技能","breakthrough"=>"角色突破","upgrade" or "level"=>"提升等级",
         "review"=>"核对养成结果",_=>"执行任务"
@@ -102,6 +102,7 @@ public partial class MainWindow
     {
         "launcher"=>"启动器","window"=>"等待窗口","login"=>"登录","world"=>"大世界","exiting"=>"等待退出",
         "launcher_exit"=>"退出启动器","cleanup"=>"清理残留",
+        "assist_config"=>"设置","assist_idle"=>"观察","assist_wait"=>"待战","assist_pause" or "assist_conflict"=>"等待",
         "marker_view"=>"标注","marker_pin"=>"手动传送","marker_pause"=>"等待","marker_blocked"=>"待重试","marker_approach"=>"手动接近",
         "start"=>"启动","checking"=>"检查","walking" or "travel"=>"移动","grabbing" or "credited"=>"采集",
         "checked" or "verified"=>"核对","planning" or "predicting" or "replan"=>"规划","entrance" or "loading"=>"进场",
@@ -128,6 +129,7 @@ public partial class MainWindow
             "growth"=>work.Growth.Text("goal") is {Length:>0} text ? text : "按目标顺序执行 · 每次补料后重新规划",
             "training"=>$"{args.Text("category")}  ·  {args.Text("stage")}  ·  第 {args.Text("difficulty")} 阶",
             "combat"=>"接管当前一场，结束后不领奖",
+            "assist"=>"只辅助防御，脱战后等待下一场",
             "materials"=>"按背包新增数量核对，路线随现场情况更新",
             "markers"=>"主城点位与路线指引",
             "rewards"=>"按已确认的领取记录更新",
@@ -333,6 +335,14 @@ public partial class MainWindow
             metric=$"{amount} / {total}";detail="已确认访问";
         }
         if(work.Command=="combat"){name="接管本场";metric="不领奖";detail="限时 5 分钟";}
+        if(work.Command=="assist")
+        {
+            var sent=work.Assist.Field("sent");
+            name=work.Assist.Number("revision")==null?"等待确认":
+                AssistSelection(work.Assist.Flag("auto_dodge"),work.Assist.Flag("auto_parry"));
+            metric=$"闪避 {sent.Number("dodge")??0} 次";
+            detail=$"弹反 {sent.Number("parry")??0} 次";
+        }
         var rewardSteps=new List<(string Group,string Key)>();
         if(work.Command=="rewards")
         {
@@ -418,6 +428,7 @@ public partial class MainWindow
             else plan.Children.Add(CaptionValue("本次消耗","不消耗"));
         }
         else if(gather)plan.Children.Add(Txt("以背包实际新增数量为准。空心点为同类材料的静态位置，可采状态以游戏本次检查为准。",13,muted));
+        else if(work.Command=="assist")plan.Children.Add(Txt("次数按已确认发送并释放的按键统计。实际防御效果以游戏为准。",13,muted));
         else plan.Children.Add(Txt("处理结束后查看本次记录。中断时请核对最后的游戏状态。",13,muted));
         var content=Col(top,Space(Divider(),-9,19,0,8),Space(plan,0,23,23,18));
         var grid=new Grid{Background=ColorOf(Willow.Paper),MinHeight=work.Command=="growth"?650:0};

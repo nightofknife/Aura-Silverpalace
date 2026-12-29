@@ -66,8 +66,9 @@ def main():
             raise ValueError("Unexpected executables or duplicate ZIP entries")
         if archive.getinfo(release.NAME + "/AuraHost.exe").file_size != release.host_source().stat().st_size:
             raise ValueError("Incorrect host size")
-        with archive.open(release.NAME + "/AuraHost.exe") as packed:
-            if digest(packed) != release.HOST_SHA256:
+        with archive.open(release.NAME + "/AuraHost.exe") as packed, release.host_source().open("rb") as source_host:
+            expected = digest(source_host)
+            if expected not in (release.HOST_SHA256, release.LEGACY_HOST_SHA256) or digest(packed) != expected:
                 raise ValueError("Bundled host does not match the desktop host version")
         from desktop.route_map import base_map
         if json.loads(archive.read(release.NAME + "/地图/主城路网.json")) != base_map():
