@@ -1,12 +1,11 @@
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
 namespace Aura.SilverCity;
 
-// A running process is not evidence of a game session. Hosts started elsewhere
-// are observed only; a recycled PID never transfers ownership to the new app.
+// An external instance may lend its UI to the assistant. Only the process
+// started here can be closed on exit, even after PID reuse.
 internal readonly record struct HostIdentity(int Pid, long Started);
 internal sealed record HostStatus(string Caption, string Detail, HostIdentity? Identity = null,
     bool Owned = false, bool CanStart = false, bool Compatible = false);
@@ -72,7 +71,7 @@ internal sealed record StartupInfo(HostStatus Host,StartOrder Order,HostIdentity
 internal sealed class HostManager(IHostSystem system)
 {
     readonly object gate = new();
-    HostIdentity? owned, verified, initialized;
+    HostIdentity? owned, verified;
 
     // Check the actual client process, even if the game bridge isn't loaded.
     // A launcher or monitor by itself is not a running game.
@@ -107,7 +106,7 @@ internal sealed class HostManager(IHostSystem system)
                     return new("多个宿主","请保留一个可用的 AuraHost，助手不会再启动一个。");
                 if (found.Length==0)
                 {
-                    verified=initialized=null;
+                    verified=null;
                     if (!system.Installed) return new("缺少宿主","请完整解压配套便携包，确保 AuraHost.exe 位于助手同一目录。");
                     if (!start) return new("未启动","可在这里启动配套的 AuraHost。", CanStart:true);
                     owned=system.Start();
@@ -124,13 +123,9 @@ internal sealed class HostManager(IHostSystem system)
                     verified=host;
                 }
                 bool ours=host==owned;
-                if (host!=initialized)
-                {
-                    if(!system.Initialized(host))
-                        return new("等待宿主窗口","尚未确认宿主主窗口。请查看宿主是否有提示，处理后重新检查。",
-                            host,ours);
-                    initialized=host;
-                }
+                if(!system.Initialized(host))
+                    return new("等待宿主窗口","尚未确认宿主主窗口。请查看宿主是否有提示，处理后重新检查。",
+                        host,ours);
                 return new(ours?"已启动":"已复用",
                     (ours?"由本助手启动":"外部启动，退出助手时保留")+$" · PID {host.Pid}",
                     host,ours,Compatible:true);
@@ -159,7 +154,7 @@ internal sealed class HostManager(IHostSystem system)
             if (owned is not { } host) return true;
             owned=null;
             if (!system.Find().Contains(host)) return true;
-            if (!close) return true;
+            if (!close) return system.Reveal(host);
             if (system.Close(host)) return true;
             system.Reveal(host); // never kill or retry a refused window close
             return false;
@@ -219,10 +214,12 @@ internal sealed class LocalHostSystem(string root) : IHostSystem
         return Check(stream);
     }
 
+    HostWindow? main;
     public bool Initialized(HostIdentity host)
     {
-        using var p=Get(host);
-        return p!=null && p.MainWindowHandle!=0 && p.MainWindowTitle=="常驻宿主";
+        // Once reparented, the window is no longer a desktop top-level window.
+        if(main?.Identity!=host || !main.Alive)main=HostWindow.Find(host);
+        return main!=null && !main.HasDialog;
     }
 
     public HostIdentity Start()
@@ -233,40 +230,41 @@ internal sealed class LocalHostSystem(string root) : IHostSystem
         if (Clients().Length!=0) throw new InvalidOperationException("游戏已启动。请先退出游戏，启动宿主后再开始游戏。");
         using var p=Process.Start(new ProcessStartInfo(executable)
         {
-            UseShellExecute=false, WorkingDirectory=root, WindowStyle=ProcessWindowStyle.Minimized
+            UseShellExecute=false, WorkingDirectory=root, WindowStyle=ProcessWindowStyle.Hidden
         }) ?? throw new InvalidOperationException("无法启动常驻宿主。");
         var id=Id(p);
-        // The distributed host creates its own GUI. Keep it accessible in the
-        // taskbar. Do not minimize a dialog, an external instance or a new PID.
-        for (int i=0; i<80; ++i)
+        // Some builds show their own window after process creation. Only park
+        // the verified main window. A startup error must remain accessible.
+        var deadline=Stopwatch.StartNew();
+        while(deadline.Elapsed<TimeSpan.FromSeconds(8))
         {
             p.Refresh();
             if (p.HasExited) throw new InvalidOperationException("宿主在初始化时退出，请检查配套文件。");
-            if (p.MainWindowHandle!=0 && p.MainWindowTitle=="常驻宿主")
+            try
             {
-                ShowWindowAsync(p.MainWindowHandle,7); // SW_SHOWMINNOACTIVE
-                break;
+                if(HostWindow.Find(id) is { } window)
+                {
+                    window.Park();
+                    break;
+                }
             }
-            Thread.Sleep(100);
+            catch(System.ComponentModel.Win32Exception)
+            {
+                // A window can be replaced during creation. Keep our process
+                // identity even if its main window is not yet ready.
+            }
+            Thread.Sleep(deadline.ElapsedMilliseconds<2000?15:60);
         }
         return id;
     }
 
-    public bool Reveal(HostIdentity host)
-    {
-        using var p=Get(host);
-        if (p==null || p.MainWindowHandle==0) return false;
-        return ShowWindowAsync(p.MainWindowHandle,9); // SW_RESTORE
-    }
+    public bool Reveal(HostIdentity host)=>HostWindow.Find(host)?.Reveal()==true;
 
     public bool Close(HostIdentity host)
     {
         using var p=Get(host);
         if (p==null) return true;
-        if (p.MainWindowTitle!="常驻宿主" || !p.CloseMainWindow()) return p.HasExited;
+        if(HostWindow.Find(host)?.Close()!=true)return p.HasExited;
         return p.WaitForExit(5000);
     }
-
-    [DllImport("user32.dll")]
-    static extern bool ShowWindowAsync(nint window,int command);
 }

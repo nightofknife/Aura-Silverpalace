@@ -8,7 +8,13 @@ Windows x64 的便携版由 WPF 主程序和一个私有的 Python 后台进程�
 
 ## 便携包与常驻宿主
 
-**先启动常驻宿主，再启动游戏。** 完整解压后双击 `白银之城助手.exe`。默认由助手启动同目录的配套宿主并最小化到任务栏。看到「等待游戏」后，点击「启动游戏」。已有唯一匹配的宿主时会复用，退出助手不会关闭外部实例。用户可以在右上角「连接管理」打开宿主窗口，也可关闭自动启动。
+**先启动常驻宿主，再启动游戏。** 完整解压后双击 `白银之城助手.exe`。助手会先启动同目录的配套宿主，已有唯一匹配的实例时会复用。看到「等待游戏」后再点击「启动游戏」。
+
+### 宿主面板
+
+宿主就绪后，点击顶栏「宿主面板」直接打开原生 AuraHost 界面。也可以在「连接管理」查看启动顺序、复制宿主 PID 或进入面板。返回或收起面板时，宿主继续运行。小窗中通过「输入通道」跳到原生控件底部，随时可以返回顶部。退出助手时还原外部宿主和选择保留的自有宿主，仅按偏好正常关闭本次启动的进程。
+
+[HostSurface](SilverCity/HostSurface.cs) 将独立原生容器保留在窗口的可视树中。[HostWindow](SilverCity/HostWindow.cs) 只嵌入通过文件版本、PID、创建时间和标题检查的主窗口，并在分离时恢复窗口样式和位置。程序仍使用独立的 `AuraHost.exe`，不修改宿主文件。窗口缩放不兼容、初始化提示或系统拒绝嵌入时保留单独处理的入口。实现参考 [Windows 的 SetParent 规则](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)和[混合 DPI 窗口托管](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setthreaddpihostingbehavior)。
 
 [HostManager](SilverCity/HostManager.cs) 校验宿主文件版本、进程和主窗口，比较游戏客户端与宿主的创建时间。游戏先开或运行中更换宿主时，可以通过「关闭游戏」结束旧会话，再按顺序启动。多个客户端时不执行启停任务。退出助手本身不会自动关闭游戏。
 
@@ -60,7 +66,7 @@ Windows x64 的便携版由 WPF 主程序和一个私有的 Python 后台进程�
 
 ## 构建
 
-构建使用 Python 3.13 x64、.NET 9 SDK、Visual C++ x64、Windows SDK 和 Node.js 22 x64。当前工作树构建 0.5.0-preview.1。要复现旧版，请检出 `V0.4` 标签。原始 `V0.3` 标签的源码缺少下列数据，已发布的 Windows 便携包包含这些文件。
+构建使用 Python 3.13 x64、.NET 9 SDK、Visual C++ x64、Windows SDK 和 Node.js 22 x64。当前工作树构建 0.5.0-preview.2。要复现旧版，请检出 `V0.4` 标签。原始 `V0.3` 标签的源码缺少下列数据，已发布的 Windows 便携包包含这些文件。
 
 仓库的 [data 目录](../plans/silver_city/data) 已包含 PC V9 寻路网格、与网格修订号匹配的地形、`traffic/sp_ow_main.npz` 和移动配置与模型。源码寻路可直接读取 `walk-main.detour.gz` 和 `navigation-vaults.json.gz`，打包时会自动解压到运行库。若同目录有本地导出的未压缩文件，会优先使用。无需下载高清地图或复制开发目录。
 
@@ -87,6 +93,8 @@ uv pip install --python $py -r requirements/desktop-windows.txt
 ## 验证
 
 从 `desktop/SilverCity` 运行 `dotnet run -c Release --project ../../tests/SilverCity.Connection/SilverCity.Connection.csproj` 验证连接状态切换、取消和启动器识别。测试只使用模拟连接回执和本机安装记录，不启动游戏。游戏连接页仅在用户点击后打开已注册的官方启动器，等待已有本机桥接响应。它不会安装游戏端组件。
+
+[真实宿主面板检查](../tests/SilverCity.HostPanel/HostPanelChecks.cs)是单独的 Windows 集成测试。先构建 `tests/SilverCity.HostPanel/SilverCity.HostPanel.csproj`，将同版便携包的 `AuraHost.exe`、`运行库`、`地图` 复制到独立测试输出目录，再运行 `dotnet SilverCity.HostPanel.dll --verify-host-panel`。测试在检测到现有宿主、助手、游戏或已配置的测试目录时退出。它只启动测试宿主和本地后台，核对父子窗口、收起、窄窗滚动、切页、退出、保留和外部复用。常规 `--verify-interface` 仍不启动宿主。
 
 运行 `python -m pytest -p no:cacheprovider -q tests/test_silver_desktop.py tests/test_silver_daily_preparation.py` 检查参数、消耗确认、取消、连打及地图更新。执行模拟游戏页面和付费结算流程的测试需要 lupa。
 
