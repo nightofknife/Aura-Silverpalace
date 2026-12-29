@@ -202,14 +202,15 @@ class AutoSupply:
     def _training(self, **target):
         return dict(**target, budget={resources.ENERGY: resources.PRICE}, reserve_energy=self.limits.reserve_energy)
 
-    def execute(self, config, reader, state, request, store):
+    def execute(self, config, reader, state, request, store, *, on_resource=None):
         source, params = request["source"], request["params"]
         check(reader.snapshot() == state, "补料前角色或库存发生变化，停止执行")
         # The individual menus protect their own transactions. This also
         # covers a process exit after a paid training round but before replanning.
         store.update(pending=dict(supply=request, before=state.stock, energy_spent=self.energy, reviews=self.reviews,
                                   coins_spent=self.coins, stamina_spent=self.stamina))
-        result = resources.run_resource_task(config, source, reader=reader, preview=False, **params)
+        events = {"on_resource": on_resource} if on_resource and source in resources.SOURCES else {}
+        result = resources.run_resource_task(config, source, reader=reader, preview=False, **params, **events)
         check(result.get("returned_to_world") is True and not result.get("pending")
               and result.get("status") in ("completed", "partial", "blocked"),
               f"未确认 {source} 的结算或大世界状态。{result.get('reason')}")

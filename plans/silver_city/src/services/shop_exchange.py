@@ -2,17 +2,17 @@
 from dataclasses import dataclass, replace
 from hashlib import sha256
 import json
-from pathlib import Path
 import re
 from time import monotonic, sleep
 
 from packages.aura_core.scheduler.operation_scope import OperationTimeout
+from .runtime_paths import cache_dir
 from . import shop_exchange_query as query
 from .growth.reader import MODEL, Reader, check
 
 
 COIN = 21100008
-CACHE = Path(__file__).resolve().parents[2] / "data/cache/shop_exchange"
+CACHE = cache_dir("shop_exchange")
 
 
 def quantities(mapping):

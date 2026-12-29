@@ -11,5 +11,6 @@
     <Compile Include="../../desktop/SilverCity/GameConnection.cs"/>
     <Compile Include="../../desktop/SilverCity/OfficialLauncher.cs"/>
     <Compile Include="../../desktop/SilverCity/HostManager.cs"/>
+    <Compile Include="../../desktop/SilverCity/WorkbenchSession.cs"/>
   </ItemGroup>
 </Project>

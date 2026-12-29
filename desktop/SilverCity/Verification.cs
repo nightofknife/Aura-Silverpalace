@@ -97,12 +97,19 @@ public partial class MainWindow
                 UpdateLayout();
                 await Dispatcher.Yield(DispatcherPriority.Background);
                 var visual=(FrameworkElement)Content;
-                var image=new RenderTargetBitmap((int)visual.ActualWidth,(int)visual.ActualHeight,96,96,PixelFormats.Pbgra32);
-                image.Render(visual);
-                var encoder=new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(image));
-                using var screen=File.Create(Path.Combine(output,name+".png"));
-                encoder.Save(screen);
+                bool scales=name.StartsWith("workbench-854-") || name.StartsWith("workbench-1070-") ||
+                    name is "workbench-collection" or "workbench-settings" or "host-order";
+                foreach(int dpi in scales?new[]{96,120,144}:new[]{96})
+                {
+                    var image=new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth*dpi/96),
+                        (int)Math.Ceiling(visual.ActualHeight*dpi/96),dpi,dpi,PixelFormats.Pbgra32);
+                    image.Render(visual);
+                    var encoder=new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(image));
+                    string suffix=dpi==96?"":$"-{dpi}dpi";
+                    using var screen=File.Create(Path.Combine(output,name+suffix+".png"));
+                    encoder.Save(screen);
+                }
             }
             var modes=new List<object>();
             object? caseReview=null;
@@ -112,8 +119,7 @@ public partial class MainWindow
                 for(int i=0;i<length;i++)
                 {
                     if(id is "coffee" or "vine")selectedMode[id=="coffee"]=i;
-                    if(id=="combat")currentFight=i==2;
-                    Navigate(id);
+                    Navigate(id=="combat"&&i<2?"training":id);
                     if (id=="materials")
                     {
                         var parameters=ReadParameters();
@@ -264,6 +270,7 @@ public partial class MainWindow
                     }
                 }
             }
+            await VerifyWorkbench(SavePage);
             File.WriteAllText(Path.Combine(output,"review.json"),JsonSerializer.Serialize(new { report,modes,caseReview }));
             Application.Current.Shutdown(0);
         }

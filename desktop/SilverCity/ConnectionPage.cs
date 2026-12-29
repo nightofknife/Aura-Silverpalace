@@ -1,78 +1,234 @@
-using System.IO;
+using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace Aura.SilverCity;
 
 public partial class MainWindow
 {
+    readonly HostManager hostManager = new(new LocalHostSystem(Root));
+    StartupInfo startup=new(new("正在检查","正在检查配套宿主…"),StartOrder.WaitingForHost);
     GameConnection? connection;
-    TextBlock? clientLine, bridgeLine, launcherLine;
-    Button? launchButton, waitButton;
     CancellationTokenSource? connectionWait;
+    TextBlock? hostLine,clientLine,bridgeLine,hostGuide,hostCaption,clientCaption,bridgeCaption;
+    Button? launchButton,waitButton,hostButton,checkButton;
+    bool inspecting,autoStartPending;
+    string? hostError;
+    IInputElement? priorFocus;
 
-    void ConnectionPage()
+    void GameTaskPage(string command)
     {
-        PageTitle("游戏连接","检查客户端和本机桥接。连接成功后再从侧栏选择玩法。");
-        launcherLine=Txt("",13,muted);
-        clientLine=Txt("",13,muted);
-        bridgeLine=Txt("",13,muted);
-        launchButton=Command("打开启动器并等待",async ()=>await WaitForConnection(true),true);
-        waitButton=Command("等待连接",async ()=>await WaitForConnection(false));
-        var refresh=Command("立即检测",async ()=>await Run("status"));
-        static FrameworkElement Step(string number,string title,TextBlock detail)
+        bool start=command=="start_game";
+        string title=pageNames[command];
+        PageTitle(title,start?"在后台启动白银之城，进入大世界。":"退出游戏和官方启动器，保留常驻宿主。");
+        homeState=Txt("",20,teal,true);
+        homeNote=Txt("",14,muted);
+        var controls=new WrapPanel();
+        controls.Children.Add(Space(Command(title,async ()=>await Run(command),true),right:10,bottom:5));
+        controls.Children.Add(Space(Click("管理连接",ShowConnection),bottom:5));
+        Add(Panel(Col(homeState,Space(homeNote,9,0,0,18),controls),Willow.Wash));
+        var steps=Col(SectionHeading(start?"启动顺序":"退出前请保存进度"));
+        foreach(var line in start ? new[]{
+            "先检查并按需启动配套宿主，再从后台启动游戏。启动器持续显示「等待中」时会尝试重启一次。",
+            "使用当前登录的账号，识别登录页上的「开始游戏」。遇到登录、更新或额外提示时，请手动处理。",
+            "确认角色已在大世界自由活动后完成，最多等待 5 分钟。"
+        } : new[]{
+            "向唯一的游戏窗口请求正常退出，最多等待 30 秒。游戏窗口仍在时不会强制结束客户端。",
+            "退出官方启动器，包括已缩到托盘的实例。若游戏已经退出，仍会检查启动器和残留进程。",
+            "只清理已核对路径和签名的残留进程。保留常驻宿主。"
+        })steps.Children.Add(Space(Txt(line,14,ink),12));
+        steps.Children.Add(Space(Info("停止任务只结束等待，已经发出的请求无法撤销。"),18));
+        Add(Space(Panel(steps),16));
+    }
+
+    bool ExplainInvalidOrder()
+    {
+        if(verify!=null || startup.Order is not (StartOrder.GameFirst or StartOrder.MultipleGames))return false;
+        ShowConnection();
+        _=InspectStartup(false,true);
+        return true;
+    }
+
+    void Connection_Click(object sender,RoutedEventArgs e)=>ShowConnection();
+    void CloseDrawer_Click(object sender,RoutedEventArgs e)=>HideConnection();
+    void Curtain_Click(object sender,MouseButtonEventArgs e)=>HideConnection();
+
+    void HideConnection()
+    {
+        if(!DrawerLayer.IsVisible)return;
+        DrawerLayer.Visibility=Visibility.Collapsed;
+        if(priorFocus is UIElement {IsVisible:true} focus)focus.Focus();
+        priorFocus=null;
+    }
+
+    void ShowConnection()
+    {
+        if(!DrawerLayer.IsVisible)priorFocus=Keyboard.FocusedElement;
+        DrawerLayer.Visibility=Visibility.Visible;
+        ConnectionContent.Children.Clear();
+        DrawerScroll.ScrollToTop();
+        void AddLine(string number,string name,out TextBlock caption,out TextBlock detail)
         {
-            var marker=Txt(number,15,teal,true);
-            marker.Width=38;
-            var dock=new DockPanel();
-            dock.Children.Add(marker);
-            dock.Children.Add(Col(Txt(title,16,ink,true),Space(detail,5)));
-            return Space(dock,6,0,0,16);
+            caption=Txt("",13,teal,true);detail=Txt("",13,muted);
+            var head=Pair(Txt(number+"   "+name,15,ink,true),caption);
+            ConnectionContent.Children.Add(Space(Col(head,Space(detail,4)),0,0,0,10));
         }
-        var status=Col(Step("01","官方启动器",launcherLine),Step("02","游戏客户端",clientLine),
-            Step("03","基础桥接",bridgeLine));
-        var buttons=new WrapPanel();
-        buttons.Children.Add(Space(launchButton,top:5,right:10));
-        buttons.Children.Add(Space(waitButton,top:5,right:10));
-        buttons.Children.Add(Space(refresh,top:5));
-        status.Children.Add(buttons);
-        Add(Panel(status));
-        Add(Space(Txt("请在官方启动器里手动启动游戏。助手只连接已有桥接。小游戏、战斗和历练会在任务开始时单独检查宿主接口。",13,muted),16));
-        Add(Space(Txt("等待期间每 2 秒检查一次，最多 3 分钟。可随时停止等待，不会关闭游戏。",13,muted),6));
-        var auto=new CheckBox {Content="空闲时每 12 秒重新检测，恢复连接后不自动重跑任务",IsChecked=options.AutoCheck};
-        auto.Click+=(_,_)=>{ options.AutoCheck=auto.IsChecked==true; SaveOptions(); };
-        Add(Space(auto,17));
+        hostGuide=Txt("",14,teal,true);
+        ConnectionContent.Children.Add(Space(Panel(hostGuide,Willow.Wash,15),0,0,0,16));
+        AddLine("01","常驻宿主 · AuraHost",out hostCaption,out hostLine);
+        AddLine("02","游戏客户端",out clientCaption,out clientLine);
+        AddLine("03","角色连接",out bridgeCaption,out bridgeLine);
+        hostButton=Click("启动常驻宿主",async ()=>
+        {
+            if(startup.Host.Identity!=null)
+            {
+                try
+                {
+                    if(!await Task.Run(hostManager.Reveal))hostError="暂时未找到宿主窗口。";
+                }
+                catch(Exception ex){hostError=ex.Message;}
+                UpdateConnectionPage();
+            }
+            else await InspectStartup(true,true);
+        });
+        launchButton=Click("打开官方启动器并等待",async ()=>await WaitForConnection(true),true);
+        waitButton=Click("等待连接",async ()=>await WaitForConnection(false));
+        checkButton=Click("重新检查",async ()=>await InspectStartup(false,true));
+        var controls=new WrapPanel();
+        foreach(var b in new[]{hostButton,launchButton,waitButton,checkButton})
+        {
+            b.Padding=new(11,8,11,8);
+            controls.Children.Add(Space(b,right:8,bottom:8));
+        }
+        ConnectionContent.Children.Add(controls);
+        ConnectionContent.Children.Add(Space(Txt("每个玩法开始前还会核对所需接口。等待最多 3 分钟，不会自动重跑任务。",13,muted),2));
+        ConnectionContent.Children.Add(Space(Divider(),9,0,0,9));
+        ConnectionContent.Children.Add(Txt("启动与退出",17,teal,true));
+        ConnectionContent.Children.Add(Space(Toggle("打开助手时启动宿主","已有配套宿主时直接复用。",options.AutoHost,
+            value=>{options.AutoHost=value;autoStartPending=value;SaveOptions();}),15));
+        ConnectionContent.Children.Add(Space(Toggle("游戏启动后自动检测","空闲时每 12 秒复查连接。",options.AutoCheck,
+            value=>{options.AutoCheck=value;SaveOptions();}),15));
+        ConnectionContent.Children.Add(Space(Toggle("退出时关闭本次启动的宿主","保留外部启动的实例，不关闭游戏。",options.CloseHost,
+            value=>{options.CloseHost=value;SaveOptions();}),15));
+        UpdateConnectionPage();
+        CloseDrawer.Focus();
+    }
+
+    void ApplyStartup(StartupInfo next)
+    {
+        if (next.Order!=startup.Order || next.Game!=startup.Game || next.Host!=startup.Host || !next.CanRun && connection!=null)
+        {
+            if(startup.Game!=null && (next.Game!=startup.Game || next.Host.Identity!=startup.Host.Identity))
+                InvalidateMaterialRefill();
+            connection=null;
+            rewardSnapshot=default;
+            foreach(var value in rewardResults.Values)value.Text="等待检查";
+            SetConnection(false,next.Guidance,next.Caption);
+            InvalidateGrowth();
+        }
+        startup=next;
         UpdateConnectionPage();
     }
 
     void UpdateConnectionPage()
     {
-        if(page!="connection" || clientLine==null || bridgeLine==null || launcherLine==null ||
-            launchButton==null || waitButton==null) return;
-        string? path=OfficialLauncher.Locate();
-        launcherLine.Text=path ?? "未找到已注册的官方启动器。请手动打开游戏后选择「等待连接」。";
-        clientLine.Text=connection?.Client ?? "正在检查游戏状态…";
-        bridgeLine.Text=connection?.Bridge ?? linkMessage;
-        bridgeLine.Foreground=ColorOf(connection?.Ready==true?teal:muted);
-        launchButton.Visibility=path!=null && connection?.CanLaunch==true ? Visibility.Visible:Visibility.Collapsed;
-        waitButton.Visibility=connection?.Ready==true ? Visibility.Collapsed:Visibility.Visible;
+        bool ready=startup.CanRun && connection?.Ready==true;
+        bool locked=busy||inspecting||closing;
+        var state=startup.Host;
+        bool hasLauncher=OfficialLauncher.Locate()!=null;
+        var guide=hostError ?? (startup.CanRun && connection!=null ? connection.Bridge :
+            startup.CanLaunch && !hasLauncher?"常驻宿主已启动。未找到官方启动器，请手动启动游戏。":startup.Guidance);
+        string caption=ready?"已连接":startup.CanRun&&connection!=null?connection.Caption:startup.Caption;
+        if(state.Caption=="正在检查")caption="正在检查启动顺序";
+        bool error=startup.Order is StartOrder.GameFirst or StartOrder.MultipleGames or StartOrder.Unknown ||
+            (!state.Compatible && !state.CanStart && state.Caption!="正在检查") ||
+            connection?.NeedsAttention==true || hostError!=null;
+        if(userLabel!=null)userLabel.Text=ready?"角色已连接":caption;
+        if(sceneLabel!=null)sceneLabel.Text=ready?"游戏 PID "+connection!.Pid:"宿主 · "+state.Caption;
+        if(homeState!=null)homeState.Text=inspecting?"正在检查启动顺序…":ready?"已连接游戏，选择任务开始":caption;
+        if(homeNote!=null)
+        {
+            homeNote.Foreground=ColorOf(error?Willow.Wine:muted);
+            homeNote.Text=guide;
+        }
+        if(homeHost!=null)
+        {
+            homeHost.Visibility=startup.CanStart?Visibility.Visible:Visibility.Collapsed;
+            homeHost.IsEnabled=!locked;
+        }
+        if(grabLauncher!=null)
+        {
+            grabLauncher.Visibility=startup.CanLaunch?Visibility.Visible:Visibility.Collapsed;
+            grabLauncher.Content=hasLauncher?"启动游戏":"等待游戏连接";
+            grabLauncher.IsEnabled=!locked;
+        }
+        if(hostLine==null)return;
+        hostGuide!.Text=error || !startup.CanRun ? guide : StartupInfo.Instructions;
+        hostGuide.Foreground=ColorOf(error?Willow.Wine:teal);
+        hostCaption!.Text=state.Caption;
+        hostLine.Text=state.Detail;
+        clientCaption!.Text=startup.Order==StartOrder.MultipleGames?"多个客户端":startup.Game==null?"等待启动":"已运行";
+        clientLine!.Text=startup.Game is { } game ? $"游戏 PID {game.Pid}"+(startup.Order==StartOrder.GameFirst?" · 启动顺序错误":""):
+            !hasLauncher?"未找到官方启动器，请按顺序手动启动。":"请在官方启动器中手动启动游戏。";
+        bridgeCaption!.Text=ready?"已连接":startup.Order==StartOrder.GameFirst?"已阻止":"待核对";
+        bridgeLine!.Text=connection?.Message ?? (startup.Order==StartOrder.GameFirst?"按正确顺序重新启动游戏后再检查角色。":"宿主运行后，还需等待游戏和角色连接。");
+        hostButton!.Content=state.Identity!=null?"打开宿主窗口":"启动常驻宿主";
+        hostButton.IsEnabled=!inspecting && (state.Identity!=null || (!locked && startup.CanStart));
+        launchButton!.Visibility=startup.CanLaunch && hasLauncher?Visibility.Visible:Visibility.Collapsed;
+        launchButton.IsEnabled=!locked && startup.CanLaunch && hasLauncher;
+        waitButton!.Visibility=(startup.CanRun||startup.CanLaunch) && !ready?Visibility.Visible:Visibility.Collapsed;
+        waitButton.IsEnabled=!locked;
+        checkButton!.IsEnabled=!locked;
     }
 
-    void DisplayStatus(GameConnection state, bool monitor)
+    async Task InspectStartup(bool start,bool refresh)
+    {
+        if(inspecting||busy||closing||verify!=null)return;
+        inspecting=true;hostError=null;
+        UpdateConnectionPage();
+        try
+        {
+            bool shouldStart=start || autoStartPending && options.AutoHost;
+            var next=await Task.Run(()=>hostManager.CheckOrder(shouldStart));
+            if(closing)return;
+            autoStartPending=options.AutoHost && next.Order==StartOrder.GameFirst && !next.Host.Compatible;
+            ApplyStartup(next);
+        }
+        catch(Exception ex)
+        {
+            hostError=ex.Message;
+            ApplyStartup(new(new("检测失败",ex.Message),StartOrder.Unknown));
+        }
+        finally
+        {
+            inspecting=false;ticks=0;
+            UpdateConnectionPage();
+            if(closing)_=Dispatcher.BeginInvoke(Close);
+        }
+        if(refresh&&!closing)await Run("status",quiet:true);
+    }
+
+    void DisplayStatus(GameConnection state,bool monitor)
     {
         var old=connection;
+        if(state.Ready && (!startup.CanRun || state.Pid!=startup.Game?.Pid.ToString()))
+            state=new("", "", "target_changed",false,"游戏实例已变化，请重新检查连接。");
         connection=state;
-        string message=state.Ready ? state.Client+"  ·  桥接已就绪" : state.Message;
+        string message=state.Ready?state.Client+"  ·  基础连接已就绪":state.Message;
         SetConnection(state.Ready,message,state.Caption);
+        if(!state.Ready || old?.Ready==true && old.Pid!=state.Pid)InvalidateGrowth();
         UpdateConnectionPage();
-        if (monitor && old!=null && (old.Ready!=state.Ready || state.Ready && old.Pid!=state.Pid))
-            Log("游戏连接",state.Ready ? message : "连接中断  ·  "+message);
+        if(monitor && old!=null && (old.Ready!=state.Ready || state.Ready&&old.Pid!=state.Pid))
+            Log("游戏连接",state.Ready?message:"连接中断  ·  "+message);
         ticks=0;
     }
 
     async Task WaitForConnection(bool open)
     {
-        if (busy || closing) return;
+        if (busy || closing || inspecting || verify!=null)return;
         stopping=false;
         current="游戏连接";
         using var cancel=new CancellationTokenSource();
@@ -81,21 +237,35 @@ public partial class MainWindow
         SetBusy(true,true);
         Stop.Content="停止等待";
         Job.Text="正在等待游戏连接";
-        Hint.Text="正在检查游戏和本机桥接…";
+        Hint.Text="正在检查宿主与启动顺序…";
+        UpdateChrome();
         try
         {
+            async Task<GameConnection> Read()
+            {
+                var next=await Task.Run(()=>hostManager.CheckOrder());
+                cancel.Token.ThrowIfCancellationRequested();
+                ApplyStartup(next);
+                if(next.CanLaunch)return new("","","target_not_running",false,next.Guidance);
+                if(!next.CanRun)throw new InvalidOperationException(next.Guidance);
+                var status=GameConnection.Parse(await worker.Request("status"));
+                if(status.Ready && status.Pid!=next.Game?.Pid.ToString())throw new InvalidOperationException("游戏进程已变化。");
+                // Never reopen a launcher because an already running client has not initialized.
+                return status.CanLaunch?new(next.Game!.Value.Pid.ToString(),"","waiting",false,"正在等待游戏初始化。"):status;
+            }
             void Launch()
             {
+                if(!hostManager.CheckOrder().CanLaunch)throw new InvalidOperationException("状态已变化，请重新检查宿主与游戏。");
                 OfficialLauncher.Open();
                 Log(current,"已请求打开官方启动器，请在启动器中启动游戏。");
             }
-            var state=await GameConnection.WaitAsync(
-                async ()=>GameConnection.Parse(await worker.Request("status")),
-                next=>{ DisplayStatus(next,false); Hint.Text=next.Bridge; },
-                open ? Launch : null, cancel.Token, TimeSpan.FromSeconds(2));
-            Job.Text=state.Ready?"游戏已连接":"连接需要处理";
-            Hint.Text=state.Ready?state.Bridge:state.Message;
-            Log(current,linkMessage);
+            var result=await GameConnection.WaitAsync(Read,next=>{
+                if(!next.CanLaunch)DisplayStatus(next,false);
+                Hint.Text=next.CanLaunch?next.Message:next.Bridge;
+            },open?Launch:null,cancel.Token,TimeSpan.FromSeconds(2));
+            Job.Text=result.Ready?"游戏已连接":"连接需要处理";
+            Hint.Text=result.Ready?result.Bridge:result.Message;
+            Log(current,Hint.Text);
         }
         catch(OperationCanceledException)
         {
@@ -105,14 +275,10 @@ public partial class MainWindow
         }
         catch(Exception ex)
         {
+            connection=null;
             Job.Text="未完成连接";
-            Hint.Text=ex.Message;
-            if(!worker.Ready)
-            {
-                connection=null;
-                SetConnection(false,ex.Message,"检查失败");
-                UpdateConnectionPage();
-            }
+            Hint.Text=hostError=ex.Message;
+            SetConnection(false,ex.Message,"连接需要处理");
             Log(current,ex.Message);
         }
         finally
@@ -121,7 +287,7 @@ public partial class MainWindow
             Hint.ToolTip=Hint.Text;
             SetBusy(false,false);
             ticks=0;
-            if(closing) _=Dispatcher.BeginInvoke(Close);
+            if(closing)_=Dispatcher.BeginInvoke(Close);
         }
     }
 }

@@ -77,7 +77,7 @@ return page.hud and 'world' or 'wait'
 
 def collect(run, budget, reserve, limit, difficulty):
     from ..daily_preparation import run_training
-    from .resources import ENERGY, _session, _world
+    from .resources import ENERGY, _session, _world, training_events
 
     tier = case.DEFAULT_TIER if difficulty is None else difficulty
     check(type(tier) is int and 1 <= tier <= len(training.TIERS), "重案回顾难度无效")
@@ -101,7 +101,8 @@ def collect(run, budget, reserve, limit, difficulty):
         previous = run.current.stock[ITEM]
         with _session(run.config, run.reader) as session:
             result = run_training(session, category=case.CATEGORY, stage=case.PAID_STAGE,
-                                  difficulty=tier, target=1, reserve_energy=reserve)
+                                  difficulty=tier, target=1, reserve_energy=reserve,
+                                  **training_events(run, case.PAID_STAGE))
         last = result["last"]
         if not result["copies"]:
             check(result["reason"] in ("weekly_limit", "insufficient_energy")

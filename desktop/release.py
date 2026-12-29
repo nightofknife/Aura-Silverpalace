@@ -26,11 +26,10 @@ VERSION = ElementTree.parse(APP/"SilverCity.csproj").findtext("./PropertyGroup/V
 NAME = f"白银之城助手-{VERSION}-win64"
 DEST = BUILD/NAME
 HOST_NAME = "AuraHost.exe"
-
-
+HOST_SHA256 = "46b9b3f83f922f5e0181cdc72276bf5230e0c3e861cbd8aba65d4a3d47a53f7e"
 PLAN_FILES = ("config.yaml", "tasks/coffee_workshop.yaml", "tasks/red_vine.yaml", "tasks/daily_rewards.yaml",
               "tasks/start_game.yaml", "tasks/close_game.yaml",
-              "tasks/collect_materials.yaml",
+              "tasks/collect_materials.yaml", "tasks/growth_plan.yaml", "tasks/growth_resources.yaml",
               "src/services/red_vine/red_vine_joint.npz")
 
 
@@ -45,10 +44,12 @@ def host_source(path=None):
 
 
 def maps():
+    from desktop.route_map import base_map
     sys.path.insert(0, str(PLAN/"reproduction/python"))
     from export_chest_atlas import terrain
     folder = DEST/"地图"
     folder.mkdir(exist_ok=True)
+    (folder/"主城路网.json").write_text(atlas.encode(base_map()), encoding="utf8")
     template = (PLAN/"map-viewer/src/chest-atlas.html").read_text("utf8")
     if (PLAN/"map-viewer/dist/pc/index.html").exists():
         background = terrain()
@@ -122,6 +123,7 @@ def navigation_sources():
         data / "motion/parsed": ("characters.json", "camera-assist.json", "curves.json"),
         data / "pc-evidence": ("pc-motion-evidence.json", "pc-velocity-curves.json.gz"),
         PLAN / "data/traffic": ("sp_ow_main.npz",),
+        PLAN / "data/hunt-atlas": ("alert.json", "clusters.json"),
         PLAN / "data/terrain": (revision + ".json.gz",),
         PLAN / "data/collection-atlas": ("coordinates.json", f"materials-{revision}.npz"),
         DEFAULT_PC_NAVIGATION: (

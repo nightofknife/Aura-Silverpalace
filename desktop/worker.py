@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 import json
 from pathlib import Path
 import sys
@@ -25,7 +26,7 @@ from plans.silver_city.src.services.red_vine.env import RoundEnv
 from plans.silver_city.src.services.red_vine.joint import JointPolicy
 from plans.silver_city.src.services.red_vine.modes import RedVineTask
 from tools.red_vine_native.runtime import runtime
-from desktop import atlas, materials, training
+from desktop import atlas, growth, materials, route_map, training
 
 BUNDLE = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 ROOT = Path(sys.executable).resolve().parents[1] if getattr(sys, "frozen", False) else Path.cwd()
@@ -54,6 +55,9 @@ TASKS = {"coffee": "coffee_workshop", "vine": "red_vine", "rewards": "daily_rewa
          "materials": "collect_materials"}
 
 
+growth_session = growth.Session()
+
+
 def config():
     return resolve_runtime_config(yaml.safe_load((PLAN / "config.yaml").read_text("utf8")))
 
@@ -62,6 +66,9 @@ def check_input(command, args, confirmed=False):
     """Use the plan's real enums, limits and defaults, even for direct pipe clients."""
     if command in ("training", "combat"):
         return training.validate(command, args, confirmed)
+    if command == "growth":
+        plan = yaml.safe_load((PLAN / "tasks/growth_plan.yaml").read_text("utf8"))
+        return growth.validate(args, {f["name"]: f for f in plan["meta"]["inputs"]}, confirmed)
     if command not in TASKS:
         if args or command not in {"status", "pose", "resume", "check", *atlas.NAMES}:
             raise ValueError("无法识别的请求。")
@@ -138,11 +145,56 @@ def self_check():
             raise ValueError("地图数据不完整。")
     training.verify()
     anchors = materials.verify()
+    from plans.silver_city.src.services import hunt_alert, hunt_status
+    from plans.silver_city.src.services.growth import skill_ui, hunting, entrance
+    check_input("growth", dict(mode="plan", inspection="0"*32, goals="1501=20", skills="1501=auto"))
+    if not hunt_status.catalog() or not hunt_alert._index() or not (PLAN / "tasks/growth_resources.yaml").is_file():
+        raise ValueError("养成补料数据不完整。")
+    layer = json.loads((ROOT / "地图/主城路网.json").read_bytes())
+    if (layer.get("map_id") != route_map.MAP or layer.get("revision") != route_map.revision()
+            or not layer.get("roads") or layer.get("points") != route_map.map_points()):
+        raise ValueError("采集路网与地图版本不匹配。")
     return dict(message="本地资源检查通过。各玩法将在任务开始时核对连接。", model=model.version,
-                choices=len(choices), stages=sorted(ROOMS), training=training.catalog(), material_anchors=anchors)
+                choices=len(choices), stages=sorted(ROOMS), training=training.catalog(), material_anchors=anchors,
+                growth=True, roads=len(layer["roads"]))
+
+
+class Responses:
+    """Correlate progress and exactly one terminal reply on the request thread."""
+    def __init__(self, req):
+        self.id = req.get("run_id")
+        self.task = req["command"]
+        self.seq = 0
+        self.claims = self.rounds = self.stamina = 0
+        self.may_have_submitted = False
+
+    def stamp(self, payload):
+        if self.id is not None:
+            phase = payload.get("phase")
+            if self.task == "training" and phase in ("reward", "paid", "settled"):
+                self.may_have_submitted = phase != "settled"
+            elif self.task == "growth" and phase in ("supply", "upgrade", "verified"):
+                self.may_have_submitted = phase != "verified"
+            if self.task == "coffee" and phase == "round":
+                self.rounds += 1
+                self.claims += int(payload.get("claimed") is True)
+                self.stamina += payload["stamina_cost"]
+                payload.update(rounds=self.rounds, claims=self.claims, stamina_spent=self.stamina)
+            if self.task == "vine" and phase == "claim_confirmed":
+                self.claims += 1
+                self.stamina += payload["stamina_cost"]
+                payload.update(claims=self.claims, stamina_spent=self.stamina)
+            self.seq += 1
+            payload.update(run_id=self.id, seq=self.seq, task=self.task)
+
+
+_responses = ContextVar("desktop_responses", default=None)
 
 
 def send(kind, **payload):
+    stream = _responses.get()
+    if stream is not None:
+        stream.stamp(payload)
     line = json.dumps(dict(type=kind, **payload), ensure_ascii=False, allow_nan=False)
     print(line, flush=True)
 
@@ -150,12 +202,14 @@ def send(kind, **payload):
 class Coffee(Workshop):
     """Report stage transitions without interrupting time-sensitive keyboard actions."""
     def start_round(self, menu, expected_mode=None):
-        send("progress", message="正在开始营业")
+        send("progress", phase="start_round", message="正在开始营业")
         return super().start_round(menu, expected_mode)
 
     def run(self, *args, **kwargs):
         result = super().run(*args, **kwargs)
-        send("progress", message=f"营业结束  ·  {result['matched']} 单  ·  {result['score']} 分"
+        send("progress", phase="round", matched=result["matched"], score=result["score"],
+             claimed=result.get("claimed") is True, stamina_cost=result["stamina_cost"],
+             message=f"营业结束  ·  {result['matched']} 单  ·  {result['score']} 分"
              + ("  ·  已领奖" if result.get("claimed") else ""))
         return result
 
@@ -173,15 +227,35 @@ def vine_event(row):
     event = row.get("event")
     rid = row.get("round_id", 0)
     if event in VINE_TRAVEL:
-        send("progress", message=VINE_TRAVEL[event])
+        send("progress", phase=event, message=VINE_TRAVEL[event])
     elif event == "round":
-        send("progress", message=f"第 {rid//100} 关  ·  第 {rid%100} 轮" + ("通过" if row["won"] else "未通过"))
+        send("progress", phase=event, round_id=rid, won=row["won"],
+             message=f"第 {rid//100} 关  ·  第 {rid%100} 轮" + ("通过" if row["won"] else "未通过"))
     elif event == "claim_confirmed":
-        send("progress", message=f"领取 {row['copies']} 份奖励  ·  消耗 {row['stamina_cost']} 点空闲行程")
+        send("progress", phase=event, copies=row["copies"], stamina_cost=row["stamina_cost"],
+             message=f"领取 {row['copies']} 份奖励  ·  消耗 {row['stamina_cost']} 点空闲行程")
     elif event == "retry":
-        send("progress", message=f"重新挑战第 {row['level']} 关  ·  第 {row['retries']} 次续打")
+        send("progress", phase="retry", retries=row["retries"], message=f"重新挑战第 {row['level']} 关  ·  第 {row['retries']} 次续打")
     elif event == "opponent":
-        send("progress", message=f"本轮目标 {row['target']} 分")
+        send("progress", phase="opponent", score_target=row["target"], message=f"本轮目标 {row['target']} 分")
+
+
+def check_order(req):
+    """Recheck the launcher snapshot after the worker's potentially slow startup."""
+    game, host = req.get("game_pid"), req.get("host_pid")
+    if game is None and host is None and not req.get("run_id") and req.get("command") != "growth":
+        return  # older desktop versions and local adapters
+    import psutil
+    notice = "请先启动常驻宿主，再启动游戏。若游戏先开，请退出游戏后按顺序重启。"
+    if not all(type(pid) is int and pid > 0 for pid in (game, host)):
+        raise ValueError(notice)
+    try:
+        client, service = psutil.Process(game), psutil.Process(host)
+        if (client.name().lower() != "silverpalaceclient-win64-shipping.exe"
+                or service.name().lower() != "aurahost.exe" or service.create_time() >= client.create_time()):
+            raise ValueError(notice)
+    except psutil.Error as exc:
+        raise ValueError("游戏或宿主已变化。"+notice) from exc
 
 
 def _bound_process(req, key):
@@ -214,6 +288,14 @@ def _game_task(req):
     return game_lifecycle.close_game(config(), expected=game, progress=report)
 
 
+def requires_review(req):
+    if not req.get("run_id"):
+        return False
+    stream = _responses.get()
+    return (stream is not None and stream.may_have_submitted
+            and (req.get("confirmed") is True or req["command"] == "rewards"))
+
+
 def execute(req, *, material_run=None):
     command = req["command"]
     args = check_input(command, req.get("args", {}), req.get("confirmed"))
@@ -221,9 +303,12 @@ def execute(req, *, material_run=None):
         return self_check()
     if command in GAME_TASKS:
         return _game_task(req)
+    if command != "status":
+        check_order(req)
     if command in ("combat", "training"):
         # The bound public host verifies the target. No legacy status gate.
-        return training.execute(command, config(), None, args, lambda msg: send("progress", message=msg))
+        return training.execute(command, config(), req.get("game_pid"), args,
+                                lambda event: send("progress", **training.snapshot(event)))
     # Both minigames validate their own public host session.
     state = None if command in ("coffee", "vine", "resume") else probe()
     if command == "status":
@@ -231,9 +316,15 @@ def execute(req, *, material_run=None):
     if state is not None and not state["connected"]:
         raise RuntimeError(state["message"])
     pid = state["pid"] if state is not None else None
+    if pid is not None and req.get("game_pid") not in (None, pid):
+        raise RuntimeError("游戏进程已变化，请重新检查连接。")
+    if command == "growth":
+        return growth_session.execute(config(), pid, args, send)
     if command == "materials":
         return (material_run or materials.Run(send)).execute(config(), pid, args)
     if command == "rewards":
+        if (stream := _responses.get()) is not None:
+            stream.may_have_submitted = not args["preview"]
         return daily_rewards.run_rewards(config(), **args, pid=pid,
                                          progress=lambda msg: send("progress", message=msg))
     if command == "pose":
@@ -253,6 +344,8 @@ def execute(req, *, material_run=None):
         raise RuntimeError("游戏进程已变化，请重新检查连接。")
     if target.is_minimized() or target.is_foreground():
         raise RuntimeError("请让游戏保持失焦且未最小化。")
+    if command in ("coffee", "vine") and (stream := _responses.get()) is not None:
+        stream.may_have_submitted = req.get("confirmed") is True
     if command == "coffee":
         if cfg.input.windows.get("background_keyboard") is not True:
             raise RuntimeError("后台按键未启用。")
@@ -276,7 +369,7 @@ def execute(req, *, material_run=None):
 
 
 def run_one(req, stop):
-    gathering = materials.Run(send) if req.get("command") == "materials" else None
+    gathering = materials.Run(send, map_enabled=bool(req.get("run_id"))) if req.get("command") == "materials" else None
     try:
         with OperationScope(cancel_check=stop.is_set).activate():
             if gathering:
@@ -289,6 +382,9 @@ def run_one(req, stop):
     except asyncio.CancelledError:
         if req["command"] in GAME_TASKS:
             return "stopped", dict(message="已停止等待，已发出的启动或退出请求不会撤销。")
+        if requires_review(req):
+            return "stopped", dict(needs_review=True,
+                                   message="操作已停止。请核对最后一笔消耗与游戏当前页面后，再开始新任务。")
         if gathering:
             return "stopped", gathering.interrupted("已停止，请核对最近一次入包情况。")
         return "stopped", dict(message="已停止。请核对游戏当前页面及结算状态。")
@@ -297,6 +393,8 @@ def run_one(req, stop):
         message = REASONS.get(code, str(e) or code)
         detail = getattr(e, "detail", {})
         extra = {}
+        if requires_review(req):
+            extra["needs_review"] = True
         if gathering:
             stops = {"movement_interrupted": "采集已停止，请核对最近一次入包情况。",
                      "bridge_foreground_conflict": "游戏未保持后台，采集已停止。请核对缺口后手动继续。",
@@ -318,10 +416,13 @@ def run_one(req, stop):
         if req.get("command") == "training" and isinstance(detail, dict):
             current = detail.get("daily_preparation", {})
             if current.get("claimed"):
+                extra["needs_review"] = True
                 message = f"本场已领取 {current['multiplier']} 份，请先核对结算页。{message}"
             elif "claim_submitted" in current:
+                extra["needs_review"] = True
                 message = "本场领取结果未确认，请先检查精力和待领奖励，勿重复领取。"
             if prior := detail.get("training_progress"):
+                extra["training"] = prior
                 message += f"  此前已结算 {prior['copies']}/{prior['target']} 份。"
         return "error", dict(code=code, message=message, detail=traceback.format_exc(limit=8), **extra)
 
@@ -333,24 +434,34 @@ def serve():
 
     def work(req):
         nonlocal active
-        kind, payload = run_one(req, stop)
-        with lock:
-            active = None
-            send(kind, **payload)
+        token = _responses.set(Responses(req))
+        try:
+            kind, payload = run_one(req, stop)
+            with lock:
+                active = None
+                try:
+                    send(kind, **payload)
+                except (TypeError, ValueError):
+                    send("error", needs_review=True, message="结果格式异常，请核对已执行操作，不要重复提交。")
+        finally:
+            _responses.reset(token)
 
-    send("ready", stages=sorted(ROOMS), training=training.catalog(), capabilities=["game_lifecycle"])
+    send("ready", stages=sorted(ROOMS), training=training.catalog(),
+         capabilities=["run_id", "training", "growth", "map", "host_order", "game_lifecycle"])
     try:
         for line in sys.stdin:
             req = json.loads(line)
             with lock:
                 if req["command"] == "stop":
-                    stop.set()
+                    if active is not None and req.get("run_id") in (None, active_id):
+                        stop.set()
                 elif active is None:
+                    active_id = req.get("run_id")
                     stop.clear()
                     active = threading.Thread(target=work, args=(req,), daemon=False)
                     active.start()
                 else:
-                    send("busy", message="已有操作正在进行。")
+                    send("busy", message="已有操作正在进行。", run_id=req.get("run_id"), seq=1)
     finally:
         # Parent exit/pipe EOF requests the same cooperative stop as the stop button.
         stop.set()

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 from time import monotonic, sleep
 
+from ..runtime_paths import cache_dir
 from .planner import next_step, plan, simulate, validate
 from . import reviews, skills as skill_plan, skill_reader
 from .coins import validate_funding
@@ -14,7 +15,7 @@ from .resources import _world, supply_options
 from .supply_flow import AutoSupply, Limits
 from .ui import CharacterUI
 
-DEFAULT_DIR = Path(__file__).resolve().parents[3] / "data/cache/growth"
+DEFAULT_DIR = cache_dir("growth")
 MODES = ("inspect", "plan", "save", "preview", "execute", "reconcile")
 
 
@@ -146,7 +147,8 @@ def _enter_character(reader, with_skills):
 
 def run(reader, mode, goals, *, directory=DEFAULT_DIR, notify=None, config=None, max_coins=0,
         max_stamina=0, coin_source="auto", auto_supply=False, max_energy=0, reserve_energy=0,
-        max_hunts=12, claim_rewards=False, on_supply=None, skills="", max_reviews=0):
+        max_hunts=12, claim_rewards=False, on_supply=None, skills="", max_reviews=0,
+        on_snapshot=None, on_report=None, on_resource=None):
     check(mode in MODES, "未知养成模式")
     validate_funding(max_stamina, coin_source)
     check(type(max_coins) is int and 0 <= max_coins < 2**31, "古董币预算无效")
@@ -167,6 +169,10 @@ def run(reader, mode, goals, *, directory=DEFAULT_DIR, notify=None, config=None,
         if ids - cat.skills.keys():
             skill_reader.load(reader, sorted(ids - cat.skills.keys()))
             state = reader.snapshot()
+    if on_snapshot:
+        # Verify the current account and the approved plan before changing
+        # either the store (including reconciliation) or the game.
+        on_snapshot(state, store.data["pending"])
     if mode == "inspect":
         check(not goals and not skills, "查询账号时请勿传入养成目标")
         roles = []
@@ -215,12 +221,18 @@ def run(reader, mode, goals, *, directory=DEFAULT_DIR, notify=None, config=None,
             report.update(supplies=flow.history, purchases=flow.purchases, next_supply=request,
                           limits=asdict(limits), coins_spent=flow.coins, stamina_spent=flow.stamina,
                           energy_spent=flow.energy, hunts_completed=flow.hunts, reviews_completed=flow.reviews)
+        if on_report:
+            immediate = None
+            if flow:
+                immediate = request if mode == "execute" else flow.choose(goals, state, cat, skill_goals=skill_goals)
+            on_report(report, immediate)
+        if flow:
             if mode == "execute" and request:
                 return_to_world(reader, ui)
                 ui = None
                 if on_supply:
                     on_supply(request)
-                state = flow.execute(config, reader, state, request, store)
+                state = flow.execute(config, reader, state, request, store, on_resource=on_resource)
                 continue
         elif mode == "execute" and not queue and coins < max_coins:
             from ..shop_exchange import COIN, run_shop_exchange
@@ -230,6 +242,8 @@ def run(reader, mode, goals, *, directory=DEFAULT_DIR, notify=None, config=None,
             return_to_world(reader, ui)
             ui = None
             check(reader.snapshot() == state, "购买前库存发生变化，请重新规划")
+            if on_report and on_supply:
+                on_supply(dict(source="shop_exchange", params=dict(targets=targets)))
             result = run_shop_exchange(config, targets, preview=False, reader=reader,
                                        budget={COIN: max_coins-coins}, max_stamina=max_stamina-stamina,
                                        coin_source=coin_source)

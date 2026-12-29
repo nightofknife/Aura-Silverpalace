@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
+using System.Windows.Automation;
 
 namespace Aura.SilverCity;
 
@@ -14,29 +14,32 @@ public partial class MainWindow
     static readonly string[] Stages = ["第 1 关    入门指南","第 2 关    小杯、中杯、大杯？","第 3 关    奶与咖的交织",
         "第 4 关    苦中亦有甜","第 5 关    大胆的新尝试","第 6 关    一点小小的挑战","第 7 关    理论与实践"];
 
+    Action? updateGameEstimate;
+
     void Game(bool coffee)
     {
         PageTitle(coffee ? "咖啡工坊" : "红藤秘弈",coffee ?
-            "从大世界或选关页启动，结束后返回大世界。游戏需失焦且未最小化。" :
-            "从大世界自动传送并互动，或从活动页启动。对局结束后返回大世界。游戏需失焦且未最小化。");
+            "从大世界或选关页启动，结束后返回大世界。" :
+            "从大世界或活动页启动，结束后返回大世界。");
         var titles=coffee?CoffeeModes:VineModes;
         var mode=selectedMode[coffee];
         var tabs = new Grid();
         var tabButtons = new List<Button>();
         var form=Col();
         var hint=Txt("",13,muted);
+        var overview=Col();
         var error=Txt("",13,"#A03F32");
         var start=Command("开始任务",async ()=>
         {
             error.Text="";
+            if(ExplainInvalidOrder())return;
             try
             {
                 var args = ReadParameters();
                 var command = coffee ? "coffee" : mode==3 ? "resume":"vine";
                 string? cost=ConfirmText(command,args);
-                if (cost!=null && MessageBox.Show(this,cost+"\n\n确定开始本次任务？","确认消耗空闲行程",
-                    MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
-                await Run(command,args,cost!=null);
+                var approval=cost==null?null:ConfirmTask(cost+"\n\n确定开始本次任务？","确认消耗空闲行程");
+                if(cost==null || approval!=null)await Run(command,args,approved:approval);
             }
             catch (ArgumentException ex) {error.Text=ex.Message;}
         },true);
@@ -51,12 +54,46 @@ public partial class MainWindow
             tabButtons.Add(tab);
         }
         Add(tabs);
-        var body=Col(form,Space(error,4),Space(Pair(Space(hint,right:15),start),10));
-        Add(Space(Panel(body,padding:24),16));
-        Add(Space(Txt(coffee?"刷任务会在每次开始前核对费用。若无法确认结算，任务会停止。":
-            "自动续打只处理本次任务中已确认的失败局。遇到已有存档时，请使用「继续存档」。",13,muted),17));
+        var instructions=Info((coffee?"刷任务会在每次开始前核对费用，无法确认结算时停止。":
+            "自动续打只处理本次任务中已确认的失败局。已有存档请使用「继续存档」。")+
+            "请让游戏窗口保持失焦且未最小化。");
+        var body=Col(form,Space(error,4),Space(instructions,22));
+        var estimate=new DockPanel{MinHeight=305};
+        DockPanel.SetDock(start,Dock.Bottom);
+        estimate.Children.Add(Space(start,20));
+        estimate.Children.Add(Col(SprigHeading("本次安排"),Space(overview,21),Space(hint,20)));
+        Add(Space(Split(Panel(body),Panel(estimate,Willow.Wash),breakpoint:848),16));
         Draw();
-
+        void RefreshEstimate()
+        {
+            overview.Children.Clear();
+            error.Text="";
+            start.IsEnabled=!busy;
+            try
+            {
+                var a=ReadParameters();
+                int times=a.TryGetValue("times",out var n)?(int)n:0;
+                bool peak=coffee && mode==2;
+                string count=times==0?"不限次数":$"{times} 次";
+                bool paid=ConfirmText(coffee?"coffee":"vine",a)!=null;
+                string amount=!paid?"跳过奖励":peak?"最多 100 点":coffee?"按实际费用":
+                    times==0?$"每次 {5*(int)a["copies"]} 点":$"最多 {(long)times*5*(int)a["copies"]} 点";
+                overview.Children.Add(Txt(amount,amount.Length>10?19:25,teal,true));
+                overview.Children.Add(CaptionValue("空闲行程",paid?"领奖时消耗":"不消耗"));
+                if(a.TryGetValue("stage",out var stage))overview.Children.Add(CaptionValue("关卡",stage.ToString()!));
+                if(a.ContainsKey("times"))overview.Children.Add(CaptionValue("计划领取",count));
+                if(a.TryGetValue("copies",out var copies))overview.Children.Add(CaptionValue("每次领取",copies+" 份"));
+                if(peak)overview.Children.Add(CaptionValue("本局目标",a["metric"]+"  "+a["target"]));
+                if(!coffee && mode!=3)overview.Children.Add(CaptionValue("自动续打",a["auto_retry"] is true?"开启":"关闭"));
+                if(!coffee && mode==3)overview.Children.Add(CaptionValue("继续存档","一局"));
+                hint.Text=paid?times==0&&!peak?"持续进行，直到行程不足或手动停止。开始前会再次确认。":
+                    "开始前将再次核对本次消耗。":"本次任务不领取额外奖励。";
+            }
+            catch(ArgumentException e)
+            {
+                error.Text=e.Message;hint.Text="请检查任务参数。";start.IsEnabled=false;
+            }
+        }
         void Draw()
         {
             readers.Clear();
@@ -66,8 +103,8 @@ public partial class MainWindow
             {
                 bool chosen=i==mode;
                 tabButtons[i].Foreground=ColorOf(chosen?teal:muted);
-                tabButtons[i].Background=ColorOf(chosen?"#DEEFE9":"#FFFFFF");
-                tabButtons[i].BorderBrush=ColorOf(chosen?"#5C9A8D":"#DCE5E2");
+                tabButtons[i].Background=ColorOf(chosen?Willow.Selected:Willow.Paper);
+                tabButtons[i].BorderBrush=ColorOf(chosen?Willow.Gold:Willow.Rule);
                 tabButtons[i].FontWeight=chosen?FontWeights.Bold:FontWeights.Normal;
             }
             string summary=coffee?mode switch {
@@ -80,18 +117,19 @@ public partial class MainWindow
                 2=>"打满指定关卡后按份数领奖。未打满的对局不扣费，也不占领奖次数。",
                 _=>"从大世界、活动页或存档对应的选关页继续一局，跳过奖励。没有存档时停止。"
             };
-            form.Children.Add(Txt(titles[mode],18,ink,true));
+            form.Children.Add(SprigHeading(titles[mode]));
             form.Children.Add(Space(Txt(summary,14,muted),8,0,0,19));
             bool spend = coffee ? mode==1 : mode==2;
-            hint.Text=spend?"领奖将消耗空闲行程，开始前需要确认。":"本次跳过奖励，不消耗空闲行程。";
             start.Content = !coffee && mode==3 ? "继续存档" : "开始任务";
-            if(!coffee && mode==3) return;
+            updateGameEstimate=RefreshEstimate;
+            if(!coffee && mode==3){RefreshEstimate();return;}
             readers["mode"]=()=>titles[mode];
             string storeKey(string key)=>$"{coffee}-{mode}-{key}";
             void Field(string name,FrameworkElement editor,string tip)
             {
                 var label=Txt(name,14,ink,true);label.Width=101;
-                editor.Width=196;
+                editor.Width=198;
+                AutomationProperties.SetName(editor,name);
                 var detail=Space(Txt(tip,13,muted),left:16);
                 var row=new DockPanel();
                 row.Children.Add(label);row.Children.Add(editor);row.Children.Add(detail);
@@ -102,7 +140,7 @@ public partial class MainWindow
                 var c = new ComboBox { ItemsSource=values };
                 int index=inputs.TryGetValue(storeKey(key),out var old)?Array.IndexOf(values,old):0;
                 c.SelectedIndex=Math.Max(0,index);
-                c.SelectionChanged+=(_,_)=>{if(c.SelectedIndex>=0)inputs[storeKey(key)]=values[c.SelectedIndex];};
+                c.SelectionChanged+=(_,_)=>{if(c.SelectedIndex>=0)inputs[storeKey(key)]=values[c.SelectedIndex];RefreshEstimate();};
                 readers[key]=()=>convert==null ? values[c.SelectedIndex]:convert(c.SelectedIndex);
                 Field(title,c,tip);
                 return c;
@@ -110,12 +148,11 @@ public partial class MainWindow
             void Number(string key,string title,int initial,int min,int max,string tip)
             {
                 var t=new TextBox {Text=inputs.GetValueOrDefault(storeKey(key),initial.ToString())};
-                t.TextChanged+=(_,_)=>inputs[storeKey(key)]=t.Text;
+                t.TextChanged+=(_,_)=>{inputs[storeKey(key)]=t.Text;RefreshEstimate();};
                 readers[key]=()=>
                 {
                     if(!int.TryParse(t.Text.Trim(),out int value)||value<min||value>max)
                     {
-                        t.Focus();
                         throw new ArgumentException(max==int.MaxValue?$"{title}须为不小于 {min} 的整数。":$"{title}须为 {min} 至 {max} 之间的整数。");
                     }
                     return value;
@@ -135,19 +172,19 @@ public partial class MainWindow
             {
                 Choose("metric","目标类型",["单量","分数"],"以本局成绩为准，不跨局累加。");
                 Number("target","目标值",100,1,int.MaxValue,"目标过低可能导致营业失败。");
-                var settle=Choose("settlement","达标结算",["退出","领取"],"领取时按页面满选份数结算。");
-                void Changed()=>hint.Text=settle.SelectedIndex==1?"领取最多消耗 100 点空闲行程。":"达标后退出，跳过奖励。";
-                settle.SelectionChanged+=(_,_)=>Changed();Changed();
+                Choose("settlement","达标结算",["退出","领取"],"领取时按页面满选份数结算。");
             }
             if(!coffee)
             {
                 if(spend)Number("copies","每局份数",1,1,100,"每份消耗 5 点空闲行程。");
-                var check=new CheckBox {Content="自动续打", IsChecked=inputs.GetValueOrDefault(storeKey("auto_retry"))=="True"};
-                check.Click+=(_,_)=>inputs[storeKey("auto_retry")]=check.IsChecked.ToString()!;
+                var check=Toggle("自动续打","未打满时从本关第一轮重开，不限重试次数。",
+                    inputs.GetValueOrDefault(storeKey("auto_retry"))=="True",v=>{
+                        inputs[storeKey("auto_retry")]=v.ToString();RefreshEstimate();
+                    });
                 readers["auto_retry"]=()=>check.IsChecked==true;
                 form.Children.Add(Space(check,11,0,0,5));
-                form.Children.Add(Space(Txt("未打满时从本关第一轮重开，不限重试次数。",13,muted),3,24,0,8));
             }
+            RefreshEstimate();
         }
     }
 

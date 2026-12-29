@@ -3,10 +3,10 @@ from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
 import json
-from pathlib import Path
 import re
 from time import monotonic, sleep
 
+from .runtime_paths import cache_dir
 from .growth.reader import Reader, check
 from .growth.skills import BASE_BOOKS, SKILL_BOOKS
 
@@ -14,7 +14,7 @@ from .growth.skills import BASE_BOOKS, SKILL_BOOKS
 MONSTER_MATERIALS = {14000000 + tier * 10000 + kind for tier in range(2, 6) for kind in range(1, 6)}
 MATERIALS = MONSTER_MATERIALS | SKILL_BOOKS
 PRODUCTS = {item for item in MONSTER_MATERIALS if item >= 14030000} | (SKILL_BOOKS - BASE_BOOKS)
-DEFAULT_DIR = Path(__file__).resolve().parents[2] / "data/cache/synthesize_materials"
+DEFAULT_DIR = cache_dir("synthesize_materials")
 
 
 def recipe_id(product):

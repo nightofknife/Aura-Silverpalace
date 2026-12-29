@@ -39,13 +39,16 @@ sealed class WorkerClient : IDisposable
     Task<string>? errors;
     bool stopRequested;
     bool dispatched;
-    bool gameTasks;
+    bool pending;
+    string? requestId;
+    HashSet<string> capabilities=[];
     static readonly Encoding Utf8 = new UTF8Encoding(false);
     public Action<string,JsonElement>? Progress;
     public int[] Stages { get; private set; } = [];
     public TrainingCatalog? Training { get; private set; }
     public Action? CatalogReady;
     public bool Ready { get; private set; }
+    public bool Supports(string capability)=>Ready&&capabilities.Contains(capability);
 
     async Task<JsonElement> ReadAsync()
     {
@@ -76,28 +79,46 @@ sealed class WorkerClient : IDisposable
         if (hello.Text("type") != "ready") throw new IOException("后台程序版本不匹配。");
         Stages = hello.GetProperty("stages").Deserialize<int[]>()!;
         Training = TrainingCatalog.Parse(hello.GetProperty("training"));
-        gameTasks=hello.TryGetProperty("capabilities",out var list) &&
-                  list.EnumerateArray().Any(v=>v.GetString()=="game_lifecycle");
+        capabilities=hello.Field("capabilities") is {ValueKind:JsonValueKind.Array} list
+            ? list.EnumerateArray().Select(v=>v.ToString()).ToHashSet() : [];
         Ready = true;
         CatalogReady?.Invoke();
     }
 
+    public Task Initialize()=>ConnectAsync();
+
     public async Task<JsonElement> Request(string command, object? args = null, bool confirmed = false,
-        StartupInfo? expected=null)
+        string? runId = null, StartupInfo? expected = null)
     {
+        if(pending)throw new InvalidOperationException("已有后台请求正在处理。");
+        pending=true;
         stopRequested = dispatched = false;
         try
         {
             await ConnectAsync();
             if (stopRequested) throw new OperationCanceledException();
-            if(expected!=null && !gameTasks)throw new IOException("当前后台未提供游戏启停任务，请完整更新运行库。");
+            if (command=="growth"&&!Supports("growth"))throw new IOException("当前后台未提供养成任务，请完整更新运行库。");
+            if (command is "start_game" or "close_game" && !Supports("game_lifecycle"))
+                throw new IOException("当前后台未提供游戏启停任务，请完整更新运行库。");
+            requestId=Supports("run_id") ? runId??Guid.NewGuid().ToString("N") : null;
+            long seq=0;
             process!.StandardInput.WriteLine(JsonSerializer.Serialize(new {command, args = args ?? new { }, confirmed,
-                game_pid=expected?.Game?.Pid,host_pid=expected?.Host.Identity?.Pid,
+                run_id=requestId,game_pid=expected?.Game?.Pid,host_pid=expected?.Host.Identity?.Pid,
                 game_started=expected?.Game?.Started,host_started=expected?.Host.Identity?.Started}));
             dispatched = true;
             while (true)
             {
                 var response = await ReadAsync();
+                if(requestId!=null)
+                {
+                    if(response.Text("run_id")!=requestId)throw new IOException("后台返回的任务编号不一致。");
+                    if(response.Field("seq") is not {ValueKind:JsonValueKind.Number} n || !n.TryGetInt64(out var next))
+                        throw new IOException("后台事件缺少序号。");
+                    if(next<=seq)continue;
+                    seq=next;
+                }
+                if(response.Text("type") is not ("result" or "error" or "stopped" or "busy" or "progress"))
+                    throw new IOException("无法识别后台事件。");
                 if (response.Text("type") != "progress") return response;
                 Progress?.Invoke(command,response);
             }
@@ -107,7 +128,7 @@ sealed class WorkerClient : IDisposable
             Dispose();
             throw;
         }
-        finally { dispatched = false; }
+        finally { dispatched = pending = false; requestId=null; }
     }
 
     public void Stop()
@@ -115,7 +136,7 @@ sealed class WorkerClient : IDisposable
         stopRequested = true;
         if (dispatched && process is {HasExited: false})
         {
-            try { process.StandardInput.WriteLine("{\"command\":\"stop\"}"); }
+            try { process.StandardInput.WriteLine(JsonSerializer.Serialize(new {command="stop",run_id=requestId})); }
             catch (IOException) { /* The pending read will report the disconnect. */ }
         }
     }
