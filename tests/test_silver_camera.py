@@ -263,8 +263,7 @@ class AdapterTests(unittest.TestCase):
         self.target.get_client_rect_screen.return_value = (10, 20, 1280, 720)
         self.target.get_client_rect.return_value = (0, 0, 1280, 720)
         self.session._read_frame.return_value = SimpleNamespace(frame_id="1:1", image_size=(1280, 720), image=None)
-        self.fg = self.enterContext(patch.object(camera.win32gui, "GetForegroundWindow", return_value=65))
-        self.enterContext(patch.object(camera.win32process, "GetWindowThreadProcessId", return_value=(33, 11)))
+        self.target.is_foreground.return_value = False
         self.alt = self.enterContext(patch.object(camera.win32api, "GetAsyncKeyState", return_value=0))
         self.hud = self.enterContext(patch.object(camera, "world_hud", return_value="compact"))
         self.link = self.enterContext(patch.object(camera.bridge_io, "exchange"))
@@ -286,11 +285,8 @@ class AdapterTests(unittest.TestCase):
                 camera.BackgroundCamera(self.session, auto_release_alt=auto)
         self.session.press_key.assert_not_called()
 
-    def test_foreground_minimized_and_switched_service(self):
-        self.fg.return_value = 42
-        with self.assertRaises(TargetRuntimeError):
-            camera.BackgroundCamera(self.session)
-        self.fg.return_value = 65
+    def test_minimized_camera_and_switched_service(self):
+        self.target.is_foreground.return_value = True
         self.target.is_minimized.return_value = True
         with self.assertRaises(TargetRuntimeError):
             camera.BackgroundCamera(self.session)
@@ -307,62 +303,45 @@ class AdapterTests(unittest.TestCase):
         self.link.reset_mock()
         self.link.return_value = {"ok": True, "command": "look"}
         io.look(-.3, .65)
-        self.fg.return_value = 42
-        with self.assertRaises(TargetRuntimeError):
-            io.check()
+        self.target.is_foreground.return_value = True
+        io.check()
         io.stop()
         self.assertEqual([c.args[1] for c in self.link.call_args_list], [
             b"LOOK -0.30000000 0.65000000 0 800\n", b"LOOK 0.00000000 0.00000000 0 800\n"])
         self.target.focus.assert_not_called()
 
-    def test_drive_can_recheck_only_an_empty_foreground_handle(self):
-        self.fg.side_effect = [0, None, 65]
-        cancel = Mock()
-        with patch.object(camera, "sleep"), patch.object(camera, "monotonic", return_value=0):
-            self.assertEqual(camera._background(self.target, check_cancel=cancel), 1234)
-        self.assertEqual(cancel.call_count, 2)
-        self.link.assert_not_called()
+    def test_state_driven_input_only_requires_the_bound_client(self):
+        self.target.is_minimized.return_value = True
+        self.assertEqual(camera.input_pid(self.target), 1234)
+        self.target.ensure_available.assert_called_once()
+        self.target.get_client_rect_screen.assert_not_called()
+        self.target.focus.assert_not_called()
+        self.target.binding.pid = 0
+        with self.assertRaises(TargetRuntimeError) as exc:
+            camera.input_pid(self.target)
+        self.assertEqual(exc.exception.code, "camera_target_invalid")
+
+    def test_camera_stays_bound_across_focus_changes(self):
+        self.target.is_foreground.return_value = True
+        self.assertTrue(camera.probe_service(self.target)["ok"])
+        io = camera.BackgroundCamera(self.session)
+        for foreground in (False, True):
+            self.hud.side_effect = lambda _: setattr(self.target.is_foreground, "return_value", foreground) or "compact"
+            io.check_state()
+        self.assertTrue(all(c.args[0] == 1234 and c.args[1] == b"STATUS\n" for c in self.link.call_args_list))
         self.target.focus.assert_not_called()
 
-    def test_unknown_focus_never_uses_a_cached_window(self):
-        self.fg.return_value = 0
-        with self.assertRaises(TargetRuntimeError):
-            camera._background(self.target)
-        with patch.object(camera, "sleep"), patch.object(camera, "monotonic", side_effect=[0, 0, .041]):
-            with self.assertRaises(TargetRuntimeError) as exc:
-                camera._background(self.target, check_cancel=Mock())
-        self.assertEqual(exc.exception.code, "bridge_foreground_conflict")
-        self.link.assert_not_called()
-
-    def test_transfer_to_game_or_esc_during_focus_check_aborts(self):
-        with patch.object(camera, "sleep"), patch.object(camera, "monotonic", return_value=0):
-            for handles in ([42, 65], [None, 42, 65]):
-                self.fg.side_effect = handles
-                with self.assertRaises(TargetRuntimeError) as exc:
-                    camera._background(self.target, check_cancel=Mock())
-                self.assertEqual(exc.exception.code, "bridge_foreground_conflict")
-            self.fg.side_effect = [None, 65]
-            stop = Mock(side_effect=TargetRuntimeError("movement_interrupted", "Esc"))
-            with self.assertRaises(TargetRuntimeError) as exc:
-                camera._background(self.target, check_cancel=stop)
-            self.assertEqual(exc.exception.code, "movement_interrupted")
-        self.link.assert_not_called()
-
-    def test_focus_retry_does_not_survive_minimizing_the_window(self):
-        self.fg.side_effect = [None, 65]
-        self.target.is_minimized.side_effect = [False, True]
-        with patch.object(camera, "sleep"), patch.object(camera, "monotonic", return_value=0):
-            with self.assertRaises(TargetRuntimeError):
-                camera._background(self.target, check_cancel=Mock())
-        self.link.assert_not_called()
-
-    def test_stop_on_foreground_change_during_hud_read(self):
+    def test_camera_stops_on_minimize_or_viewport_change_during_hud_read(self):
         io = camera.BackgroundCamera(self.session)
-        self.hud.side_effect = lambda _: setattr(self.fg, "return_value", 42) or "compact"
-        io.next_screen_check = 0
+        self.hud.side_effect = lambda _: setattr(self.target.is_minimized, "return_value", True) or "compact"
+        with self.assertRaises(TargetRuntimeError) as exc:
+            io.check_state()
+        self.assertEqual(exc.exception.code, "window_not_visible")
+        self.target.is_minimized.return_value = False
+        self.target.get_client_rect_screen.return_value = (10, 20, 960, 540)
         with self.assertRaises(TargetRuntimeError) as exc:
             io.check()
-        self.assertEqual(exc.exception.code, "bridge_foreground_conflict")
+        self.assertEqual(exc.exception.code, "camera_target_changed")
         self.assertTrue(all(c.args[1] == b"STATUS\n" for c in self.link.call_args_list))
 
     def test_pause_between_commands_aborts_even_after_immediate_resume(self):

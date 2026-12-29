@@ -195,8 +195,6 @@ class Session:
         target = SilverCityWindow.create(config.target)
         with target.operation():
             check(target.binding.pid == pid, "游戏进程发生变化，请重新读取角色。")
-            if args["mode"] in ("execute", "preview"):
-                check(not target.is_minimized() and not target.is_foreground(), "请让游戏保持失焦且未最小化。")
             return self.run(Reader(target), config, args, send)
 
     def run(self, reader, config, args, send):

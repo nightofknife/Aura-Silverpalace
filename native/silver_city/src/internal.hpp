@@ -56,7 +56,7 @@ struct Binding {
 Binding bind_game(uint32_t pid);
 Binding bind_receiver(HWND window,uint32_t pid);
 HWND pointer_receiver(const Binding& target) noexcept;
-enum class Access { observe, window, controller };
+enum class Access { observe, window, controller, key };
 struct Operation {
     const Binding& target;
     std::atomic_uint64_t& cancellations;
@@ -64,8 +64,7 @@ struct Operation {
     const Access access;
     Handle mutex;
     bool locked = false;
-    HWND foreground = nullptr;
-    RECT client{}, clip{};
+    RECT client{};
     PhysicalDpi dpi;
 
     Operation(const Binding&, std::atomic_uint64_t&, Access);

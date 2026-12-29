@@ -93,7 +93,10 @@ def game(monkeypatch):
     return session
 
 
-def test_blank_target_lists_and_stops(game):
+@pytest.mark.parametrize("foreground", [False, True])
+def test_blank_target_lists_and_stops(game, foreground):
+    game.target.is_foreground.return_value = foreground
+    game.key_down.side_effect = lambda _: setattr(game.target.is_foreground, "return_value", not foreground)
     game.responses.update(guide=["world", "wait", "guide|7"], catalog=["wait", CATALOG])
     result = nav.navigate_dungeon(game)
     assert result["status"] == "catalog" and result["entries"][0]["group_id"] == 20302
@@ -151,9 +154,9 @@ def test_no_retry_after_transition_or_unknown_delivery(game, step, value):
     game.motion_sampler.assert_not_called()
 
 
-def test_foreground_stops_before_any_input(game):
-    game.target.is_foreground.return_value = True
-    with pytest.raises(TargetRuntimeError, match="失焦"):
+def test_unavailable_window_stops_before_any_input(game):
+    game.target.ensure_available.side_effect = TargetRuntimeError("window_target_lost", "lost")
+    with pytest.raises(TargetRuntimeError, match="lost"):
         nav.navigate_dungeon(game, GUARD.name)
     game.key_down.assert_not_called()
     assert not game.writes
@@ -325,8 +328,8 @@ modules.InputSystem={GetCurrentInputState=function()return mode end}
 
 
 def test_handoff_releases_even_if_window_changes(game):
-    game.key_down.side_effect = lambda _: setattr(game.target.is_foreground, "return_value", True)
-    with pytest.raises(TargetRuntimeError, match="失焦"):
+    game.key_down.side_effect = lambda _: setattr(game.target.binding, "hwnd", 99)
+    with pytest.raises(TargetRuntimeError, match="游戏窗口"):
         nav.navigate_dungeon(game)
     game.key_down.assert_called_once_with("f2")
     game.key_up.assert_called_once_with("f2")

@@ -47,7 +47,7 @@ def status(session, planner=None):
     generation = background_camera._status(pid)["generation"]
     ready, pins = read_pins(pid)
     ready = ready and _request(pid, query.world(read_only=True), "world") == "world"
-    session.target.ensure_valid()
+    session.ensure_ready()
     if (session.target.binding.pid != pid or generation is None
             or background_camera._status(pid)["generation"] != generation):
         _fail("binding", "Client changed while reading points.")

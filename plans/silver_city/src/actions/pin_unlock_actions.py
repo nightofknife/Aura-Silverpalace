@@ -8,7 +8,7 @@ from ..services.pin_unlock import unlock_pins
 
 
 @action_info(name="unlock_fast_travel", public=False, timeout=None,
-             description="盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或切回游戏时停止。")
+             description="盘点主世界普通思维图钉，利用已开启的免费图钉和步行逐点解锁。遇敌、按 Esc 或无法确认实时状态时停止。")
 @requires_services(adapter="bridge_adapter", config="core/config")
 def unlock_fast_travel(adapter, config, observe_only=False):
     resolved = resolve_runtime_config(config)

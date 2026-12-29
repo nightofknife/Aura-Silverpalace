@@ -50,6 +50,7 @@ def test_start_once_exact_panel_without_sending_paths_or_script(pair):
     ]
     with ui.session(True):
         panel = ui.panel(cc.MENU)
+        ui.target.is_foreground.return_value = True
         ui._request(panel, (cc.DAILY,), label="开始制作", click=True)
         host.request.assert_called_with("coffee.act", dict(mode="paid", op="start_daily", owner=123), timeout=7.)
     with ui.session(False), pytest.raises(TargetRuntimeError):

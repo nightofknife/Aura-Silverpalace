@@ -154,7 +154,7 @@ def old_entry(io, monkeypatch):
     # Real caller dispatch, fake transport. Opening any real endpoint is a test failure.
     h = public_host.PublicHost(13, 25)
     h.info, h.epoch, h.request = io.info, io.epoch, io.request
-    target = SimpleNamespace(operation=nullcontext, ensure_valid=Mock(), binding=SimpleNamespace(pid=13, hwnd=70))
+    target = SimpleNamespace(operation=nullcontext, ensure_available=Mock(), binding=SimpleNamespace(pid=13, hwnd=70))
     return h, target
 
 

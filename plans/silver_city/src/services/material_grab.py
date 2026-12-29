@@ -183,7 +183,7 @@ class Grab:
             raise TargetRuntimeError("grab_session", "抓取桥接已变化。")
 
     def release(self):
-        # Esc and foreground takeover must not suppress an owned release.
+        # Cancellation must not suppress an owned release.
         failure = None
         for _ in range(2):
             try:

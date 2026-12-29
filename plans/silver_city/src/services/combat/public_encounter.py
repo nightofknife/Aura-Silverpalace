@@ -141,6 +141,15 @@ def _run(host, guard, record, timeout_s, options, observe_only, resume_guide, fl
     guide_pending = False
     reason = "stopped"
     failure = None
+
+    def check_stall(now):
+        # A minimized client can keep replying without advancing the game.
+        # Give stale, duplicate and incomplete frames the same recovery window.
+        nonlocal missing_since
+        if missing_since is None:
+            missing_since = now
+        _check(now - missing_since < 4., "battle_state_unavailable")
+
     try:
         while monotonic()-start < timeout_s:
             guard()
@@ -174,6 +183,7 @@ def _run(host, guard, record, timeout_s, options, observe_only, resume_guide, fl
                        read_ms=round((now-t)*1000, 2), sample_age_ms=age if _finite(age) else None)
                 skipped += 1
                 last_out = None
+                check_stall(now)
                 sleep(.02)
                 continue
             gs = rows[5].get("game_state") if len(rows) == len(FULL) else None
@@ -186,6 +196,10 @@ def _run(host, guard, record, timeout_s, options, observe_only, resume_guide, fl
                 damage.reset()
                 controls.stop()
                 pending = None
+                if not duplicate:
+                    missing_since = None
+                else:
+                    check_stall(now)
                 walking = (scene.get("world_state") == 1 and pl.get("grounded") is True
                            and pl.get("move_input_ignored") is False and _vec(pl.get("velocity_cm_s"))
                            and hypot(*pl["velocity_cm_s"]) <= 3)
@@ -218,15 +232,14 @@ def _run(host, guard, record, timeout_s, options, observe_only, resume_guide, fl
                 controller.reset()
                 record("reset", reason="incomplete_frame")
                 skipped += 1
-                if missing_since is None:
-                    missing_since = now
-                _check(now-missing_since < 4., "battle_state_unavailable")
+                check_stall(now)
                 sleep(.045)
                 continue
             if duplicate:
                 # An invalid binding, a lock or a delayed tick must also stop a held direction.
                 if (frame.blocked or not frame.can_move or now + .020 >= controls.expires):
                     controls.stop()
+                check_stall(now)
                 sleep(max(.001, 1/48 - (monotonic()-t)))
                 continue
             damage.observe(frame.time_ms, pl["center_cm"], rows[4].get("timeline"))

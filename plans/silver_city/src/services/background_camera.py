@@ -1,12 +1,9 @@
-"""Feedback camera transport for a visible, unfocused Silver Palace window."""
+"""Feedback camera transport for a visible Silver Palace window."""
 from math import isfinite
 from time import monotonic, sleep
 
-import pywintypes
 import win32api
 import win32con
-import win32gui
-import win32process
 
 from packages.aura_core.scheduler.operation_scope import current_operation_scope
 from packages.aura_core.scheduler.run_control import InputNotSent
@@ -18,34 +15,12 @@ from .camera_hud import world_hud
 from .info_hook_backend import HookInfoController
 
 
-def _background(target, *, check_cancel=None):
-    target.ensure_valid()
+def input_pid(target):
+    """Validate the bound window. Focus may change without changing the recipient."""
+    target.ensure_available()
     pid = target.binding.pid
     if type(pid) is not int or pid <= 0:
         raise TargetRuntimeError("camera_target_invalid", "No bound game process.")
-    if target.is_minimized():
-        raise TargetRuntimeError("window_not_visible", "Camera input requires an unminimized game.")
-    try:
-        hwnd = win32gui.GetForegroundWindow()
-        # A window transition can briefly have no foreground HWND. Only an
-        # active drive with a cancellation check may wait for a fresh reading.
-        # No input may be dispatched on the strength of a previous HWND.
-        if not hwnd and check_cancel is not None:
-            deadline = monotonic() + .040
-            while not hwnd and monotonic() < deadline:
-                sleep(.002)
-                check_cancel()
-                if monotonic() >= deadline:
-                    break
-                target.ensure_valid()
-                if target.binding.pid != pid or target.is_minimized():
-                    raise TargetRuntimeError("motion_target_changed", "Game changed while verifying focus.")
-                hwnd = win32gui.GetForegroundWindow()
-        owner = win32process.GetWindowThreadProcessId(hwnd)[1] if hwnd else None
-    except pywintypes.error as exc:
-        raise TargetRuntimeError("bridge_foreground_conflict", "Could not verify foreground window.") from exc
-    if not owner or hwnd == target.hwnd or owner == pid:
-        raise TargetRuntimeError("bridge_foreground_conflict", "Camera input requires the game in the background.")
     return pid
 
 
@@ -62,7 +37,7 @@ def _status(pid):
 def probe_service(target):
     """A status report is independent of whether a particular HUD allows rotation."""
     try:
-        return _status(_background(target))
+        return _status(input_pid(target))
     except TargetRuntimeError as exc:
         return {"ok": False, **exc.to_dict()}
 
@@ -123,8 +98,8 @@ class BackgroundCamera:
     def __init__(self, session, *, auto_release_alt=True):
         self.session = session
         self.target = session.target
-        self.pid = _background(self.target)
-        self.viewport = self.target.get_client_rect_screen()
+        self.pid = input_pid(self.target)
+        self.viewport = self._viewport()
         self.service = _status(self.pid)
         self.desktop_writer = None
         self.info = HookInfoController(pid=self.pid, timeout_ms=800, request=_read_pose)
@@ -150,6 +125,12 @@ class BackgroundCamera:
             raise TargetRuntimeError("camera_world_unconfirmed", "World keyboard HUD not detected.")
         self.next_screen_check = monotonic() + .35
 
+    def _viewport(self):
+        # This controller needs live HUD frames. State-driven walking only needs input_pid().
+        if self.target.is_minimized():
+            raise TargetRuntimeError("window_not_visible", "Camera control requires a live HUD.")
+        return self.target.get_client_rect_screen()
+
     def world_frame(self):
         frame = self.session._read_frame(None)
         if not frame.frame_id or frame.image_size != self.target.get_client_rect()[2:]:
@@ -170,7 +151,7 @@ class BackgroundCamera:
                     # A relative turn may already have partially run. Do not
                     # let the scheduler replay it as an unissued input.
                     raise TargetRuntimeError("camera_interrupted", "Camera turn interrupted by pause.") from exc
-        if _background(self.target) != self.pid or self.target.get_client_rect_screen() != self.viewport:
+        if input_pid(self.target) != self.pid or self._viewport() != self.viewport:
             raise TargetRuntimeError("camera_target_changed", "The camera target or window geometry changed.")
 
     def check(self):
@@ -183,7 +164,7 @@ class BackgroundCamera:
             raise TargetRuntimeError("camera_service_changed", "The camera service changed during the turn.")
         if self._hud() != "compact":
             raise TargetRuntimeError("camera_world_unconfirmed", "World HUD changed during the turn.")
-        # A user may have focused the game during a blocking status or WGC read.
+        # Binding or geometry may have changed during a blocking status or WGC read.
         self._check_target()
         self.next_screen_check = monotonic() + .35
 

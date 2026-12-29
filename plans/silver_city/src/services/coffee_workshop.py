@@ -31,9 +31,7 @@ class Workshop:
         scope = current_operation_scope()
         if scope is not None:
             scope.checkpoint()
-        self.target.ensure_valid()
-        if self.target.is_foreground() or self.target.is_minimized():
-            raise TargetRuntimeError("coffee_background", "游戏需要失焦且未最小化。")
+        self.target.ensure_available()
 
     def prepare_entry(self):
         self.check_window()

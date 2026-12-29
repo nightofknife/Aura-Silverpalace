@@ -75,7 +75,7 @@ def _mouse_state(thread_id):
 def _foreground():
     hwnd = win32gui.GetForegroundWindow()
     if not hwnd:
-        raise TargetRuntimeError("gamepad_foreground_unknown", "No stable foreground window.")
+        return None, 0, 0
     thread, pid = win32process.GetWindowThreadProcessId(hwnd)
     return hwnd, thread, pid
 
@@ -101,12 +101,10 @@ class _Background(BaseWindowsInputBackend):
                 or (binding.process_name or "").lower() != "silverpalaceclient-win64-shipping.exe"):
             raise TargetRuntimeError("gamepad_target_invalid", "Expected the Silver Palace game window.")
         self._ensure_integrity_compatible()
-        self.original = _foreground()
-        if self.original[2] == binding.pid:
-            raise TargetRuntimeError("gamepad_foreground_conflict", "Put the game in the background first.")
         self.thread = win32process.GetWindowThreadProcessId(target.hwnd)[0]
+        self.front = _foreground()
         self.clip, capture = _mouse_state(self.thread)
-        if capture:
+        if capture and (capture != target.hwnd or self.front[2] != binding.pid):
             raise TargetRuntimeError("gamepad_capture_conflict", "The game already has mouse capture.")
         self.capture_released = False
         self.placement = win32gui.GetWindowPlacement(target.hwnd)
@@ -117,10 +115,15 @@ class _Background(BaseWindowsInputBackend):
         if scope is not None:
             scope.checkpoint()
         self.target.ensure_valid()
+        front = _foreground()
         clip, capture = _mouse_state(self.thread)
-        if (_foreground() != self.original or win32gui.GetWindowPlacement(self.target.hwnd) != self.placement
-                or clip != self.clip):
-            raise TargetRuntimeError("gamepad_window_changed", "Foreground, placement or mouse state changed.")
+        # Windows can change the clip rectangle when switching applications.
+        if front != self.front:
+            self.front, self.clip = front, clip
+        if win32gui.GetWindowPlacement(self.target.hwnd) != self.placement or clip != self.clip:
+            raise TargetRuntimeError("gamepad_window_changed", "Window placement or mouse state changed.")
+        if capture == self.target.hwnd and front[2] == self.target.binding.pid:
+            return False  # Never cancel the foreground player's mouse capture.
         if capture and (not starting or capture != self.target.hwnd):
             raise TargetRuntimeError("gamepad_capture_conflict", "Mouse capture is not free.")
         return bool(capture)
@@ -155,7 +158,12 @@ class _Background(BaseWindowsInputBackend):
     @contextmanager
     def notify(self):
         self.check()
-        _post(self.target, win32con.WM_ACTIVATEAPP, 1, self.original[1])
+        if not self.front[0] or self.front[2] == self.target.binding.pid:
+            # Windows already activated the game. Never synthesize activation
+            # or cancel the player's mouse capture for an active client.
+            yield
+            return
+        _post(self.target, win32con.WM_ACTIVATEAPP, 1, self.front[1])
         try:
             self._settle()
             yield

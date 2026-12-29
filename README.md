@@ -7,7 +7,7 @@
 | 路径 | 职责 |
 | --- | --- |
 | [桌面助手](desktop/README.md) | 在大世界页面检查和采集材料、领取日常奖励或启动自动战斗。关卡历练支持普通关卡和重案回顾。 |
-| [启动游戏](plans/silver_city/tasks/start_game.yaml) 和 [关闭游戏](plans/silver_city/tasks/close_game.yaml) | 后台启动并确认角色进入大世界。退出时关闭客户端、启动器并清理已核实的残留进程。 |
+| [启动游戏](plans/silver_city/tasks/start_game.yaml) 和 [关闭游戏](plans/silver_city/tasks/close_game.yaml) | 启动并确认角色进入大世界。退出时关闭客户端、启动器并清理已核实的残留进程。 |
 | [角色养成](docs/pc-character-growth.md) | 通过 Aura 任务规划角色等级、突破和技能，按预算调用[养成资源任务](docs/pc-growth-resources.md)。默认只预览。 |
 | [日常奖励收取](docs/daily-rewards.md) | 检查或领取城市地产、城中漫游和侦探行令奖励。 |
 | [材料采集](plans/silver_city/tasks/collect_materials.yaml) | 多选可再生材料，按背包增量核对采集结果。 |
@@ -48,6 +48,8 @@
 
 ## Aura 任务适配器的支持范围
 
+游戏可在前台或后台运行。切换窗口不会停止任务。最小化后，任务会在仍能读取有效状态时继续。需要实时画面、窗口坐标或操作回执的步骤若无法验证，会停止并提示原因。需要手动接管时，请先在桌面助手中点击「停止任务」，等待控制释放。定向输入始终发给已绑定的游戏窗口。
+
 | 操作 | 当前行为 |
 | --- | --- |
 | 后台截图 | 游戏失焦、被其他窗口遮挡时直接取帧，无需置顶或移动游戏。 |
@@ -82,7 +84,7 @@
 
 ### 后台角色移动
 
-当前适配中文键鼠大世界和按住左 Shift 持续冲刺的游戏设置。保持游戏失焦、未最小化。在开阔平地运行下列 PowerShell 7.3+ 示例，可让角色向前移动并右转 14°。方向键松开后角色还可能继续前进。
+当前适配中文键鼠大世界和按住左 Shift 持续冲刺的游戏设置。游戏窗口可在前台或后台，请勿最小化。在开阔平地运行下列 PowerShell 7.3+ 示例，可让角色向前移动并右转 14°。方向键松开后角色还可能继续前进。
 
 ```powershell
 & .\.venv\Scripts\python.exe cli.py run silver_city tasks:background_movement.yaml --inputs '{"forward":1,"duration_ms":800,"yaw":14,"include_samples":true}'
@@ -98,7 +100,7 @@
 
 ### 后台镜头
 
-游戏停在大世界，切换到其他窗口。下面的 PowerShell 7.3+ 示例让镜头右转 30°、向下看 5°。脚本使用已有桥接，需有权连接游戏进程的本地服务。
+游戏停在大世界，保持窗口未最小化。下面的 PowerShell 7.3+ 示例让镜头右转 30°、向下看 5°。脚本使用已有桥接，需有权连接游戏进程的本地服务。
 
 ```powershell
 & .\.venv\Scripts\python.exe cli.py run silver_city tasks:background_camera.yaml --inputs '{"mode":"relative","yaw":30,"pitch":-5}'
@@ -122,7 +124,7 @@ $env:VGAMEPAD_SKIP_VIGEMBUS_INSTALL = 'true'
 
 **手柄是系统级设备。** 其他支持手柄的程序也可能响应，Steam 或其他映射工具还可能将手柄转为键鼠事件。请避开这类程序和映射。已有 XInput 手柄时任务会停止。普通截图、按键和按钮任务不会连接手柄。保留全局 `runtime.gamepad.enabled` 的关闭状态。
 
-游戏需处于窗口模式、已失焦且未最小化，Aura 与游戏需有相同权限。以下 PowerShell 7.3+ 示例从“声音”页发一次 LB，随后截图检查是否已切到“图像”。每次运行都需要显式传入布尔值 `true`。
+游戏需处于窗口模式且未最小化，Aura 与游戏需有相同权限。切换窗口不会中断手柄操作，其他支持手柄的应用也可能收到输入。以下 PowerShell 7.3+ 示例从“声音”页发一次 LB，随后截图检查是否已切到“图像”。每次运行都需要显式传入布尔值 `true`。
 
 ```powershell
 & $python cli.py run silver_city tasks:background_gamepad.yaml --inputs '{"button":"lb","allow_system_gamepad":true}'

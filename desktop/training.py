@@ -95,14 +95,11 @@ def snapshot(event):
                 training=dict({key: event[key] for key in fields}, price=event.get("price", PRICE)))
 
 
-def _current_fight(cfg, options):
+def _current_fight(cfg, pid, options):
     target = SilverCityWindow.create(cfg.target)
-
-    def guard():
-        if target.is_foreground() or target.is_minimized():
-            raise RuntimeError("请让游戏保持失焦且未最小化。")
-
-    report = run_combat(target, options, check=guard)
+    if pid is not None and target.binding.pid != pid:
+        raise RuntimeError("游戏进程已变化，请重新检查连接。")
+    report = run_combat(target, options)
     reason = report["reason"]
     if reason == "assist_not_off":
         raise RuntimeError("请先关闭游戏的进攻辅助和辅助化解。")
@@ -123,19 +120,10 @@ def execute(command, cfg, pid, args, notify):
     if cfg.provider != "bridge" or not all(cfg.input.windows.get(k) is True for k in required):
         raise RuntimeError("请核对游戏桥接、后台键盘、移动和镜头设置。")
     if command == "combat":
-        return _current_fight(cfg, args["options"])
+        return _current_fight(cfg, pid, args["options"])
     with closing(SilverCityBridgeAdapter().open_session(cfg)) as session:
-        target = session.target
-        if pid is None:
-            pid = target.binding.pid
-
-        def check_window():
-            if target.binding.pid != pid:
-                raise RuntimeError("游戏进程已变化，请重新检查连接。")
-            if target.is_foreground() or target.is_minimized():
-                raise RuntimeError("请让游戏保持失焦且未最小化。")
-
-        check_window()
+        if pid is not None and session.target.binding.pid != pid:
+            raise RuntimeError("游戏进程已变化，请重新检查连接。")
         result = run_training(session, **args, node=node_binary(), progress=notify)
         text = {"insufficient_energy": "精力不足，已停止",
                 "weekly_limit": "本周可领取次数已用完，已停止"}.get(result["reason"], "历练完成")

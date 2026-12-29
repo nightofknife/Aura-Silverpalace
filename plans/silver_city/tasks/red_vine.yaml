@@ -2,7 +2,7 @@ meta:
   role: user_task
   domain: 小游戏
   title: 红藤秘弈
-  description: 可从大世界自动传送、靠近并互动，也可从红藤秘弈活动页启动。对局结束后返回大世界。只有领奖模式消耗空闲行程。游戏需失焦且未最小化。
+  description: 可从大世界自动传送、靠近并互动，也可从红藤秘弈活动页启动。对局结束后返回大世界。只有领奖模式消耗空闲行程。游戏可在前台或后台运行。
   entry_point: true
   concurrency: exclusive
   inputs:

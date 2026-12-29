@@ -98,10 +98,13 @@ def test_launch_login_and_rebind_without_repeating_input(rig):
     assert first.request.call_count == 3 and second.read.call_count == 9
     second.request.assert_not_called()
     rig.launch.return_value.invoke_start.assert_called_once()
-    rig.background.assert_called_once_with(123, 20, opened=True)
+    rig.background.assert_not_called()
 
 
-def test_already_in_world_does_not_click_or_relaunch(rig):
+@pytest.mark.parametrize("foreground,minimized", [(True, False), (False, False), (False, True)])
+def test_already_in_world_does_not_click_or_relaunch(rig, foreground, minimized):
+    rig.window.is_minimized.return_value = minimized
+    rig.window.is_foreground.return_value = foreground
     host = session(WORLD, ready(), WORLD, ready())
     rig.enter.return_value = nullcontext(host)
     assert game.start_game(worker.config())["reason"] == "world_ready"
@@ -191,16 +194,11 @@ def test_multiple_clients_are_rejected_before_selecting_pid(monkeypatch):
         game._only(game.CLIENT)
 
 
-def test_bad_order_foreground_and_recycled_client_block_input(rig):
+def test_bad_order_and_recycled_client_block_input(rig):
     rig.host = process(10, 3)
     with pytest.raises(TargetRuntimeError, match="启动顺序"):
         game.start_game(worker.config())
     rig.host = process(10, 1)
-    rig.window.is_foreground.return_value = True
-    with pytest.raises(TargetRuntimeError, match="后台"):
-        game.start_game(worker.config())
-    with pytest.raises(TargetRuntimeError, match="前台"):
-        game.close_game(worker.config())
     for expected in (None, process(20, 3)):
         with pytest.raises(TargetRuntimeError, match="实例已变化"):
             game.close_game(worker.config(), expected=expected)
@@ -209,7 +207,9 @@ def test_bad_order_foreground_and_recycled_client_block_input(rig):
     rig.enter.assert_not_called()
 
 
-def test_normal_exit_without_host_and_repeat_is_a_noop(rig):
+@pytest.mark.parametrize("foreground", [True, False])
+def test_normal_exit_without_host_and_repeat_is_a_noop(rig, foreground):
+    rig.window.is_foreground.return_value = foreground
     rig.host = None
     client = rig.client
     def close(*_):

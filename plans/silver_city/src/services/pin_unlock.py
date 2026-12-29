@@ -62,7 +62,7 @@ def inventory(snapshot, blocked):
 
 @contextmanager
 def _watch_takeover(guard, directory):
-    """Latch brief foreground/Esc takeovers even during a blocking planner call."""
+    """Latch Esc and window interruptions even during a blocking planner call."""
     done = Event()
     stop_file = Path(directory) / "STOP"
 
@@ -118,7 +118,7 @@ class PinRun:
         self.unlocked = set()
 
     def check(self):
-        # Keep foreground/Esc/cancellation live during observations and planning.
+        # Keep window, Esc and cancellation checks live during observations and planning.
         # The input owner separately checks physical keys before starting a
         # drive, using a device or operating the map.
         self.guard.check()

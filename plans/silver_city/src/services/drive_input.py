@@ -19,7 +19,7 @@ class WindowDrive:
     def __init__(self, session, stop, *, hz=20, interaction=False, forward_axis=False):
         self.target = session.target
         self.hz = hz
-        self.pid = background_camera._background(self.target)
+        self.pid = background_camera.input_pid(self.target)
         self.forward_axis = forward_axis
         self.stop = stop
         self.camera = session._camera_enabled
@@ -50,12 +50,11 @@ class WindowDrive:
 
     def check(self):
         self._check_cancel()
-        if background_camera._background(self.target, check_cancel=self._check_cancel) != self.pid:
+        if background_camera.input_pid(self.target) != self.pid:
             raise TargetRuntimeError("motion_target_changed", "The game window changed.")
 
     def check_manual_keys(self):
-        # check() already requires a verified non-game foreground window
-        # and checks the stop signal and Esc. Do not poll other apps' typing.
+        # Esc and the explicit stop signal interrupt movement in either focus state.
         self.check()
 
     def bound(self):

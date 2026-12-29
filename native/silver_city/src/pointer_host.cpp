@@ -52,10 +52,8 @@ struct AspPointerHost {
         PhysicalDpi dpi;
         RECT r{};
         POINT origin{};
-        DWORD front=0;
         if (GetWindowThreadProcessId(window,nullptr)!=thread || !IsWindowVisible(window) ||
             !IsWindowEnabled(window) || IsIconic(window) || GetPropW(window,wire::property)!=endpoint ||
-            !GetWindowThreadProcessId(GetForegroundWindow(),&front) || front==GetCurrentProcessId() ||
             !GetClientRect(window,&r) || !ClientToScreen(window,&origin)) return false;
         OffsetRect(&r,origin.x,origin.y);
         return EqualRect(&r,&msg.viewport) && (!held || EqualRect(&r,&initial)) && wire::inside(r,msg.point);

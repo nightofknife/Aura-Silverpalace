@@ -2,7 +2,7 @@ meta:
   role: user_tool
   domain: 连接
   title: 后台虚拟指针
-  description: 按客户区像素查询命中、更新虚拟位置、单击或拖动一次。游戏需失焦且未最小化，操作后需确认画面。
+  description: 按客户区像素查询命中、更新虚拟位置、单击或拖动一次。游戏可在前台或后台运行，请勿最小化，操作后需确认画面。
   entry_point: true
   concurrency: exclusive
   inputs:

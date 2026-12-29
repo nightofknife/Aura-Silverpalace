@@ -238,7 +238,7 @@ class SilverCitySession:
         return self.pointer(virtual_pointer.PointerGesture(
             "drag", start_x, start_y, end_x, end_y, button=button, duration_ms=round(duration * 1000)))
 
-    def pointer(self, gesture: virtual_pointer.PointerGesture, *, expected_size=None, background_only=True):
+    def pointer(self, gesture: virtual_pointer.PointerGesture, *, expected_size=None, background_only=False):
         with self._lock, self.target.operation():
             self.ensure_ready()
             return virtual_pointer.perform(

@@ -40,7 +40,7 @@ REASONS = {
     "bridge_access_denied": "已找到游戏，Windows 拒绝了桥接访问。请检查本机桥接状态。",
     "input_result_unknown": "操作结果未知，已停止。请先核对游戏画面，避免重复操作。",
     "window_not_found": "没有找到匹配的游戏窗口，请检查是否已进入游戏。",
-    "umg_foreground": "请将游戏切到后台，保持窗口未最小化。",
+    "window_not_visible": "当前步骤无法获取有效的游戏窗口，请还原窗口后再操作。",
 }
 FINISH = {
     "all_stars": "所有已检查目标均已满星", "locked": "关卡尚未解锁", "count_reached": "已达到领奖次数",
@@ -342,8 +342,6 @@ def execute(req, *, material_run=None):
     target = SilverCityWindow.create(cfg.target)
     if pid is not None and target.binding.pid != pid:
         raise RuntimeError("游戏进程已变化，请重新检查连接。")
-    if target.is_minimized() or target.is_foreground():
-        raise RuntimeError("请让游戏保持失焦且未最小化。")
     if command in ("coffee", "vine") and (stream := _responses.get()) is not None:
         stream.may_have_submitted = req.get("confirmed") is True
     if command == "coffee":
@@ -392,13 +390,15 @@ def run_one(req, stop):
         code = getattr(e, "code", type(e).__name__)
         message = REASONS.get(code, str(e) or code)
         detail = getattr(e, "detail", {})
+        if code == "navigation_combat_stopped" and detail.get("reason") == "battle_state_unavailable":
+            message = "连续 4 秒没有有效的新战斗状态，已停止。请检查游戏是否暂停或最小化。"
         extra = {}
         if requires_review(req):
             extra["needs_review"] = True
         if gathering:
             stops = {"movement_interrupted": "采集已停止，请核对最近一次入包情况。",
-                     "bridge_foreground_conflict": "游戏未保持后台，采集已停止。请核对缺口后手动继续。",
-                     "window_not_visible": "游戏窗口已最小化，采集已停止。请还原窗口后核对进度。"}
+                     "bridge_foreground_conflict": "窗口状态异常，采集已停止。请核对缺口后手动继续。",
+                     "window_not_visible": "当前步骤无法获取有效的游戏窗口，采集已停止。请还原窗口后核对进度。"}
             message = stops.get(code, message)
             payload = gathering.interrupted(message, detail)
             return ("stopped" if code in stops else "error"), dict(code=code, **payload)

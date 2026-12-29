@@ -134,7 +134,7 @@ uint32_t asp_abi(void) { return ASP_ABI; }
 const char* asp_error(AspStatus code) {
     static constexpr const char* messages[]{
         "ok", "invalid argument", "incompatible ABI", "game window not found",
-        "multiple game windows", "bound game exited or changed", "foreground changed or game in front",
+        "multiple game windows", "bound game exited or changed", "foreground unavailable",
         "game minimized or hidden", "insufficient input privilege", "target or session busy",
         "cancelled", "wrong session thread", "viewport or mouse state changed", "WGC unavailable",
         "operation timed out", "pixel buffer too small", "unsupported page or layout",
@@ -316,7 +316,7 @@ AspStatus asp_open_settings(AspSession* s,AspReceipt* r) {
     });
 }
 AspStatus asp_key(AspSession* s,uint32_t key,uint32_t ms,AspReceipt* r) {
-    return action(s,r,[&](const Operation& op) {chord(op,{&key,1},ms,*r);});
+    return action(s,r,[&](const Operation& op) {chord(op,{&key,1},ms,*r);},Access::key);
 }
 AspStatus asp_move(AspSession* s,int32_t x,int32_t y,uint32_t ms,AspReceipt* r) {
     const AspMoveStep step{x,y,ms};

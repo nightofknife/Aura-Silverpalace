@@ -199,9 +199,7 @@ class Reader:
             check(not control or not (control.paused or control.epoch != scope.input_epoch), "养成已中断")
         if write:
             self.verify()
-            self.target.ensure_valid()
-            check(not self.target.is_foreground() and not self.target.is_minimized(),
-                  "操作时请保持游戏失焦且未最小化")
+            self.target.ensure_available()
             script = menu_cursor.protected(script)
         result = bridge_io.exchange(self.pid, dungeon_query._line(script), operation="growth", kind="growth",
                                     timeout_ms=1600, mutating=write)

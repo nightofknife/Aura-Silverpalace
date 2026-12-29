@@ -20,7 +20,7 @@ class RouteKeys:
             check(key in self.NAMES and key not in self.held, "无效或重复的移动操作")
             r = self.reader
             r.verify()
-            check(not r.target.is_foreground() and not r.target.is_minimized(), "游戏窗口状态变化")
+            r.target.ensure_available()
             # The route watchdog also calls key_up on cancellation. Record before dispatch.
             self.held.add(key)
             try:

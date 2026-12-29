@@ -226,10 +226,10 @@ class AxisWriter:
 
 
 class PublicWindowDrive(WindowDrive):
-    """Stop on game focus, cancellation or Esc, independently of background typing."""
+    """Keep input bound to the same game while the user switches windows."""
     def __init__(self, session, stop, host, hz):
         self.target = session.target
-        self.pid = background_camera._background(self.target)
+        self.pid = background_camera.input_pid(self.target)
         self.camera = session._camera_enabled
         self.stop, self.scope = stop, current_operation_scope()
         self.hz, self.forward_axis = hz, True

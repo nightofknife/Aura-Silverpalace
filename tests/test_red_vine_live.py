@@ -64,7 +64,7 @@ def test_cursor_maintenance_is_scoped_and_never_repeats_clicks(rig, monkeypatch)
     client, responses, calls, _ = rig
     clock = [10.]
     monkeypatch.setattr(live, "monotonic", lambda: clock[0])
-    responses(SHOP, SHOP, SHOP, SHOP)
+    responses(SHOP, SHOP, SHOP, SHOP, SHOP)
     client._request(wire.TABLE)
     client.transition()
     client._request(wire.TABLE)
@@ -77,9 +77,8 @@ def test_cursor_maintenance_is_scoped_and_never_repeats_clicks(rig, monkeypatch)
     assert not any(click for _, click in calls)
     client.target.is_foreground.return_value = True
     client.transition()
-    with pytest.raises(TargetRuntimeError):
-        client._request(wire.TABLE)
-    assert len(calls) == 4
+    client._request(wire.TABLE)
+    assert len(calls) == 5 and not any(click for _, click in calls)
 
 
 def play(s):
@@ -87,8 +86,10 @@ def play(s):
     return "play", (0, 1, 2, 3, 4)
 
 
-def test_next_opponent_discard_play_victory(rig):
+@pytest.mark.parametrize("foreground", [True, False])
+def test_next_opponent_discard_play_victory(rig, foreground):
     client, responses, calls, log = rig
+    client.target.is_foreground.return_value = foreground
     first = RUN.replace("|3|3|34|", "|3|4|35|")
     responses(SHOP, SHOP, "sent", SHOP, OPPONENT, OPPONENT, "sent", "wait", first, first,
               "sent", "sent", first, first, "wait", RUN, RUN, *(["sent"] * 6),
@@ -154,12 +155,12 @@ def test_changed_round_after_hook_stops_before_another_action(rig, state, hook):
     assert callback.call_count == 1 and not any(write for _, write in calls)
 
 
-def test_manual_takeover_during_seal_does_not_resend(rig):
+def test_window_change_during_seal_does_not_resend(rig):
     client, responses, calls, _ = rig
     responses(RUN, RUN)
 
     def takeover(stamp, state):
-        client.target.is_foreground.return_value = True
+        client.target.binding.hwnd = 88
         return True
 
     with pytest.raises(TargetRuntimeError):
@@ -212,8 +213,8 @@ def test_manual_control_or_reward_panel(rig):
     for _ in range(2):
         with pytest.raises(TargetRuntimeError):
             client.play_round(play)
-    client.target.is_foreground.return_value = True
-    with pytest.raises(TargetRuntimeError):
+    client.target.ensure_available.side_effect = TargetRuntimeError("window_target_lost", "lost")
+    with pytest.raises(TargetRuntimeError, match="lost"):
         client.play_round(play)
     assert not any(write for _, write in calls)
 

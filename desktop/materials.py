@@ -129,8 +129,6 @@ class Run:
             if self.preview:
                 report = collection.inspect_materials(session, self.targets)
             else:
-                if target.is_foreground() or target.is_minimized():
-                    raise RuntimeError("请让游戏保持失焦且未最小化。")
                 options = {"on_map": self.route} if self.route else {}
                 report = collection.collect(session, self.targets, node=training.node_binary(),
                                             on_progress=self.progress, **options)

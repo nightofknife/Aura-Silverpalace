@@ -70,6 +70,29 @@ class BridgeTests(unittest.TestCase):
         self.session.release_all()
         self.target.focus.assert_not_called()
 
+    def test_foreground_pointer_probe_and_hit_stay_on_the_bound_window(self):
+        vp = bridge.virtual_pointer
+        self.target.binding.pid = 42
+        self.target.hwnd = 100
+        self.target.is_foreground.return_value = True
+        self.target.get_client_rect_screen.return_value = (10, 20, 320, 180)
+        hit = dict(ok=True, command="pointer_hit", path_count=1,
+                   client_x=7, client_y=12, screen_x=17, screen_y=32)
+        mode = dict(ok=True, command="pointer_mode", active=True)
+        frame = Mock(image_size=(320, 180), frame_id="one")
+        with patch.object(vp.pointer_transport, "request", side_effect=[mode, hit]) as request, \
+                patch.object(self.session, "_read_frame", return_value=frame):
+            self.assertTrue(vp.probe_service(self.target)["ok"])
+            result = self.session.pointer(vp.PointerGesture("hit", 7, 12))
+            self.assertTrue(result["hit"])
+            self.assertEqual([c.args[0] for c in request.call_args_list], [42, 42])
+            self.target.is_minimized.return_value = True
+            self.assertFalse(vp.probe_service(self.target)["ok"])
+            with self.assertRaises(TargetRuntimeError):
+                self.session.pointer(vp.PointerGesture("click", 7, 12))
+            self.assertEqual(request.call_count, 2)
+        self.target.focus.assert_not_called()
+
     def test_stale(self):
         self.frame.captured_at_monotonic -= 1
         with self.assertRaises(TargetRuntimeError) as error:
@@ -323,6 +346,19 @@ class AccessibleButtonTests(unittest.TestCase):
 
 
 class PlacementTests(unittest.TestCase):
+    def test_minimized_state_operations_need_a_live_binding_but_no_viewport(self):
+        target = window.SilverCityWindow(plan_config().target, Mock(hwnd=42, pid=7))
+        with no_desktop_input(), patch.object(window.win32gui, "IsIconic", return_value=True), \
+                patch.object(window.win32gui, "IsWindowVisible", return_value=True), \
+                patch.object(target, "ensure_alive") as alive, patch.object(target, "get_client_rect_screen") as rect:
+            result = target.ensure_available()
+            self.assertFalse(result.attempted)
+            alive.assert_called_once()
+            rect.assert_not_called()
+            alive.side_effect = TargetRuntimeError("window_target_lost", "rebound")
+            with self.assertRaisesRegex(TargetRuntimeError, "rebound"):
+                target.ensure_available()
+
     def test_capture_failure_restores_while_minimized(self):
         target = window.SilverCityWindow(Mock(), Mock(hwnd=42))
         old = (0, 2, (-32000, -32000), (-1, -1), (54, 39, 1350, 798))

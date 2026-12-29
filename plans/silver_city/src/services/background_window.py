@@ -1,4 +1,4 @@
-"""Windows-only snapshot transaction for a minimized Silver Palace window."""
+"""Bound game window with separate state and rendered-viewport requirements."""
 from contextlib import contextmanager
 from time import monotonic, sleep
 
@@ -14,7 +14,7 @@ from ....aura_base.src.platform.windows.window_target import WindowRecoveryResul
 
 
 class SilverCityWindow(WindowTarget):
-    """Allow binding a minimized HWND without treating its 0x0 rect as a viewport."""
+    """State-driven tasks use ensure_available(). Pixel operations require ensure_valid()."""
 
     def is_minimized(self):
         self.ensure_alive()

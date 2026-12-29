@@ -2,7 +2,7 @@ meta:
   role: user_tool
   domain: 导航
   title: 后台镜头转向
-  description: 在失焦、未最小化的大世界中按角度或世界 XY 转向。回读角度，确认停稳。只清零镜头输入。
+  description: 在大世界中按角度或世界 XY 转向，请勿最小化游戏窗口。回读角度，确认停稳。只清零镜头输入。
   entry_point: true
   concurrency: exclusive
   inputs:

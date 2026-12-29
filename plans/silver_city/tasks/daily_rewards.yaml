@@ -2,7 +2,7 @@ meta:
   role: user_task
   domain: 大世界
   title: 日常奖励收取
-  description: 从大世界检查或领取城中漫游、通行证和房产投资收益。游戏需失焦且未最小化。不会代做任务、付费或选择自选奖励。
+  description: 从大世界检查或领取城中漫游、通行证和房产投资收益。游戏可在前台或后台运行。不会代做任务、付费或选择自选奖励。
   entry_point: true
   concurrency: exclusive
   inputs:

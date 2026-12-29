@@ -22,23 +22,25 @@ from plans.silver_city.src.services.motion_sampler import MotionSampler
 from plans.silver_city.src.services.route_follower import RouteFollower
 
 
-def test_background_typing_is_not_a_takeover(monkeypatch):
+def test_window_switch_is_not_a_takeover_but_esc_and_stop_still_interrupt(monkeypatch):
     driver = object.__new__(api.PublicWindowDrive)
     driver.pid, driver.stop, driver.scope = 888, "stop", None
-    driver.target = NS(binding=NS(pid=888), hwnd=77, is_minimized=lambda: False, ensure_valid=lambda: None)
-    camera = drive_input.background_camera
-    monkeypatch.setattr(camera.win32gui, "GetForegroundWindow", lambda: 123)
-    monkeypatch.setattr(camera.win32process, "GetWindowThreadProcessId", lambda hwnd: (1, 999))
+    driver.target = NS(binding=NS(pid=888), hwnd=77, is_minimized=lambda: True, ensure_available=Mock())
+    driver.target.is_foreground = Mock(return_value=False)
     monkeypatch.setattr(drive_input.win32event, "WaitForSingleObject", lambda stop, delay: 258)
     esc = drive_input.win32con.VK_ESCAPE
     keys = Mock(side_effect=lambda key: 0 if key == esc else 0x8000)
     monkeypatch.setattr(drive_input.win32api, "GetAsyncKeyState", keys)
     driver.check_manual_keys()
     keys.assert_called_once_with(esc)
-    monkeypatch.setattr(camera.win32process, "GetWindowThreadProcessId", lambda hwnd: (1, 888))
+    driver.target.is_foreground.return_value = True
+    driver.check_manual_keys()
+    assert driver.target.ensure_available.call_count == 2
+    driver.target.binding.pid = 889
     with pytest.raises(TargetRuntimeError) as exc:
         driver.check_manual_keys()
-    assert exc.value.code == "bridge_foreground_conflict"
+    assert exc.value.code == "motion_target_changed"
+    driver.target.binding.pid = 888
     keys.side_effect = lambda key: 0x8000
     with pytest.raises(TargetRuntimeError, match="Manual cancellation"):
         driver.check_manual_keys()
@@ -424,7 +426,7 @@ def test_reader_refuses_changed_binding(key):
 
 def test_window_drive_requires_same_game_and_epoch(monkeypatch):
     host = Host()
-    monkeypatch.setattr(api.background_camera, "_background", lambda *a, **k: host.game_pid)
+    monkeypatch.setattr(api.background_camera, "input_pid", lambda *a, **k: host.game_pid)
     monkeypatch.setattr(api.PublicWindowDrive, "check_manual_keys", lambda self: None)
     session = NS(target=NS(binding=NS(pid=host.game_pid)), _camera_enabled=True)
     driver = api.PublicWindowDrive(session, None, host, 20)
@@ -533,7 +535,7 @@ def test_unmodified_follower_uses_public_host_end_to_end(monkeypatch, tmp_path, 
     session.ensure_ready = Mock()
     spy = Mock(return_value=nullcontext(host))
     monkeypatch.setattr(api, "PublicHost", spy)
-    monkeypatch.setattr(api.background_camera, "_background", lambda *a, **k: host.game_pid)
+    monkeypatch.setattr(api.background_camera, "input_pid", lambda *a, **k: host.game_pid)
     monkeypatch.setattr(api.PublicWindowDrive, "check_manual_keys", lambda self: None)
     monkeypatch.setattr(api.PublicWindowDrive, "check", lambda self: None)
     monkeypatch.setattr(adapter.background_movement, "stop_channel", lambda *_: nullcontext(None))

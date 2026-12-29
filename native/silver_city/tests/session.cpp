@@ -142,6 +142,13 @@ void verify_session(HWND window) {
     take('S'); take('A'); take(-'A'); take(-'S'); empty();
     VERIFY(asp_key(s,'E',5,&r)==ASP_OK);
     take('E'); take(-'E'); empty();
+    ShowWindow(window,SW_SHOWMINNOACTIVE);
+    VERIFY(IsIconic(window));
+    VERIFY(asp_key(s,'Q',5,&r)==ASP_OK && r.flags==(ASP_SENT|ASP_RELEASED));
+    take('Q'); take(-'Q'); empty();
+    VERIFY(asp_click(s,640,360,&r)==ASP_MINIMIZED && !r.flags);
+    VERIFY(IsIconic(window));
+    ShowWindow(window,SW_SHOWNOACTIVATE);
     VERIFY(asp_look(s,100,0,50,&r)==ASP_PAD_DISABLED);
     VERIFY(asp_pad_connect(s,L"fixture")==ASP_OK);
     pages={ASP_PAGE_LOGIN};
