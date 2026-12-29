@@ -19,7 +19,7 @@ public partial class MainWindow
     static readonly Dictionary<string,string> Routes=new()
     {
         ["start_game"]="start_game",["close_game"]="close_game",
-        ["growth"]="growth",["materials"]="materials",["training"]="training",["markers"]="markers",
+        ["growth"]="growth",["materials"]="materials",["training"]="training",["assist"]="assist",["markers"]="markers",
         ["coffee"]="coffee",["vine"]="vine",["resume"]="vine",["combat"]="combat",["rewards"]="rewards"
     };
 
@@ -43,24 +43,21 @@ public partial class MainWindow
 
     void BuildNav()
     {
-        void Section(string title,bool future=false)
+        void Section(string title)
         {
             var row=Row(Txt(title,12,Willow.Brass,true));
-            if (future)row.Children.Add(Space(Txt("规划中",11,muted),left:8));
-            row.Children.Add(Space(Ornament(Willow.Sprig,future?28:80),left:10));
+            row.Children.Add(Space(Ornament(Willow.Sprig,80),left:10));
             Nav.Children.Add(Space(row,18,11,0,8));
         }
-        void Item(string k,string title,string glyph,bool pending=false)
+        void Item(string k,string title,string glyph)
         {
-            var label=Txt(title,15,pending?muted:ink);
+            var label=Txt(title,15,ink);
             var icon=Glyph(glyph,16,muted);
             var b=Bare(Row(icon,Space(label,left:13)),()=>Navigate(k));
             b.Height=43;b.Padding=new(12,0,5,0);
             b.HorizontalContentAlignment=HorizontalAlignment.Left;
-            b.IsEnabled=!pending;
             AutomationProperties.SetName(b,title);
-            if(!pending) {menu[k]=b;navLabels[k]=label;pageNames[k]=title;}
-            else b.ToolTip="独立实时辅助正在规划中";
+            menu[k]=b;navLabels[k]=label;pageNames[k]=title;
             Nav.Children.Add(Space(b,bottom:2));
         }
         void Tool(string symbol,string name,Action action,bool bottom=false,string? key=null)
@@ -97,9 +94,8 @@ public partial class MainWindow
         Item("combat","当前战斗","\uE8F1");
         Item("close_game","关闭游戏","\uE7E8");
         Section("实时辅助");
+        Item("assist","战斗辅助","\uEA18");
         Item("markers","地图标注","\uE707");
-        Item("dodge","自动闪避","\uE945",true);
-        Item("parry","自动弹反","\uEA18",true);
         Person.Children.Add(Divider());
         userLabel=Txt("尚未连接",14,ink,true);
         sceneLabel=Txt("请先启动宿主",12,muted);
@@ -173,6 +169,7 @@ public partial class MainWindow
         }
         var path=highlight switch {
             "home"=>"任务概览","growth"=>"目标托管    ›    角色养成",
+            "assist"=>"实时辅助    ›    战斗辅助",
             "markers"=>"实时辅助    ›    地图标注",
             "settings" or "log" or "maps" or "pose"=>pageNames[highlight],
             _=>"指定任务    ›    "+pageNames.GetValueOrDefault(highlight,"任务进度")
@@ -181,6 +178,7 @@ public partial class MainWindow
         Body.Children.Clear(); linkNote=recent=null; records=null; actions.Clear();
         homeState=homeNote=null; grabLauncher=homeHost=null;
         combatForm=null;updateCombatEstimate=updateGameEstimate=null;rewardTarget=null;rewardForm=null;rewardResults.Clear();
+        updateAssist=null;
         updateMarkers=null;
         categoryBox=stageBox=difficultyBox=null;
         readers.Clear();ClearDashboard();
@@ -195,6 +193,7 @@ public partial class MainWindow
             case "vine": Game(false);break;
             case "training":currentFight=false;CombatPage();break;
             case "combat":currentFight=true;CombatPage();break;
+            case "assist":AssistPage();break;
             case "rewards": RewardsPage();break;
             case "materials": MaterialsPage();break;
             case "markers":MarkersPage();break;

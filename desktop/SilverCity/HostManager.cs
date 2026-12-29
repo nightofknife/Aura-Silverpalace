@@ -166,12 +166,13 @@ internal sealed class LocalHostSystem(string root) : IHostSystem
 {
     // Match the approved attachment in .github/workflows/desktop-release.yml.
     // Never execute an arbitrary file substituted in an elevated portable app.
-    internal const string ExpectedSha256 = "46B9B3F83F922F5E0181CDC72276BF5230E0C3E861CBD8ABA65D4A3D47A53F7E";
+    internal const string ExpectedSha256 = "E1722AC43A2CA3309CE8F3BCD4D08F0CEEAB4FAC535C39ABE87A50B1DA820171";
+    const string LegacySha256 = "46B9B3F83F922F5E0181CDC72276BF5230E0C3E861CBD8ABA65D4A3D47A53F7E";
     readonly string executable=Path.Combine(root,"AuraHost.exe");
     public bool Installed => File.Exists(executable);
 
     static HostIdentity Id(Process process) => new(process.Id,process.StartTime.ToUniversalTime().Ticks);
-    static bool Check(Stream stream) => Convert.ToHexString(SHA256.HashData(stream))==ExpectedSha256;
+    static bool Check(Stream stream) => Convert.ToHexString(SHA256.HashData(stream)) is ExpectedSha256 or LegacySha256;
 
     public HostIdentity[] Find()=>Processes("AuraHost");
     public HostIdentity[] Clients()=>Processes("SilverPalaceClient-Win64-Shipping");
@@ -211,7 +212,12 @@ internal sealed class LocalHostSystem(string root) : IHostSystem
         using var p=Get(host);
         if (p?.MainModule?.FileName is not string file) return false;
         using var stream=File.OpenRead(file);
-        return Check(stream);
+        // Never silently reuse a background-only .32 host with the .33 bundle.
+        string hash=Convert.ToHexString(SHA256.HashData(stream));
+        if(hash==ExpectedSha256)return true;
+        if(hash!=LegacySha256 || !Installed)return false;
+        using var bundled=File.OpenRead(executable);
+        return Convert.ToHexString(SHA256.HashData(bundled))==LegacySha256;
     }
 
     HostWindow? main;

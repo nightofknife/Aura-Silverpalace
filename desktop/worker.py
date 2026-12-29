@@ -18,6 +18,7 @@ from plans.silver_city.src.services.background_window import SilverCityWindow
 from plans.silver_city.src.services.coffee_modes import CoffeeTask
 from plans.silver_city.src.services.coffee_workshop import Workshop
 from plans.silver_city.src.services import daily_rewards, game_lifecycle
+from plans.silver_city.src.services.combat.assist import AssistControl, options_for, run_assist
 from plans.silver_city.src.services.info_controller import SilverInfoService
 from plans.silver_city.src.services.info_hook_backend import HookInfoController
 from plans.silver_city.src.services.red_vine.campaign import Campaign
@@ -64,6 +65,8 @@ def config():
 
 def check_input(command, args, confirmed=False):
     """Use the plan's real enums, limits and defaults, even for direct pipe clients."""
+    if command == "assist":
+        return options_for(args)
     if command == "markers":
         return markers.validate(args)
     if command in ("training", "combat"):
@@ -172,6 +175,7 @@ class Responses:
     def __init__(self, req):
         self.id = req.get("run_id")
         self.task = req["command"]
+        self.assist = AssistControl() if self.task == "assist" else None
         self.markers = markers.Control() if self.task == "markers" else None
         self.seq = 0
         self.claims = self.rounds = self.stamina = 0
@@ -252,7 +256,10 @@ def vine_event(row):
 def check_order(req):
     """Recheck the launcher snapshot after the worker's potentially slow startup."""
     game, host = req.get("game_pid"), req.get("host_pid")
-    if game is None and host is None and not req.get("run_id") and req.get("command") != "growth":
+    resume = req.get("resume_generation") if req.get("command") == "assist" else None
+    if resume is not None and (type(resume) is not int or resume <= 0):
+        raise ValueError("实时防御的桥接代次无效，请重新检查连接。")
+    if resume is None and game is None and host is None and not req.get("run_id") and req.get("command") != "growth":
         return  # older desktop versions and local adapters
     import psutil
     notice = "请先启动常驻宿主，再启动游戏。若游戏先开，请退出游戏后按顺序重启。"
@@ -261,7 +268,8 @@ def check_order(req):
     try:
         client, service = psutil.Process(game), psutil.Process(host)
         if (client.name().lower() != "silverpalaceclient-win64-shipping.exe"
-                or service.name().lower() != "aurahost.exe" or service.create_time() >= client.create_time()):
+                or service.name().lower() != "aurahost.exe"
+                or resume is None and service.create_time() >= client.create_time()):
             raise ValueError(notice)
     except psutil.Error as exc:
         raise ValueError("游戏或宿主已变化。"+notice) from exc
@@ -321,6 +329,20 @@ def execute(req, *, material_run=None):
         game = _bound_process(req, "game")
         _bound_process(req, "host")
         return markers.run(game.pid, args, stream.markers, lambda **event: send("progress", **event))
+    if command == "assist":
+        stream = _responses.get()
+        if not stream or not stream.id or not stream.assist:
+            raise ValueError("实时辅助需要独立的任务编号。")
+        game, host = _bound_process(req, "game"), _bound_process(req, "host")
+        cfg = config()
+        if cfg.provider != "bridge" or cfg.input.windows.get("background_keyboard") is not True:
+            raise ValueError("请核对游戏桥接和后台按键设置。")
+        target = SilverCityWindow.create(cfg.target)
+        if target.binding.pid != game.pid:
+            raise ValueError("游戏窗口已变化，请重新检查连接。")
+        resume = req.get("resume_generation")
+        kwargs = {"resume_generation": resume} if resume is not None else {}
+        return run_assist(target, host.pid, args, stream.assist, lambda **event: send("progress", **event), **kwargs)
     if command in ("combat", "training"):
         # The bound public host verifies the target. No legacy status gate.
         return training.execute(command, config(), req.get("game_pid"), args,
@@ -396,6 +418,8 @@ def run_one(req, stop):
     except asyncio.CancelledError:
         if req["command"] == "markers":
             return "stopped", dict(message="已停止实时标注。")
+        if req["command"] == "assist":
+            return "stopped", dict(message="实时辅助已停止。")
         if req["command"] in GAME_TASKS:
             return "stopped", dict(message="已停止等待，已发出的启动或退出请求不会撤销。")
         if requires_review(req):
@@ -466,7 +490,7 @@ def serve():
             _responses.reset(token)
 
     send("ready", stages=sorted(ROOMS), training=training.catalog(),
-         capabilities=["run_id", "training", "growth", "map", "host_order", "game_lifecycle", "markers"])
+         capabilities=["run_id", "training", "growth", "map", "host_order", "game_lifecycle", "assist", "markers"])
     try:
         for line in sys.stdin:
             req = json.loads(line)
@@ -474,12 +498,13 @@ def serve():
                 if req["command"] == "stop":
                     if active is not None and req.get("run_id") in (None, active_id):
                         stop.set()
-                elif req["command"] == "markers_update":
-                    # A late setting must not affect another request or start a new job.
-                    if (active is not None and stream.markers and active_id
+                elif req["command"] in ("assist_update", "markers_update"):
+                    # An update can arrive after a terminal event or belong to a previous run.
+                    if (active is not None and req["command"] == stream.task + "_update" and active_id
                             and req.get("run_id") == active_id and not stop.is_set()):
                         try:
-                            stream.markers.update(req.get("revision"), req.get("args"))
+                            control = stream.assist or stream.markers
+                            control.update(req.get("revision"), req.get("args"))
                         except ValueError:
                             stop.set()
                 elif active is None:

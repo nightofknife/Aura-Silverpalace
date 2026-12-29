@@ -1,5 +1,8 @@
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace Aura.SilverCity;
 
@@ -50,6 +53,7 @@ public partial class MainWindow
         HideConnection();
         ApplyStartup(correct);
         DisplayStatus(new("69","验证","",true,"侦探 · 已连接（离线回放）"),false);
+        await VerifyAssist(save);
         await VerifyMarkers(save);
         Job.Text="";
         var parameters=new Dictionary<string,object>{
@@ -204,6 +208,60 @@ public partial class MainWindow
         SetBusy(false,false);
         work.Dismiss();
         (options.MarkerCategories,options.MarkerDistrict,options.MarkerZone,options.MarkerCamera,markerFollow,markerPriority)=original;
+        DismissNotice_Click(DismissNotice,new RoutedEventArgs());
+    }
+
+    async Task VerifyAssist(Func<string,Task> save)
+    {
+        static IEnumerable<CheckBox> Switches(DependencyObject root)
+        {
+            if(root is CheckBox box)yield return box;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+                foreach(var item in Switches(VisualTreeHelper.GetChild(root,i)))yield return item;
+        }
+        static void ToggleOnce(CheckBox box)
+        {
+            box.IsChecked=box.IsChecked!=true;
+            box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        }
+        if(!worker.Supports("assist"))throw new InvalidOperationException("后台未启用实时辅助。");
+        var previous=inputs.ToArray();
+        options.AssistDodge=options.AssistParry=false;
+        Navigate("assist");
+        UpdateLayout();
+        var switches=Switches(Body).ToDictionary(AutomationProperties.GetName);
+        var dodge=switches["自动闪避"];
+        var parry=switches["自动弹反"];
+        if(switches.Count!=2 || dodge.IsChecked!=false || parry.IsChecked!=false)
+            throw new InvalidOperationException("实时辅助开关不符。");
+        foreach(var (box,d,p) in new[]{(dodge,true,false),(parry,true,true),(dodge,false,true),(parry,false,false)})
+        {
+            ToggleOnce(box);
+            var args=JsonSerializer.SerializeToElement(AssistArgs());
+            if(args.EnumerateObject().Count()!=2 || args.Flag("auto_dodge")!=d || args.Flag("auto_parry")!=p
+               || !previous.SequenceEqual(inputs))throw new InvalidOperationException("实时辅助设置串联。");
+        }
+        ToggleOnce(parry);
+        work.Begin("assist","实时防御",AssistArgs(),"正在连接");
+        SetBusy(true,true);
+        OnProgress("assist",JsonSerializer.SerializeToElement(new{type="progress",run_id=work.RunId,seq=1,task="assist",
+            phase="battle",revision=0,auto_dodge=false,auto_parry=true,sent=new{dodge=0,parry=3},message="战斗中，手动出招优先。"}));
+        Navigate("home");
+        Navigate("assist");
+        UpdateLayout();
+        switches=Switches(Body).ToDictionary(AutomationProperties.GetName);
+        if(switches["自动闪避"].IsChecked!=false || switches["自动弹反"].IsChecked!=true
+            || switches.Values.Any(b=>!b.IsEnabled) || work.Assist.Field("sent").Number("parry")!=3)
+            throw new InvalidOperationException("恢复实时辅助页面失败。");
+        await save("assist-running");
+        var width=Width;
+        Width=MinWidth;
+        await save("assist-compact");
+        Width=width;
+        work.Accept(JsonSerializer.SerializeToElement(new{type="stopped",message="实时辅助已停止。"}));
+        SetBusy(false,false);
+        work.Dismiss();
+        ToggleOnce(switches["自动弹反"]);
         DismissNotice_Click(DismissNotice,new RoutedEventArgs());
     }
 }
