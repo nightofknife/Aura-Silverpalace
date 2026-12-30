@@ -2,6 +2,12 @@
 #include "nav.hpp"
 
 namespace sc {
+// The loaded controller reserves 8% of its nominal turn rate for tracking.
+// A small extra margin also covers station interpolation at the joins.
+constexpr double streetRadius = 450.;
+// Extra room on the already capsule-eroded V9 ground. Below the ordinary
+// threshold a retained street curve also needs an exact motion check.
+constexpr double streetRoom = 56.7, narrowRoom = 25.;
 enum class Track : u32 { sidewalk, junction, early, crossing, plaza, access, count };
 constexpr u32 trackCount = u32(Track::count);
 struct StreetNode {
@@ -44,6 +50,6 @@ inline u64 graphDigest(const World& w) {
 void rateSweptLine(PathLine&, const sc_request&);
 PathLine alignStreetCrossing(const PathLine&, double);
 std::vector<PathLine> groundComparison(Planner&, const Topology&);
-void bakeStreets(const Path&, u32 workers);
+void bakeStreets(const Path&, u32 workers, const Path& review = {});
 bool planStreet(Planner&);
 } // namespace sc

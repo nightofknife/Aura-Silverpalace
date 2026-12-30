@@ -4,7 +4,8 @@ param(
     [string]$BuildDirectory,
     [string]$RecastSource,
     [string]$Python,
-    [int]$Jobs = 6
+    [int]$Jobs = 6,
+    [string]$MotionReview
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -17,6 +18,13 @@ $Destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFrom
 $BuildDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BuildDirectory)
 $map = Join-Path $Destination 'map'
 if (Test-Path -LiteralPath $map) { throw 'Choose an independent destination for the navigation bundle.' }
+if ($MotionReview) {
+    $MotionReview = (Resolve-Path -LiteralPath $MotionReview).Path
+    $reviewCopy = Join-Path $Destination 'review.txt'
+    if ($MotionReview -ne $reviewCopy -and (Test-Path -LiteralPath $reviewCopy)) {
+        throw 'Destination already contains a motion review.'
+    }
+}
 $cmakeOptions = @('-S', $PSScriptRoot, '-B', $BuildDirectory, '-G', 'Visual Studio 17 2022', '-A', 'x64')
 if ($RecastSource) {
     $dir = (Resolve-Path -LiteralPath $RecastSource).Path
@@ -39,13 +47,19 @@ if ($LASTEXITCODE) { throw 'Road graph bake failed' }
 $baseBake = $timer.Elapsed.TotalSeconds - $exportTime
 & $Python -B "$PSScriptRoot/tools/road_input.py" $map
 if ($LASTEXITCODE) { throw 'Street input export failed' }
-& (Join-Path $Destination 'sc_streets.exe') $map $Jobs
+$streetArgs = @($map, $Jobs)
+if ($MotionReview) {
+    if ($MotionReview -ne $reviewCopy) { [IO.File]::Copy($MotionReview, $reviewCopy) }
+    $streetArgs += $reviewCopy
+}
+& (Join-Path $Destination 'sc_streets.exe') @streetArgs
 if ($LASTEXITCODE) { throw 'Pedestrian graph bake failed' }
 $timer.Stop()
 $files = @('silver_navigation.dll', 'sc_bake.exe', 'sc_streets.exe', 'bindings.py', 'routing.py', 'silver_nav.h',
            'map/world.bin', 'map/graph.bin', 'map/inputs.json', 'map/streets.bin', 'map/streets.txt',
            'map/streets.json', 'map/street-junctions.csv', 'map/street-checks.csv', 'map/street-gaps.csv',
-           'map/street-summary.json')
+           'map/street-sides.csv', 'map/street-exposure.csv', 'map/street-summary.json')
+if ($MotionReview) { $files += 'review.txt' }
 $manifest = [ordered]@{ export_s=$exportTime; bake_s=$baseBake; street_bake_s=($timer.Elapsed.TotalSeconds-$exportTime-$baseBake); jobs=$Jobs; files=@{} }
 foreach ($file in $files) {
     $path = Join-Path $Destination $file

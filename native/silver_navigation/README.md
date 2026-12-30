@@ -11,7 +11,7 @@
 ```powershell
 npm ci --prefix plans/silver_city/map-viewer
 $dir = "dist/silver_city/native-planner"
-& native/silver_navigation/build.ps1 -Destination $dir
+& native/silver_navigation/build.ps1 -Destination $dir -MotionReview native/silver_navigation/tests/v9-motion-review.txt
 & .venv/Scripts/python.exe -B native/silver_navigation/tests/integration.py "$dir/silver_navigation.dll" "$dir/map"
 ```
 
@@ -19,14 +19,26 @@ CMake 默认取对应 v1.6.0 的 RecastNavigation 源码，固定提交 6dc1667f
 
 烘焙适配器读取现有 walk-main.detour 或同名 .gz、navigation-index.json、navigation-anchors.json、地形和车道资料。沿用 V9 的楼层拼缝校验和区域定义。导出的 world.bin 包含私有加载时所需的原始网格和有向边。sc_bake 产生 graph.bin。两个文件使用同一输入版本，必须配套。二进制缓存只供本地受信任的构建使用。bundle.json 提供构建用时及产物摘要。更换地图、交通、地形、胶囊参数或图结构时请重新生成。
 
-## 主干烘焙
+## 街道主干烘焙 R3
 
 构建脚本用 tools/road_input.py 按路口关系还原机动车道，并核对交通资料摘要。相反方向的车道只有在几何和楼层匹配时才配对。sc_streets 读取 V9 地面和原生区域图，输出 streets.bin。运行时不依赖 Python 的烘焙脚本。
 
-- 沿道路两侧约每 10 米选择一个同层、位于车道外且有净空的步行接入口。路口按两两进出方向试算独立曲线，比较常规入口和两端同时向外提前 4 米。实际路权未知，两侧步行道由可走地面和车道分布估算。
-- 对街道之间的宽阔可走面补充连接。没有建筑室内或建筑群内部专用数据。地面本身存在未知项，不能把每个路口都有可用方向解释成任意两点可达。
-- 正反向分别检查高度、地面、台阶、净空和半径。每条边保存有向面序列。完整性检查失败时拒绝加载。street-summary.json、street-junctions.csv、street-checks.csv 和 street-gaps.csv 可用于检查覆盖。
-- 运行时从脚底和目标 XYZ 选择同层接入口及离开点，搜索有向主干，平滑拼接后对整条曲线重新扫掠。明显绕远时比较地面候选。主干缺失、几何不合适或预测失败时，回到普通地面规划。实际终点不变。额外精确复核无解时只再试一批几何明显不同的候选。
+- 沿每侧街道约每 10 米采样一组候选点，用动态规划选出连续步道。局部受阻时扩大搜索范围。如果隔离带挡住了中途换侧的路线，再从上游开始搜索整段窄道和高架步道。与车道的高度差只用于寻找候选，实际连接必须通过原地面的双向高度、台阶和障碍校验。
+- 沿街及路口转向禁止在车道带内顺行或逆行。过街处按更密的间隔复核角度。保留路口横穿、分流口短距离过街以及宽路两条车道带之间可通过的区域。车道带由同一高度层的机动车中心线两侧各 2 米估算。它不代表实时车辆位置或道路通行权。
+- 按已扣除胶囊半径的导航面计算额外净空。普通步道优先留 56.7 厘米，窄道和转向最低 25 厘米。运行时只有保留原烘焙曲线的部分才能使用窄道余量。选中窄道时启用精确行走复核，调用方未提供模拟器时返回 `verification_required`。
+- 路口合并同层重叠的道路入口，优先连接相邻转向和近似直行的方向，按需补足连通性。重合的转向起段尽量共用，到分岔处再分开。沿街和转向曲线在接点共用切线，两向共用平面几何，分别校验地面高度、台阶和净空。保留原有过街及开阔地连接，未新增建筑群内部路网。
+- 沿街及路口转向的最小设计半径为 4.5 米，覆盖 7.01 米/秒和每秒 92 度的转向预算。接点同时校验相邻弦的方向变化。运行时对使用主干的整条拼接曲线重新扫掠并检查半径，沿车道距离、过街比例、绕行和净空仍受限制。未通过的候选可能回退到普通地面规划。
+- `street-sides.csv` 按路段和侧别记录最终的节点顺序，相邻道路可以共用同一段步道。`street-gaps.csv` 中的 missing 表示该采样点没有候选，实际未接通数见 `street-summary.json` 的 breaks。`street-exposure.csv` 列出沿街步道中过街的有向边。lane_cm 是进入车道带的距离，along_cm 是其中与车道方向夹角在 30 度内的距离，按正反两向统计。汇总中的 parallel_arcs 覆盖全部沿街和转向边。
+
+`-MotionReview` 是可选的离线复核输入。首行为 V9 地面修订号，随后每行是一次轨迹扫掠失败处的 XYZ 厘米坐标。示例文件记录本版初次回放的两个位置。烘焙器只对同层附近的步道尝试局部移位，端点和切线保持不变，重新执行双向校验。更换地图时先省略该参数，修订号不匹配会报错。直接运行烘焙器的用法为 `sc_streets <map目录> [线程数] [复核文件]`。
+
+## 换机后继续规划建筑间主干道
+
+仓库已包含 PC 1.0.0.28 的 V9 地面、交通和地形输入。`dist/silver_city/` 下的本地缓存和桌面对比图不随 Git 同步。在新机器按上面的构建命令带上 `-MotionReview` 生成一份 R3 基线，保留该目录，用另一输出目录做后续对照。
+
+1. 核对 `map/street-summary.json` 的修订号以 `fc6be2b2` 开头，`breaks` 和 `parallel_arcs` 均为 0。R3 的 270 条同侧步道和沿街、路口两类复核结果见 [离线对照](RESULTS.md)。
+2. 用 `tools/street_data.py` 的 `StreetData` 读取地图目录。`street-sides.csv` 给出有序沿街节点，`nodes` 中的 `p` 和 `face` 分别是 XYZ 厘米坐标和导航面索引。通过 `line(i)` 读取第 i 条边的完整三维轨迹。节点和边编号只在同一次烘焙内有效。
+3. 规划建筑间连接时先看 `src/streets_bake.cpp` 的 `bakeStreets`。其中 `RoadGraph::build` 生成街道主干和路口，`Bundle::plazas`、`visibility`、`gaps` 补充开阔地及接驳边。后者已有可复用的地面连接，但尚未做建筑间连续主干的专项选线。
 
 ## 离线调用
 

@@ -152,6 +152,109 @@ class Ground(unittest.TestCase):
         self.assertFalse(result['street']['hit'])
         self.assertEqual(self.nav._street_report()['mode'],1)
 
+    def test_baked_corridor_continuity(self):
+        if not (args.bundle/'street-sides.csv').is_file():
+            self.skipTest('no continuous street survey')
+        import csv
+        from collections import defaultdict
+        sys.path.insert(0, str(HERE.parent/'tools'))
+        from street_data import StreetData
+
+        graph = StreetData(args.bundle)
+        summary = json.loads((args.bundle/'street-summary.json').read_bytes())
+        narrow = 'parallel_arcs' in summary
+        arcs = {}
+        arrivals = defaultdict(list)
+        neighbours = defaultdict(set)
+        for i, e in enumerate(graph.edges):
+            if e['kind'] >= 3:  # Exclude intentional crosswalks and off-street connectors.
+                continue
+            a, b = int(e['start']), int(e['end'])
+            self.assertNotIn((a, b), arcs)
+            self.assertGreaterEqual(e['radius'], 450.)
+            self.assertGreaterEqual(e['room'], 25. if narrow else 56.699)
+            if narrow:
+                # A short crossing may be part of a continuous sidewalk.
+                # A run parallel to traffic is never a valid way to bridge it.
+                self.assertEqual(e['along'], 0., i)
+                if e['kind'] == 0:
+                    self.assertLessEqual(e['lane'], 760., i)
+            arcs[a, b] = i
+            neighbours[a].add(b)
+            first = graph.line(i)[:2, :2]
+            arrivals[a].append((float(e['entry']), math.dist(*first)))
+        self.assertTrue(arcs)
+        for (a, b), i in arcs.items():
+            # Check the XY geometry as well as the two directed proofs.
+            self.assertIn((b, a), arcs)
+            if a < b:
+                self.assertTrue((graph.line(i)[:, :2] == graph.line(arcs[b, a])[::-1, :2]).all())
+        for node, directions in arrivals.items():
+            # These are chord bearings, not the analytic endpoint derivatives.
+            # Test the actual turn over the distance between chord midpoints.
+            # Opposite travel directions share the same tangent axis.
+            for i, (a, da) in enumerate(directions):
+                for b, db in directions[:i]:
+                    turn = abs(math.remainder(a-b, math.pi))
+                    self.assertLessEqual(turn, (da+db)/2/450. + 1e-6, node)
+        survey = defaultdict(list)
+        with (args.bundle/'street-sides.csv').open(encoding='ascii') as rows:
+            for row in csv.DictReader(rows):
+                survey[int(row['strip']), int(row['side'])].append(int(row['node']))
+        self.assertEqual(set(survey), {(i, side) for i in range(len(graph.meta['strips'])) for side in (0, 1)})
+        for key, nodes in survey.items():
+            self.assertGreaterEqual(len(nodes), 2, key)
+            for a, b in zip(nodes, nodes[1:]):
+                self.assertIn((a, b), arcs, key)
+                self.assertEqual(graph.edges[arcs[a, b]]['kind'], 0)
+        todo = [next(iter(neighbours))]
+        seen = set(todo)
+        for a in todo:
+            for b in neighbours[a] - seen:
+                seen.add(b)
+                todo.append(b)
+        self.assertEqual(seen, set(neighbours), 'Street network needs a crossing or local bypass to connect')
+        self.assertEqual(summary['breaks'], 0)
+        if narrow:
+            self.assertEqual(summary['parallel_arcs'], 0)
+            self.assertEqual(summary['narrow_arcs'], sum(graph.edges[i]['room'] < 56.7 for i in arcs.values()))
+            # The elevated pavement beside road 325 has no need to enter
+            # the traffic band in either direction. Follow the actual sides
+            # so this check is independent of the baked node numbering.
+            for (strip, side), nodes in survey.items():
+                if graph.meta['strips'][strip]['road'] == '325':
+                    for a, b in zip(nodes, nodes[1:]):
+                        for i in (arcs[a,b], arcs[b,a]):
+                            self.assertEqual(graph.edges[i]['lane'], 0., (strip, side, i))
+
+    def test_narrow_turn_needs_motion_check(self):
+        survey = args.bundle/'street-sides.csv'
+        if not survey.is_file() or 'parallel_arcs' not in json.loads((args.bundle/'street-summary.json').read_bytes()):
+            self.skipTest('no narrow street survey')
+        import csv
+        sys.path.insert(0, str(HERE.parent/'tools'))
+        from street_data import StreetData
+        data = StreetData(args.bundle)
+        with survey.open(encoding='ascii') as stream:
+            rows = list(csv.DictReader(stream))
+
+        def side(road):
+            return [int(row['node']) for row in rows if row['side'] == '1' and
+                    data.meta['strips'][int(row['strip'])]['road'] == road]
+
+        # V9, outside of the raised 325/321 junction. Keep the endpoint
+        # request independent of the changing graph indices.
+        start, goal = side('325')[-3], side('321')[3]
+        request = dict(feet_cm=data.nodes[start]['p'].tolist(), goal_cm=data.nodes[goal]['p'].tolist(),
+                       gait='Sprint', velocity_xy_cm_s=(150., -683.))
+        result = resolve(self.nav, request)
+        self.assertTrue(result['street']['hit'])
+        self.assertEqual(result['status'], 'verification_required')
+        best = self.nav.plan(**request)['candidates'][0]['metrics']
+        self.assertGreaterEqual(best['margin_cm'], 25.)
+        self.assertLess(best['margin_cm'], 56.7)
+        self.assertEqual(best['lane_cm'], 0.)
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

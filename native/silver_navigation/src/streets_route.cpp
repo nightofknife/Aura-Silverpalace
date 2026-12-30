@@ -224,6 +224,11 @@ Option stitch(const std::vector<Piece>& pieces, const Chain& chain, double scale
         const auto& a = pieces[i - 1];
         const auto& b = pieces[i];
         const auto p = b.line.front();
+        // Interior street joins have a shared tangent. Keep their baked
+        // curvature instead of replacing it with a second, tighter fillet.
+        if (i > 1 && i + 1 < size && a.line.size() > 1 && b.line.size() > 1 &&
+            angle(p - a.line[a.line.size() - 2], b.line[1] - p) < .02)
+            continue;
         const auto angleHere = angle(p - a.at(a.length() - 65.), b.at(65.) - p);
         if (angleHere < .012)
             continue;
@@ -277,6 +282,30 @@ Option stitch(const std::vector<Piece>& pieces, const Chain& chain, double scale
     out.route.metrics.kind = 7000000u;
     return out;
 }
+// Only the retained portion of an independently baked narrow curve gets
+// the smaller envelope. A newly cut corner or approach must qualify on its own.
+bool onNarrowArc(const Streets& g, const Option& choice, P q) {
+    for (auto id : choice.edges) {
+        const auto& arc = g.arcs[id];
+        if (arc.type >= Track::crossing || arc.room >= streetRoom || arc.room + .01 < narrowRoom)
+            continue;
+        auto a = g.nodes[arc.from].p;
+        if (dist(a, q) > arc.length + 1.)
+            continue;
+        auto contains = [&](P b) {
+            const auto d = b - a;
+            const auto foot = lerp(a, b, sat(dot(d, q - a) / std::max(.01, dot(d, d))));
+            a = b;
+            return dist(foot, q) < 1. && std::abs(foot.z - q.z) <= step;
+        };
+        for (auto point : g.middle(arc))
+            if (contains(point))
+                return true;
+        if (contains(g.nodes[arc.to].p))
+            return true;
+    }
+    return false;
+}
 bool eligible(Planner& p, Option& choice, double straight, bool proven = false) {
     auto& stats = p.street;
     auto& route = choice.route;
@@ -293,21 +322,27 @@ bool eligible(Planner& p, Option& choice, double straight, bool proven = false) 
         ++stats.rejected_detour;
         return false;
     }
-    if (m.min_radius_cm < run / omega) {
+    if (m.min_radius_cm < (choice.edges.empty() ? run / omega : streetRadius)) {
         ++stats.rejected_radius;
         return false;
     }
-    // An otherwise open route may start or stop close to a wall. Keep
-    // motion verification mandatory in that case. Never use an endpoint
-    // exception for an obstacle in the middle of a route.
     const double endpoint = std::min(p.field.room(p.start.id, p.start.p), p.field.room(p.goal.id, p.goal.p));
-    if (m.terrain_cost_cm > 100. || m.margin_cm + .01 < std::min(56.7, endpoint) ||
-        std::any_of(route.tight.begin(), route.tight.end(), [&](auto& point) {
-            return point.gap < 56.7 && point.station > 140. && m.length_cm - point.station > 140.;
-        })) {
+    const bool checkNarrow = !choice.edges.empty() && m.margin_cm < streetRoom;
+    const double minimum = checkNarrow ? narrowRoom : streetRoom;
+    auto blocked = [&](const Focus& point) {
+        if (point.gap >= streetRoom)
+            return false;
+        if (point.station <= 140. || m.length_cm - point.station <= 140.)
+            return point.gap + .01 < std::min(streetRoom, endpoint);
+        return !checkNarrow || point.gap < narrowRoom || !onNarrowArc(*p.streetMap, choice, point.p);
+    };
+    if (m.terrain_cost_cm > 100. || m.margin_cm + .01 < std::min(minimum, endpoint) ||
+        std::any_of(route.tight.begin(), route.tight.end(), blocked)) {
         ++stats.rejected_margin;
         return false;
     }
+    if (checkNarrow)
+        m.verify_motion = 1;
     if (m.along_cm > 100. || m.road_cm > .35 * m.length_cm ||
         (p.streetMode == SC_STREET_CROSS && m.across_cm * 3. + .01 < m.road_cm * 2.)) {
         ++stats.rejected_road;
@@ -363,9 +398,9 @@ bool planStreet(Planner& p) {
                 adjusted.route = alignStreetCrossing(choice.route, gain);
                 if (adjusted.route.line.empty())
                     break;
+                adjusted.edges = choice.edges;
                 if (!eligible(p, adjusted, distance))
                     continue;
-                adjusted.edges = choice.edges;
                 adjusted.span = choice.span;
                 adjusted.reuse = std::max(0., choice.reuse - 2700. - choice.route.metrics.road_cm);
                 available.push_back(std::move(adjusted));
