@@ -278,7 +278,7 @@ public partial class MainWindow
         }
         Check(SameSettings("plan"),"读取后计划参数与保存内容不符");
         void Plan()=>ShowAutoPlay(JsonSerializer.SerializeToElement(new{type="result",mode="plan",approval="batch",
-            energy=240,stamina=13,planned_rounds=5,planned_copies=5,planned_energy=150,message="已生成计划。",
+            energy=240,stamina=13,planned_rounds=5,planned_copies=5,planned_energy=150,planned_multiplier=1,message="已生成计划。",
             summary="艾什莉  Lv.50 → 60\n侦探  Lv.40 → 50\n\n只刷资金筹集 · 六阶，保留 30 精力。\n\n目标采集金枝槲寄生 1 个、可回收白砂 2 个、短效电激核心 3 个、小罐螺 4 个。"}));
         Plan();
         Press("关卡历练");
@@ -286,7 +286,7 @@ public partial class MainWindow
         var prompt=AutoResourceConfirmation(args);
         Check(Action("持续托管").IsEnabled && SameSettings("continuous") && SameSettings("execute") &&
             prompt.Contains("资金筹集") && prompt.Contains("六阶") && prompt.Contains("180 精力") &&
-            prompt.Contains("5 场 · 5 份 · 150 精力") && prompt.Contains("小罐螺 ×4") && !prompt.Contains("使用技能 E"),
+            prompt.Contains("5 场 · 5 份 · 150 精力 · 首场 ×1") && prompt.Contains("小罐螺 ×4") && !prompt.Contains("使用技能 E"),
             "确认内容或执行参数与计划不符");
         await save("auto-play-batch");
         Field<TextBox>("精力上限").Text="181";

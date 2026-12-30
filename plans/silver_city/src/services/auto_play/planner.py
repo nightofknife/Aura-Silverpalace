@@ -5,7 +5,7 @@ from ..growth.planner import plan, Snapshot
 from ..daily_preparation_query import PRICE
 from ..material_collection import FIELDS, NAMES
 from .arcade import Arcade, LABELS
-from .growth import GROUPS
+from .growth import GROUPS, training_limits
 
 
 @dataclass
@@ -70,9 +70,10 @@ class Planner:
 
     def projection(self, world):
         groups = [self.options.group] if self.options.group else GROUPS.values()
-        copies = self.budgets(world)[0] // PRICE if any(world.access.get(g) == "ready" for g in groups) else 0
-        return dict(planned_copies=copies, planned_energy=copies * PRICE,
-                    planned_rounds=(copies + self.options.multiplier - 1) // self.options.multiplier)
+        energy = self.budgets(world)[0] if any(world.access.get(g) == "ready" for g in groups) else 0
+        copies, multiplier = training_limits(energy, self.options.multiplier)
+        return dict(planned_copies=copies, planned_energy=copies * PRICE, planned_multiplier=multiplier,
+                    planned_rounds=(copies + multiplier - 1) // multiplier if copies else 0)
 
     def rewards(self, world, *, closing=False):
         s = world.status
@@ -247,8 +248,10 @@ def describe(world, catalog, planner, totals, *, forecast=False):
         lines.append("未指定角色，自动储备阅历和盎司")
     if forecast or opt.group:
         projected = planner.projection(world)
+        label = "首场" if forecast else "下一场"
+        rate = f"{label} ×{projected['planned_multiplier']} · " if projected["planned_copies"] else ""
         lines.append(f"{opt.stage or '自动历练'} · {str(opt.difficulty)+' 阶' if opt.difficulty else '最高已解锁'} · "
-                     f"优先 {opt.multiplier} 倍 · 预计 {projected['planned_rounds']} 场 "
+                     f"{rate}预计 {projected['planned_rounds']} 场 "
                      f"{projected['planned_copies']} 份 · {projected['planned_energy']} 精力")
     if opt.materials:
         lines.append("采集新增 " + "、".join(f"{NAMES[k]} {planner.collected.get(k, 0)}/{n}"
