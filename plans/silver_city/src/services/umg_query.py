@@ -153,12 +153,57 @@ end
 
 _RESOLVE += _WIDGET_HELPERS
 
+
+_WALK_VISIBLE = """
+local seen,count={},0
+local function visit(x,depth)
+ if not x or seen[x] or not x:IsVisible() then return true end
+ count=count+1
+ if count>1000 or depth>64 then return false end
+ seen[x]=true
+ if not inspect(x) then return false end
+ if x.WidgetTree and not visit(x.WidgetTree.RootWidget,depth+1) then return false end
+ if x.GetChildrenCount then
+  for i=0,x:GetChildrenCount()-1 do
+   if not visit(x:GetChildAt(i),depth+1) then return false end
+  end
+ end
+ return true
+end
+"""
+
+MONTH_CARD = "UMG_MonthCard_ClaimPopup_MallUI_C"
+MONTH_CARD_LAYER = "CanvasPanel_LayerHigh"
+
+
+def month_card_prompt(instance):
+    """The reveal and dismiss prompts share one button. Read only the visible prompt."""
+    args = f"local layer,kind,instance='{MONTH_CARD_LAYER}','{MONTH_CARD}','{identifier(instance)}' "
+    labels = f"local claim,close='{'点击领取'.encode().hex()}','{'点击空白区域关闭'.encode().hex()}' "
+    return _line(args + _ROOT + _RESOLVE + labels + _MONTH_CARD_PROMPT)
+
+
+_MONTH_CARD_PROMPT = """
+local phase
+local function inspect(x)
+ if x.GetText and state(x,selected.widget,false) then
+  local label=hex((tostring(x:GetText()):gsub('<[^>]*>',''):gsub('%s','')))
+  if label==claim or label==close then
+   if phase then return false end
+   phase=label==claim and 'claim' or 'close'
+  end
+ end
+ return true
+end
+""" + _WALK_VISIBLE + """
+if not visit(selected.widget,0) then return 'X/ambiguous' end
+return phase or 'waiting'
+"""
+
 # UMG named slots can cross widget trees. Reconstruct a path using the
 # owning tree, and only return candidates which resolve to the same object.
 _DISCOVER = """
 local rows={'paths'}
-local visited={}
-local count=0
 local function pathOf(x,depth)
  if x==selected.widget then return '' end
  if depth>=8 then return nil end
@@ -180,11 +225,7 @@ local function pathOf(x,depth)
   end
  end
 end
-local function visit(x,depth)
- if not x or visited[x] or not x:IsVisible() then return true end
- count=count+1
- if count>1000 or depth>64 then return false end
- visited[x]=true
+local function inspect(x)
  if x:GetName():sub(1,#prefix)==prefix and x~=selected.widget then
   local path=pathOf(x,0)
   if path and #path<=256 and state(x,selected.widget,false) then
@@ -196,14 +237,9 @@ local function visit(x,depth)
    end
   end
  end
- if x.WidgetTree and not visit(x.WidgetTree.RootWidget,depth+1) then return false end
- if x.GetChildrenCount then
-  for i=0,x:GetChildrenCount()-1 do
-   if not visit(x:GetChildAt(i),depth+1) then return false end
-  end
- end
  return true
 end
+""" + _WALK_VISIBLE + """
 if not visit(selected.widget,0) then return 'X/overflow' end
 return finish(rows)
 """

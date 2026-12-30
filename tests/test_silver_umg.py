@@ -325,6 +325,39 @@ def test_distant_icon_is_neither_an_unlock_flag_nor_an_activation():
     assert runtime.globals().jumped and runtime.globals().clicks == 0
 
 
+def test_month_card_prompt_is_read_only_and_follows_visible_slot_content():
+    runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
+    runtime.execute(_LUA + """
+panel.kind='UMG_MonthCard_ClaimPopup_MallUI_C'
+panel.name=panel.kind..'_2147379392'
+local slot=group
+for i=1,12 do slot=node('nested'..i,slot) end
+prompt=node('prompt',slot,'SPTextBlock')
+prompt.GetText=function()return '点击领取' end
+reward=node('dismiss',slot,'SPTextBlock')
+reward.GetText=function()return '点击空白区域关闭' end
+reward.vis=1
+""")
+    query = umg.umg_query.month_card_prompt(runtime.globals().panel.name)
+    assert query.count(b"\n") == 1 and b"Broadcast" not in query
+    def read():
+        return runtime.execute(query.decode().split(" ", 2)[2])
+    assert read() == "claim"
+    runtime.execute("reward.vis=4")
+    assert read() == "X/ambiguous"
+    runtime.execute("prompt.vis=1")
+    assert read() == "close"
+    runtime.execute("reward.GetText=function()return '购买月卡' end")
+    assert read() == "waiting"
+    runtime.execute("prompt.vis=4; group.vis=1")
+    assert read() == "waiting"
+    runtime.execute("group.vis=4; panel.name='other'")
+    assert read() == "X/stale"
+    assert runtime.globals().clicks == 0
+    with pytest.raises(ValueError):
+        umg.umg_query.month_card_prompt("invalid'instance")
+
+
 def test_lua_discovery_and_read(pair):
     runtime = pytest.importorskip("lupa.lua54").LuaRuntime()
     runtime.execute(_LUA)
