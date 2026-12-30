@@ -80,6 +80,172 @@ def ready():
     return SAMPLE, [WORLD, SCENE, PLAYER]
 
 
+def month_card(oid="card", *, hud=False):
+    # Login reward captured on SP_OW_Main, before the playable HUD was mounted.
+    rows = panels(entry.TOAST)
+    rows["panels"].extend([
+        dict(layer="CanvasPanel_LayerSpecialTop", kind="UMG_Common_BottomPlayerInfo_C", visible=True),
+        dict(layer="CanvasPanel_LayerInScene", kind="UMG_BattleDynamicUI_NumberPop_C", visible=True),
+        dict(layer="CanvasPanel_LayerLow", kind="UMG_CommonUIController_C", visible=True),
+        dict(layer="CanvasPanel_LayerHigh", kind="UMG_BottomPopupPanel_C", visible=True),
+    ])
+    if hud:
+        rows["panels"].append(dict(layer="CanvasPanel_LayerLow", kind=entry.HUD, visible=True))
+    rows["panels"].append(dict(layer="CanvasPanel_LayerHigh", kind=entry.MONTH_CARD, oid=oid,
+                              name=entry.MONTH_CARD+"_2147379392", visible=True, enabled=True, geometry_ready=True))
+    return rows
+
+
+def card_click(page):
+    oid = page["panels"][-1]["oid"]
+    button = dict(panel_oid=oid, name="Button_Click", oid=oid+"-button", button=True,
+                  visible=True, enabled=True, geometry_ready=True)
+    return [(SAMPLE, [page, dict(SCENE, world_state=9), button]),
+            dict(write_ready=True, held_actions=[], control_owned=False, control_active=False, control_faulted=False),
+            dict(executed=True, delivered=True, widget_oid=button["oid"], page_oid=oid)]
+
+
+@pytest.fixture
+def card_prompt(monkeypatch):
+    prompt = Mock()
+    monkeypatch.setattr(entry.bridge_io, "exchange", prompt)
+    return prompt
+
+
+def test_month_card_login_reveal_and_close_once_across_rebinds(rig, card_prompt):
+    page = month_card()
+    rebound = month_card("new-id", hud=True)
+    change = TargetRuntimeError("public_host_rejected", "scene changed")
+    login = session(LOGIN, change)
+    first = session(page, page, page, change)
+    second = session(rebound, rebound, rebound, WORLD, ready(), WORLD, ready())
+    first.game_pid = second.game_pid = rig.client.pid
+    first.request.side_effect = card_click(page)
+    second.request.side_effect = card_click(rebound)
+    card_prompt.side_effect = [dict(ok=True, result=x) for x in ("claim", "claim", "waiting", "claim", "close")]
+    rig.enter.side_effect = [nullcontext(s) for s in (login, first, second)]
+    progress = Mock()
+    assert game.start_game(worker.config(), progress=progress)["reason"] == "world_ready"
+    assert login.request.call_count == first.request.call_count == second.request.call_count == 3
+    for host, oid in ((first, "card"), (second, "new-id")):
+        assert host.request.call_args_list[0].args[1]["items"][-1] == dict(
+            method="ui.widget", args=dict(panel_oid=oid, path=[0, 0, 0, 13]))
+        assert host.request.call_args_list[-1] == call("ui.activate", {"widget_oid": oid+"-button"}, timeout=1.8)
+    assert all(c.args[0] == rig.client.pid and not c.kwargs["mutating"] for c in card_prompt.call_args_list)
+    assert sum("已点击领取月卡" in c.args[1] for c in progress.call_args_list) == 1
+    assert sum("已点击关闭月卡" in c.args[1] for c in progress.call_args_list) == 1
+    rig.launch.assert_not_called()
+    rig.post.assert_not_called()
+
+
+@pytest.mark.parametrize("phase", ["claim", "close"])
+def test_attached_month_card_can_leave_directly_without_second_click(rig, card_prompt, phase):
+    page = month_card(hud=True)
+    assert not entry._ready(session((SAMPLE, [page, SCENE, PLAYER])))
+    host = session(WORLD, ready(), page, WORLD, ready(), WORLD, ready())
+    host.game_pid = rig.client.pid
+    host.request.side_effect = card_click(page)
+    card_prompt.return_value = dict(ok=True, result=phase)
+    rig.enter.return_value = nullcontext(host)
+    assert game.start_game(worker.config())["reason"] == "world_ready"
+    assert host.read.call_count == 7 and host.request.call_count == 3
+    rig.launch.assert_not_called()
+
+
+@pytest.mark.parametrize("overlay", ["UMG_Popup_Decision_C", "UMG_BigMonthCard_C", entry.LOGIN, entry.MONTH_CARD])
+def test_month_card_does_not_act_through_other_panels(rig, card_prompt, overlay):
+    page = month_card()
+    page["panels"].append(dict(page["panels"][-1], kind=overlay))
+    host = session(page, WORLD, ready(), WORLD, ready())
+    rig.enter.return_value = nullcontext(host)
+    assert game.start_game(worker.config())["reason"] == "world_ready"
+    card_prompt.assert_not_called()
+    host.request.assert_not_called()
+
+
+@pytest.mark.parametrize("change", ["old", "partial", "covered", "different", "scene", "button", "busy"])
+def test_month_card_rechecks_current_sample_and_session(rig, card_prompt, change):
+    original = month_card()
+    page = month_card()
+    host = session(original, WORLD, ready(), WORLD, ready())
+    host.game_pid = rig.client.pid
+    (sample, (_, scene, button)), status, _ = card_click(page)
+    if change == "old":
+        sample = dict(sample_age_ms=300)
+    elif change == "partial":
+        page["complete"] = False
+    elif change == "covered":
+        page["panels"].append(dict(visible=True, layer="CanvasPanel_LayerLoading"))
+    elif change == "different":
+        page["panels"][-1]["oid"] = "replacement"
+    elif change == "scene":
+        scene["map"] = "Login"
+    elif change == "button":
+        button["name"] = "Button_Buy"
+    else:
+        status["control_active"] = True
+    host.request.side_effect = [(sample, [page, scene, button]), status]
+    rig.enter.return_value = nullcontext(host)
+    card_prompt.return_value = dict(ok=True, result="claim")
+    assert game.start_game(worker.config())["reason"] == "world_ready"
+    assert not any(c.args[0] == "ui.activate" for c in host.request.call_args_list)
+
+
+@pytest.mark.parametrize("receipt", [TargetRuntimeError("public_host_unavailable", "lost"),
+                                     dict(executed=True, delivered=True, widget_oid="card-button", page_oid="other")])
+def test_month_card_never_retries_an_unknown_submission(rig, card_prompt, receipt):
+    page = month_card()
+    host = session(page)
+    host.game_pid = rig.client.pid
+    host.request.side_effect = [*card_click(page)[:2], receipt]
+    rig.enter.return_value = nullcontext(host)
+    card_prompt.return_value = dict(ok=True, result="claim")
+    with pytest.raises(TargetRuntimeError, match="未重复点击") as exc:
+        game.start_game(worker.config())
+    assert exc.value.code == "game_entry_unconfirmed"
+    assert host.request.call_count == 3 and rig.enter.call_count == 1
+
+
+@pytest.mark.parametrize("response", [
+    dict(ok=False, result="claim"), dict(ok=True, result="claim", pid=404),
+    dict(ok=True, result="X/ambiguous"), dict(ok=True, result="waiting"),
+    TargetRuntimeError("umg_access_denied", "no access"),
+    TargetRuntimeError("umg_unavailable", "not ready"),
+])
+def test_month_card_unreadable_prompt_waits_for_world_without_input(rig, card_prompt, response):
+    host = session(month_card(), WORLD, ready(), WORLD, ready())
+    host.game_pid = rig.client.pid
+    rig.enter.return_value = nullcontext(host)
+    card_prompt.side_effect = [response]
+    assert game.start_game(worker.config())["reason"] == "world_ready"
+    host.request.assert_not_called()
+
+
+def test_month_card_stalled_claim_never_becomes_a_timed_dismissal(rig, card_prompt):
+    page = month_card()
+    replacement = month_card("new-oid")
+    replacement["panels"][-1]["name"] = entry.MONTH_CARD+"_new"
+    host = session(*([page]*15), replacement, WORLD, ready(), WORLD, ready())
+    host.game_pid = rig.client.pid
+    host.request.side_effect = card_click(page)
+    card_prompt.return_value = dict(ok=True, result="claim")
+    rig.enter.return_value = nullcontext(host)
+    assert game.start_game(worker.config())["reason"] == "world_ready"
+    assert host.request.call_count == 3 and card_prompt.call_count == 15
+
+
+def test_month_card_cancellation_before_input(rig, card_prompt):
+    page = month_card()
+    host = session(page)
+    host.game_pid = rig.client.pid
+    host.request.side_effect = card_click(page)
+    card_prompt.return_value = dict(ok=True, result="close")
+    check = Mock(side_effect=TargetRuntimeError("cancelled", "stop"))
+    with pytest.raises(TargetRuntimeError, match="stop"):
+        entry._handle_card(host, entry._visible(SAMPLE, page), None, check, Mock())
+    assert host.request.call_count == 2
+
+
 def test_launch_login_and_rebind_without_repeating_input(rig):
     rig.client = None
     def launch(can_launch):

@@ -322,7 +322,7 @@ exports:
     public: false
     read_only: false
     timeout: 320
-    description: 通过官方启动器启动白银之城，在登录页开始游戏并核对大世界状态。
+    description: 通过官方启动器进入白银之城，处理登录时的月卡每日奖励并核对大世界状态。
     parameters: []
   - name: close_game
     module: plans.silver_city.src.actions.game_actions
@@ -1170,7 +1170,7 @@ exports:
   - id: start_game
     title: 启动游戏
     source: tasks/start_game.yaml
-    description: 先启动配套常驻宿主。通过官方启动器启动客户端，在登录页开始游戏，直到确认角色可在大世界自由活动。已有客户端时不重复启动。
+    description: 先启动配套常驻宿主。通过官方启动器进入游戏，已有客户端时直接接入。若出现月卡每日奖励，自动领取并关闭奖励页。确认角色可在大世界自由活动后完成。
     role: user_task
     domain: 连接
   - id: steer_ground
