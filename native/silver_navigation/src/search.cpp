@@ -1,5 +1,6 @@
 #include "cost.hpp"
 #include "streets.hpp"
+#include "network.hpp"
 #include <future>
 namespace sc {
 namespace {
@@ -29,7 +30,7 @@ constexpr u32 expansionLimit = 175000;
 // medial anchor may send a route to the far end of a long portal. Carry
 // the last crossing forward, keeping the proposal inside the opening.
 std::optional<Topology>
-projected(const World& w, Floor start, Floor goal, double yaw, sc_stats& stats, bool sidewalks) {
+projected(const World& w, Floor start, Floor goal, double yaw, sc_stats& stats, bool sidewalks, u32 budget = expansionLimit) {
     struct Item {
         u32 face, arc, prev;
         P p;
@@ -49,7 +50,7 @@ projected(const World& w, Floor start, Floor goal, double yaw, sc_stats& stats, 
     };
     push({start.id, nil, nil, start.p, yaw, 0});
     u32 n = 0;
-    while (!q.empty() && n++ < expansionLimit) {
+    while (!q.empty() && n++ < budget) {
         auto i = q.top().second;
         q.pop();
         auto cur = labels[i];
@@ -84,9 +85,9 @@ projected(const World& w, Floor start, Floor goal, double yaw, sc_stats& stats, 
 // Region shortcuts retain the original ordered arcs. A coarse search result
 // never grants permission to leave its floor. Full graph runs can choose a
 // different ingress, speed band or a different side of the same street.
-std::optional<Topology> Planner::search(u32 mode) {
+std::optional<Topology> Planner::search(u32 mode, u32 budget) {
     if (mode >= 4)
-        return projected(w, start, goal, request.yaw_deg * rad, stats, mode == 5);
+        return projected(w, start, goal, request.yaw_deg * rad, stats, mode == 5, budget);
     const auto& pref = modes[mode];
     const auto& g = w.graph;
     if (start.id == goal.id)
@@ -122,7 +123,7 @@ std::optional<Topology> Planner::search(u32 mode) {
     }
     u32 finish = nil, expanded = 0;
     double winner = inf;
-    while (!queue.empty() && expanded < expansionLimit) {
+    while (!queue.empty() && expanded < budget) {
         auto [bound, index] = queue.top();
         queue.pop();
         if (bound >= winner)
@@ -204,6 +205,7 @@ int Planner::plan(const sc_request& query) {
     field.reset();
     stats = {};
     street = {};
+    networkStats = {};
     streetPath.clear();
     streetUses.clear();
     request = query;
@@ -225,10 +227,15 @@ int Planner::plan(const sc_request& query) {
         return done(SC_NO_PATH, "disconnected_ground_components");
     if (streetMap && streetMode) {
         auto arrival = Clock::now();
-        bool found = planStreet(*this);
+        bool found = network ? planNetwork(*this) : planStreet(*this);
         street.elapsed_ms = ms(arrival);
         if (found)
             return done(SC_OK, "");
+        if (network) {
+            networkStats.mode=4;
+            stats={};
+            stats.locate_ms=std::chrono::duration<double,std::milli>(arrival-begin).count();
+        }
     }
     std::vector<Topology> topologies;
     bool budget = false;
@@ -285,10 +292,9 @@ int Planner::plan(const sc_request& query) {
     }
     polish();
     std::stable_sort(results.begin(), results.end(), [](auto& a, auto& b) { return a.score < b.score; });
-    // Do not exhaust a precision batch with nearly identical hairpins. Keep
-    // one alternative that can round the bend without dropping to a walk,
-    // but never send it far along a vehicle lane to do so.
-    if (results.size() > 3 && results.front().metrics.peak_turn_deg > 70. * 100. / run) {
+    // When returning multiple options, include a wider turn that avoids a
+    // walk transition without following a vehicle lane for too long.
+    if (query.limit != 1 && results.size() > 3 && results.front().metrics.peak_turn_deg > 70. * 100. / run) {
         const auto& top = results.front();
         auto alternative = std::find_if(results.begin() + 1, results.end(), [&](const auto& v) {
             const auto& a = top.metrics;

@@ -1,10 +1,15 @@
 #include "streets.hpp"
+#include "network.hpp"
 
 namespace sc {
 Planner::Planner(const Path& path) : owned(std::make_unique<World>(path)), w(*owned), field(w) {
     ensure(dtStatusSucceed(scratch.init(w.mesh.get(), 256)), "worker pool init");
     if (std::filesystem::exists(path / "streets.bin"))
         streetMap = std::make_shared<Streets>(w, path / "streets.bin");
+    if (std::filesystem::exists(path / "network.bin")) {
+        ensure(bool(streetMap),"missing base street graph");
+        network=std::make_shared<Network>(path/"network.bin",w,*streetMap);
+    }
 }
 Streets::Streets(const World& w, const Path& path) : file(path) {
     Reader rd{file.bytes()};

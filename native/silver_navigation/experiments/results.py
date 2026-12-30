@@ -54,7 +54,6 @@ def summarize(folder):
                           percent_saved=100*(1-wall/base),normalized_pct=100*(1-fmean(norm)/base),
                           break_even_queries=12*cost/(base-wall) if base>wall else None,
                           fallback_ms=sum(r['attempt_ms']for r in seq if not r['joined'])/len(trials),
-                          needs_sim=[r['n'] for r in first if r['motion_review']],
                           min_clearance=min(a['clearance_cm']for a in valid),
                           min_slack=min(a['slack_cm']for a in valid),
                           verified=sum(a['ok']for a in valid),
@@ -73,7 +72,7 @@ def summarize(folder):
     with (folder/'by-query.csv').open('w',newline='',encoding='utf-8-sig') as fp:
         w=csv.writer(fp)
         w.writerow(['方案','序号','复用判定','主干复用米','原生毫秒均值','普通规划毫秒均值','普通路线米','候选路线米',
-                    '预计需要外部复核','最小余量厘米','通行秒','车道内秒'])
+                    '最小余量厘米','通行秒','车道内秒'])
         for name in groups:
             for i in range(1,13):
                 q=[r for r in raw if r['mode']==name and r['n']==i]
@@ -82,7 +81,7 @@ def summarize(folder):
                 w.writerow([name,i,q[0]['why'],round(q[0]['reused_cm']/100,2),
                             round(fmean(r['ms'] for r in q),2),round(fmean(direct[t,i]['ms'] for t in trials),2),
                             round(direct[0,i]['length_cm']/100,2),round(q[0]['length_cm']/100,2),
-                            q[0]['motion_review'],round(a['clearance_cm'],2),round(v['elapsed_s'],2),round(v['lane_s'],2)])
+                            round(a['clearance_cm'],2),round(v['elapsed_s'],2),round(v['lane_s'],2)])
     return result
 
 
@@ -90,4 +89,4 @@ if __name__=='__main__':
     for row in summarize(Path(sys.argv[1]))['modes']:
         print(row['mode'],row['joins'],round(row['mean_ms']),round(row['percent_saved'],1),
               round(row['normalized_pct'],1),round(row['elapsed_s'],2),round(row['lane_s'],2),
-              round(row['min_clearance'],2),row['needs_sim'])
+              round(row['min_clearance'],2))

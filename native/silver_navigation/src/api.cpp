@@ -1,5 +1,6 @@
 #include "nav.hpp"
 #include "streets.hpp"
+#include "network.hpp"
 
 struct sc_context : sc::Planner {
     using sc::Planner::Planner;
@@ -19,6 +20,12 @@ template <class Body> static int dispatch(sc_context* ctx, Body f) noexcept {
     }
 }
 extern "C" {
+int sc_network_report(sc_context* c, sc_network_stats* stats) {
+    if (!c || !stats) return SC_INVALID;
+    *stats=c->networkStats;
+    stats->loaded=c->network?1:0;
+    return SC_OK;
+}
 int sc_street_policy(sc_context* c, uint32_t mode) {
     if (!c || mode > SC_STREET_EARLY || (mode && !c->streetMap))
         return SC_INVALID;
@@ -37,6 +44,10 @@ int sc_street_report(
     if (c->streetMap) {
         stats->nodes = c->streetMap->header.nodes;
         stats->edges = c->streetMap->header.arcs;
+    }
+    if (c->network) {
+        stats->nodes=c->network->h.nodes;
+        stats->edges=c->network->h.arcs;
     }
     *path = nullptr;
     *count = 0;

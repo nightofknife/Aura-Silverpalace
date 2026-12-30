@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>白银之城 · 路线对比</title>
+<style>@@CSS@@</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 36 36" width="30" aria-hidden="true"><path fill="#006d61" d="M18 1 33 9 33 27 18 35 3 27 3 9Z"/><path stroke="white" stroke-width="2" fill="none" d="M9 25 Q13 17 18 17 Q24 17 28 10 M19 17 Q21 18 25 26"/><circle fill="white" cx="9" cy="25" r="2.5"/><circle fill="white" cx="27" cy="11" r="2.5"/><circle fill="white" cx="25" cy="26" r="2.5"/></svg>白银之城<span>寻路对比</span></div>
+  <nav><button id="mapTab" class="active">路线地图</button><button id="statsTab">分组统计</button></nav>
+  <div class="meta">V9 地面　·　静态规划</div>
+</header>
+<main>
+  <aside>
+    <div class="selectors">
+      <select id="suite" aria-label="样本集"></select>
+      <div class="tabs" id="ranges"><button class="active" data-r="">全部</button><button data-r="short">短途</button><button data-r="medium">中程</button><button data-r="long">长途</button></div>
+      <div class="pair"><select id="level" aria-label="街区复杂度"><option value="">全部难度</option><option value="simple">简单</option><option value="complex">复杂</option></select>
+      <select id="sort" aria-label="排序"><option value="id">按编号</option><option value="ratio">绕行增幅</option><option value="speed">节省时间</option><option value="delay">新版耗时</option><option value="lane">车道增量</option><option value="bend">急弯增量</option><option value="steering">转角增幅</option><option value="gap">最窄优先</option><option value="missing">查无路线</option></select></div>
+    </div>
+    <div class="listhead"><span id="count"></span><span>直线距离</span><span>新版耗时</span></div>
+    <div id="list"></div>
+    <div id="page"><button id="prev" title="上一条">↑</button><span id="num"></span><button id="next" title="下一条">↓</button></div>
+  </aside>
+  <section class="viewer">
+    <div id="map">
+      <canvas id="surface" aria-label="建筑群和新旧路线，可拖拽和滚轮缩放"></canvas>
+      <div class="layer"><label><input id="old" type="checkbox" checked><span class="sample old"></span>R3.1</label>
+      <label><input id="new" type="checkbox" checked><span class="sample"></span>新版</label>
+      <label><input id="kind" type="checkbox">拆分路线</label>
+      <label title="空心圆表示局部半径小于约 2.58 米的弯道"><input id="bends" type="checkbox">急弯</label>
+      <label><input id="motor" type="checkbox" checked>车道</label></div>
+      <div id="key" hidden></div>
+      <div id="north">▲<br>+Y</div>
+      <div class="zoom"><button id="zin" title="放大">+</button><button id="zout" title="缩小">−</button><button id="fit" aria-label="路线全貌" title="路线全貌">⌖</button></div>
+      <div id="scale"></div><div id="pos"></div>
+      <div id="load">加载本地导航面…</div>
+    </div>
+    <div class="inspect">
+      <div class="caption"><strong id="title"></strong><span id="method"></span><span id="rate"></span></div>
+      <div class="details">
+        <div class="comparison"><table><thead><tr><th>版本</th><th>规划耗时</th><th>路线长度</th><th>车道内</th><th>急弯长度</th><th>最小净空</th><th>估算用时</th></tr></thead><tbody id="pair"></tbody></table>
+        <div id="coords"></div></div>
+        <div class="alt"><div><b>路线点高程</b><span id="height"></span></div><canvas id="chart"></canvas></div>
+      </div>
+    </div>
+  </section>
+</main>
+<section id="stats" hidden></section>
+<script id="g" type="application/octet-stream">@@GROUND@@</script>
+<script id="l" type="application/octet-stream">@@LANE@@</script>
+<script id="d" type="application/octet-stream">@@RESULTS@@</script>
+<img hidden id="building" alt="" src="data:image/png;base64,@@TOWN@@">
+<script>@@JS@@</script>
+</body>
+</html>

@@ -498,7 +498,7 @@ void save(
         f << "],\"radius\":35,\"tolerance\":40,\"walk_step_cm\":45,\"rolling\":true,\"pose\":[" << q.yaw
           << ",-11," << q.yaw << ",0,0,\"Walk\"]}";
     }
-    f << ",\"length_cm\":" << w.metrics.length_cm << ",\"motion_review\":" << w.metrics.verify_motion
+    f << ",\"length_cm\":" << w.metrics.length_cm
       << ",\"peak\":" << w.metrics.peak_turn_deg << ",\"minimum\":" << w.metrics.margin_cm << "}\n";
 }
 template <class F> void status(F& file) {

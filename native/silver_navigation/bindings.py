@@ -31,12 +31,20 @@ class Request(Fields):
 class Metrics(Fields):
     _fields_ = (fields(F, 'length_cm estimate_s lane_cm road_cost_cm terrain_cost_cm margin_cm peak_turn_deg '
                           'min_radius_cm heading_change_deg along_cm across_cm skew_cm lane_seconds slow_seconds') +
-                fields(U, 'vertices faces samples curves kind verify_motion'))
+                fields(U, 'vertices faces samples curves kind'))
 
 
 class Stats(Fields):
     _fields_ = (fields(F, 'locate_ms search_ms shape_ms total_ms anchors_ms sweep_ms refine_ms')
                 + fields(U, 'expansions topologies candidates shortcuts rejected inspected'))
+
+class NetworkStats(Fields):
+    _fields_ = (fields(F, 'cached_cm primary_cm secondary_cm lead_cm tail_cm '
+                           'label_ms connector_ms graph_ms assemble_ms link_cm')
+                + fields(U, 'loaded mode head_labels tail_labels head_options tail_options '
+                            'searches expanded cached_edges patches checks alternatives '
+                            'fallback labels_used intervals crossings link_edges'))
+
 
 class StreetStats(Fields):
     _fields_ = (fields(F,'elapsed_ms join_ms search_ms shape_ms span_cm retained_cm')
@@ -74,6 +82,8 @@ def library(path):
         lib.sc_street_policy.argtypes,lib.sc_street_policy.restype=[ctx,U],result
         lib.sc_street_report.argtypes=[ctx,U,ptr(StreetStats),ptr(ptr(U)),ptr(U)]
         lib.sc_street_report.restype=result
+    if hasattr(lib, 'sc_network_report'):
+        lib.sc_network_report.argtypes, lib.sc_network_report.restype = [ctx, ptr(NetworkStats)], result
     return lib
 
 
@@ -111,6 +121,8 @@ class NativePlanner:
             self.street_info=self._street_report()
             if (directory/'streets.bin').exists() and not self.street_info['loaded']:
                 raise ValueError('Street index was not loaded')
+            if (directory / 'network.bin').exists() and not self.street_info.get('network', {}).get('loaded'):
+                raise ValueError('Joined network index was not loaded')
         except BaseException:
             self.close()
             raise
@@ -121,7 +133,13 @@ class NativePlanner:
         state,order,n=StreetStats(),ptr(U)(),U()
         if self.lib.sc_street_report(self.ctx,index,ct.byref(state),ct.byref(order),ct.byref(n)):
             raise RuntimeError('Unable to query street usage')
-        return dict(**values(state),edge_ids=order[:n.value] if n.value else [])
+        report = dict(**values(state), edge_ids=order[:n.value] if n.value else [])
+        if hasattr(self.lib, 'sc_network_report'):
+            network = NetworkStats()
+            if self.lib.sc_network_report(self.ctx, ct.byref(network)):
+                raise RuntimeError('Unable to query network usage')
+            report['network'] = values(network)
+        return report
 
     @contextmanager
     def plain_search(self):

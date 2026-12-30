@@ -118,7 +118,7 @@ def raw(nav,surf,net,q,mode):
         curve=direct['candidates'][0]
     elapsed=clock()-t
     return dict(mode=mode,n=q['n'],ms=elapsed*1000,attempt_ms=attempt*1000,joined=int(joined),
-                reused_cm=length,why=kind,motion_review=curve['metrics']['verify_motion'],
+                reused_cm=length,why=kind,
                 metrics=curve['metrics'],corridor=curve['corridor'],walk=curve['walk'])
 
 
@@ -137,7 +137,7 @@ def run(args):
         prepare(net)
         with (dest/'queries.jsonl').open('w',encoding='utf-8') as f:
             for cycle in range(args.rounds):
-                totals=defaultdict(float);hits=defaultdict(int); flag=defaultdict(int)
+                totals=defaultdict(float);hits=defaultdict(int)
                 for q in items:
                     shift=(q['n']+cycle)%len(MODES)
                     order=MODES[shift:]+MODES[:shift]
@@ -145,14 +145,13 @@ def run(args):
                         r=raw(nav,s,net,q,mode)
                         totals[mode]+=r['ms']
                         hits[mode]+=r['joined']
-                        flag[mode]+=r['motion_review']
                         r['round']=cycle
                         if cycle:
                             for k in ('walk','corridor'):
                                 del r[k]
                         f.write(json.dumps(r,separators=(',',':'),allow_nan=False)+'\n')
                     f.flush()
-                print(cycle,[(k,round(totals[k]),hits[k],flag[k])for k in MODES],flush=True)
+                print(cycle,[(k,round(totals[k]),hits[k])for k in MODES],flush=True)
 
 
 if __name__=='__main__':

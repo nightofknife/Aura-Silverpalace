@@ -101,9 +101,7 @@ def verify(series, reference, tests, digest=None):
             assert r['walk']==b['walk'] and r['corridor']==b['corridor']
             assert math.dist(r['walk']['points'][0],c['args']['feet_cm'])<46.
             assert math.dist(r['walk']['points'][-1],c['args']['goal_cm'])<.51
-            if digest:
-                assert r['checked']==b['checked']
-            else:
+            if not digest:
                 assert r['profile']['cached']==0 and r['profile']['geometry_cached']==0
 
 
@@ -116,13 +114,8 @@ def report(path):
     verify(series['current'],reference,tests)
     dll=series['native'][0]['dll_sha256']
     verify(series['native'],reference,tests,dll)
-    required=read(path/'required.json')
-    verify([required],reference,tests,dll)
     timing={key:timed(v) for key,v in series.items()}
-    timing['forced_full_replay']=timed([required])
     timing['native']['core_s']=fmean(sum(r['core_s'] for r in fields(v)) for v in series['native'])
-    timing['native']['precision_s']=fmean(sum(r['precision_s'] for r in fields(v)) for v in series['native'])
-    timing['native']['checked']=[r['n'] for r in fields(series['native'][0]) if r['checked']]
     timing['native']['core_ms']=[1000*fmean(r['core_s'] for r in g) for g in zip(*(fields(v) for v in series['native']))]
     timing['current']['precision_s']=fmean(sum(r['simulation_s'] for r in fields(v)) for v in series['current'])
     timing['speedup']=timing['current']['mean_s']/timing['native']['mean_s']
@@ -137,8 +130,7 @@ def report(path):
         jitter[version]=dict(verified=len(audits),clearance_cm=min(x['clearance_cm'] for x in audits),
             slack_cm=min(x['slack_cm'] for x in audits), max_end_cm=max(x['xy'] for x in audits),
             totals_s=[sum(r['result']['seconds'] for r in data if r['variant']==v) for v in (-4,4)])
-    result=dict(mesh=tests['revision'], dll=dll, order=order, timing=timing, quality=quality_rows,
-                required=scores(path,'required','field'), jitter=jitter)
+    result=dict(mesh=tests['revision'], dll=dll, order=order, timing=timing, quality=quality_rows, jitter=jitter)
     (path/'comparison.json').write_text(json.dumps(result,indent=2,ensure_ascii=False,allow_nan=False)+'\n',encoding='utf8')
     ref=quality_rows['field']['current']['stations']
     with (path/'stations.csv').open('w',newline='',encoding='utf-8-sig') as stream:

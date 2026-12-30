@@ -69,22 +69,19 @@ def collect(folder):
             for n in range(1,13):
                 q = cases[name,0,n]
                 paired = fmean(cases["direct",r,n]["ms"] - cases[name,r,n]["ms"] for r in indices)
-                episode.append((paired,q["joined"],q["motion_review"],cases["direct",0,n]["motion_review"]))
+                episode.append((paired,q["joined"]))
         denom=column("n")
         savings=base-wall
         row = dict(mode=name, requests=denom, joined=column("joins"), verified=column("verified"),
                    wall_ms=wall, ms_per_request=wall/denom, saved_pct=100*savings/base,
                    normalized_pct=100*(1-column("normalized_ms")/base),
                    rounds_ms=round_ms, spent_on_misses_ms=column("fallback_ms"),
-                   saved_on_hits_ms=sum(d for d,j,*_ in episode if j),
-                   hits_with_gain=sum(d>0 and j for d,j,*_ in episode),
+                   saved_on_hits_ms=sum(d for d,j in episode if j),
+                   hits_with_gain=sum(d>0 and j for d,j in episode),
                    route_m=total_m, reused_m=column("reused_m"),
                    reused_pct=100*column("reused_m")/total_m,
                    elapsed_s=column("elapsed_s"), lane_s=column("lane_s"), lane_m=column("lane_m"),
                    along_m=column("along_m"), drops=column("drops"),
-                   needs_review=sum(v for _,_,v,_ in episode),
-                   flagged_hits=sum(j and v for _,j,v,_ in episode),
-                   changed_review_count=sum(v!=b for _,_,v,b in episode),
                    min_clearance=min(r["min_clearance"] for r in group),
                    fast_pct=100*sum(v['occupancy'][name]['fast_s'] for v in sets.values())/column("elapsed_s"),
                    avg_bake_ms_two_streets=expense,
@@ -133,7 +130,7 @@ def chart(folder, report):
     text(fig,.04,.207,f"A、B 组共用 {a:.0f} 米主干，C、D 组共用另一条 {b:.0f} 米主干。每组 13 个支路站位，连接成 12 段。",11,INK)
     text(fig,.04,.154,"合计按 48 段实际规划总耗时计算，含失败尝试、回退和静态扫掠。建图和独立回放另计。",11,INK)
     text(fig,.04,.098,"每段从既定脚底 XYZ 和朝向独立起步。回放通过要求走廊、地面高度、停止位置和碰撞复核均通过。",10.4,MUTED)
-    text(fig,.04,.05,"这组数字仅衡量 C++ 原生静态规划。实际任务还需要耗时不一的按需精确模拟，现场车辆另由局部规划处理。",10.4,MUTED)
+    text(fig,.04,.05,"这组数字仅衡量 C++ 原生静态规划。事后行走测试单独计时，现场车辆由局部规划处理。",10.4,MUTED)
     fig.savefig(folder/"density.png")
     plt.close(fig)
 

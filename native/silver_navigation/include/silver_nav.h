@@ -30,7 +30,7 @@ typedef struct {
     double length_cm, estimate_s, road_cm, road_cost_cm, terrain_cost_cm;
     double margin_cm, peak_turn_deg, min_radius_cm, heading_change_deg;
     double along_cm, across_cm, skew_cm, lane_seconds, slow_seconds;
-    uint32_t vertices, faces, samples, curves, kind, verify_motion;
+    uint32_t vertices, faces, samples, curves, kind;
 } sc_metrics;
 typedef struct {
     double locate_ms, search_ms, shape_ms, total_ms, anchors_ms, sweep_ms, refine_ms;
@@ -53,6 +53,16 @@ SC_API int sc_street_policy(sc_context*, uint32_t mode);
 /* The sequence for this candidate is borrowed until the next plan or close. */
 SC_API int
 sc_street_report(sc_context*, uint32_t index, sc_street_stats*, const uint32_t** sequence, uint32_t* count);
+/* Optional joined street index. cached_cm excludes both end blends.
+   mode: 0 base, 1 direct, 2 cached, 3 local, 4 ground fallback. */
+typedef struct {
+    double cached_cm, primary_cm, secondary_cm, lead_cm, tail_cm;
+    double label_ms, connector_ms, graph_ms, assemble_ms, link_cm;
+    uint32_t loaded, mode, head_labels, tail_labels, head_options, tail_options;
+    uint32_t searches, expanded, cached_edges, patches, checks, alternatives;
+    uint32_t fallback, labels_used, intervals, crossings, link_edges;
+} sc_network_stats;
+SC_API int sc_network_report(sc_context*, sc_network_stats*);
 typedef enum {
     SC_OK = 0,
     SC_INVALID = 1,

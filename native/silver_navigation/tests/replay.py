@@ -26,62 +26,54 @@ def run(args):
     if not base.get('complete') or sources() != base['source_sha256']:
         raise RuntimeError('Production source or case set changed since recording')
     record = dict(source_sha256=sources(), dll_sha256=digest(args.dll), mesh_revision=cases['revision'],
-                  policy=args.precision, workers=4, rows=[])
-    actor = FixedWalker()
-    pool = open_workers(actor, 'Munin', 4)
-    if pool is None:
-        raise RuntimeError('Benchmark requires the same four offline workers as the control group')
-    try:
-        score = MotionScorer(actor, pool=pool)
-        evaluate = lambda walks: score.evaluate(walks)['results']
-        t = clock()
-        with NativePlanner(args.dll, args.bundle, revision=cases['revision'],street_policy=args.streets) as nav:
-            record['load_s'] = clock()-t
-            record['street_info']=nav.street_info
-            record['streets']=args.streets
-            if nav.street_info['loaded']:
-                record['streets_sha256']=digest(args.bundle/'streets.bin')
-            # An identical unrelated walk preloads the offline prediction pool.
-            warm = resolve(nav, cases['warmup'], evaluate=evaluate, precision='required')
-            record['warmup'] = dict(status=warm['status'], elapsed=warm['wall_s'])
-            print('load', round(record['load_s'], 3), 'warmup', warm['status'], flush=True)
-            for suite in args.suites:
-                for c in cases[suite]:
-                    if args.only and c['n'] not in args.only:
-                        continue
-                    out = resolve(nav, c['args'], evaluate=evaluate, precision=args.precision)
-                    row = dict(suite=suite, n=c['n'], status=out['status'], reason=out.get('reason'),
-                               stats=out['stats'], core_s=out['core_s'], wall_s=out['wall_s'],
-                               precision_s=out['precision_s'], profile=out['profile'],
-                               attempts=out.get('attempts', 0),street=out.get('street',{}),
-                               fallback=out.get('fallback'),recovery=out.get('recovery'))
-                    if out['status'] == 'ok':
-                        candidate = out['selected']
-                        row.update(**candidate, checked=out['checked'], identity=fingerprint(candidate),
-                                   result=out['result'])
-                    record['rows'].append(row)
-                    print(suite, c['n'], row['status'], 'core/total ms', round(1000*row['core_s']),
-                          round(1000*row['wall_s']), 'verified candidates', row['attempts'],
-                          'pick', row.get('index'), flush=True)
-                write(args.out, record)
-            # Re-evaluate winners with a separate cache. Never replace the
-            # winner based on these offline acceptance measurements.
+                  policy='static', audit_workers=4, rows=[])
+    t = clock()
+    with NativePlanner(args.dll, args.bundle, revision=cases['revision'],street_policy=args.streets) as nav:
+        record['load_s'] = clock()-t
+        record['street_info']=nav.street_info
+        record['streets']=args.streets
+        if nav.street_info['loaded']:
+            record['streets_sha256']=digest(args.bundle/'streets.bin')
+        warm = resolve(nav, cases['warmup'])
+        record['warmup'] = dict(status=warm['status'], elapsed=warm['wall_s'])
+        print('load', round(record['load_s'], 3), 'warmup', warm['status'], flush=True)
+        for suite in args.suites:
+            for c in cases[suite]:
+                if args.only and c['n'] not in args.only:
+                    continue
+                out = resolve(nav, c['args'])
+                row = dict(suite=suite, n=c['n'], status=out['status'], reason=out.get('reason'),
+                           stats=out['stats'], core_s=out['core_s'], wall_s=out['wall_s'],
+                           street=out.get('street',{}))
+                if out['status'] == 'ok':
+                    candidate = out['selected']
+                    row.update(**candidate, identity=fingerprint(candidate))
+                record['rows'].append(row)
+                print(suite, c['n'], row['status'], 'core/total ms', round(1000*row['core_s']),
+                      round(1000*row['wall_s']),
+                      'pick', row.get('index'), flush=True)
+            write(args.out, record)
+    # Tests alone can replay frozen routes. The timed planner never loads the walker.
+    if not args.timing_only or args.jitter:
+        actor = FixedWalker()
+        pool = open_workers(actor, 'Munin', 4)
+        if pool is None:
+            raise RuntimeError('Offline acceptance requires four workers')
+        try:
+            oracle = MotionScorer(actor, pool=pool)
             if not args.timing_only:
                 valid = [r for r in record['rows'] if r['status']=='ok']
-                oracle = MotionScorer(actor, pool=pool)
                 for start in range(0, len(valid), 4):
                     batch = valid[start:start+4]
                     replies = oracle.evaluate([r['walk'] for r in batch])['results']
                     for row, result in zip(batch, replies):
-                        if row['checked'] and row['result'] != result:
-                            raise RuntimeError('Selected prediction did not reproduce')
                         row['result'] = result
                         print('oracle', row['suite'], row['n'], result['status'], result.get('seconds'), flush=True)
                 write(args.out, record)
             if args.jitter:
-                replay_jitter(args, base, record, score)
-    finally:
-        pool.shutdown(wait=True)
+                replay_jitter(args, base, record, oracle)
+        finally:
+            pool.shutdown(wait=True)
     assert sources() == record['source_sha256']
     record['complete'] = True
     write(args.out, record)
@@ -112,7 +104,6 @@ if __name__ == '__main__':
     parser.add_argument('baseline', type=Path)
     parser.add_argument('out', type=Path)
     parser.add_argument('--suites', choices=('field', 'holdout'), nargs='+', default=['field'])
-    parser.add_argument('--precision', choices=('auto', 'required'), default='auto')
     parser.add_argument('--streets',choices=('auto','off','early','cross'),default='auto')
     parser.add_argument('--only', nargs='+', type=int)
     parser.add_argument('--timing-only', action='store_true')

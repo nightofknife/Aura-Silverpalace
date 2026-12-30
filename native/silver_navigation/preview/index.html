@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'">
+<title>白银之城 · 主干道地图</title>
+<style>@@css@@</style>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 5.5 5.5"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+<symbol id="bookmark" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4Z"/></symbol>
+<symbol id="mark" viewBox="0 0 24 24"><path stroke-dasharray="3 4" d="M4 11V4h16v16H4z"/><path d="M8.5 12h7M12 8.5v7"/></symbol>
+<symbol id="out" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="center" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/><circle cx="12" cy="12" r="2.6"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+<symbol id="fold" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM10 4v16"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5V4H4v12h1"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z"/><circle cx="12" cy="10" r="2"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 14h10l1-14M9 6V3h6v3m-5 4v6m4-6v6"/></symbol>
+</svg>
+<header>
+  <div id="brand">
+    <svg class="logo" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <path fill="#00695e" d="m17 0 15 8v18l-15 8-15-8V8z"/>
+      <path stroke="#fff" stroke-width="2.2" d="M6 21c7-4 9-10 14-15M12 28c1-8 5-12 16-14M15 19q6 1 10 6"/>
+      <circle cx="15" cy="19" r="2.7" fill="#ffbd58"/>
+    </svg>
+    <b>白银之城</b><span>主干道地图</span><small id="edition"></small>
+  </div>
+  <form id="finder" role="search">
+    <svg><use href="#search"/></svg>
+    <input id="query" type="search" autocomplete="off" spellcheck="false" aria-label="地图搜索" placeholder="区域、道路编号、传送点或 X, Y">
+    <kbd>/</kbd>
+    <div id="results" hidden></div>
+  </form>
+  <nav>
+    <button id="boxMode" class="primary" aria-pressed="false" title="拖框标记想补充二级主干的街区"><svg><use href="#mark"/></svg><span>框选区域</span></button>
+    <button id="save" class="border" disabled title="导出标记为 JSON"><svg><use href="#out"/></svg><span>导出标记</span></button>
+  </nav>
+</header>
+<main>
+  <aside id="sidebar">
+    <div class="tabs">
+      <button id="tabLayers" aria-pressed="true"><svg><use href="#layers"/></svg>图层</button>
+      <button id="tabMarks" aria-pressed="false"><svg><use href="#bookmark"/></svg>标记 <span id="badge">0</span></button>
+    </div>
+    <section id="layersPage">
+      <div id="blockStudy" hidden>
+        <div class="heading">二级主干道试烘焙<button id="trialOverview">全城</button></div>
+        <div id="trialSites"></div>
+        <div id="trialStats" aria-live="polite"></div>
+        <div id="trialLayers"></div>
+        <div id="trialDecks" hidden></div>
+      </div>
+      <div id="review" hidden>
+        <div class="heading">路口复查<button id="overview">全城</button></div>
+        <div id="focus"></div>
+        <div id="priorLayer"></div>
+      </div>
+      <div class="heading">步行路网<button id="reset">重置</button></div>
+      <div id="roadLayers"></div>
+      <div class="heading">地图底图</div>
+      <div id="baseLayers"></div>
+      <div id="coverageTools">
+        <div id="gapLayer"></div>
+        <div id="gapRange" hidden>
+          <div><label for="range">距主干超过</label><output id="distance">25 米</output></div>
+          <input id="range" min="5" max="80" value="25" step="5" type="range">
+          <p>紫色显示主干附近尚未覆盖的可达面。只比较平面距离，未验证楼层与通路。</p>
+        </div>
+      </div>
+      <div class="heading">快速定位</div>
+      <div id="districts"></div>
+    </section>
+    <section id="marksPage" hidden>
+      <div class="heading">待补区域与位置<button id="loadMarks">导入</button></div>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <div id="marks"></div>
+      <p id="localNote">标记保存在本机浏览器。可导出为 JSON，包含世界坐标与地图版本。</p>
+    </section>
+    <footer><div><b>SP_OW_Main</b><small id="buildLabel"></small></div><button id="infoButton" title="数据说明" aria-label="数据说明"><svg><use href="#info"/></svg></button></footer>
+  </aside>
+  <div id="stage" tabindex="0" aria-label="交互地图，拖动平移，滚轮缩放，单击检查">
+    <canvas id="map"></canvas>
+    <canvas id="ink"></canvas>
+    <div id="trialDensity" class="floating" role="group" aria-label="试烘焙密度" hidden></div>
+    <button id="toggle" class="floating" title="收起或展开图层" aria-label="收起或展开图层"><svg><use href="#fold"/></svg></button>
+    <div id="compass" title="世界坐标轴，向上为 +Y，向右为 +X">
+      <span>+Y</span>
+      <svg viewBox="0 0 24 27"><path d="M12 1 3 25l9-6 9 6Z" fill="#213f49" stroke="#213f49"/><path d="M12 4v14l7 4Z" fill="#fff" stroke="none"/></svg>
+    </div>
+    <div id="zoom" class="floating">
+      <button id="zoomIn" title="放大" aria-label="放大"><svg><use href="#plus"/></svg></button>
+      <button id="zoomOut" title="缩小" aria-label="缩小"><svg><use href="#minus"/></svg></button>
+      <button id="home" title="回到主干全图" aria-label="回到主干全图"><svg><use href="#center"/></svg></button>
+    </div>
+    <div id="ruler"><span></span><i></i></div>
+    <div id="coordinates"><span id="pos"></span><span>厘米</span></div>
+    <div id="status" role="status" hidden></div>
+    <section id="detail" class="floating" hidden>
+      <button class="dismiss" id="dismiss" title="关闭" aria-label="关闭详情"><svg><use href="#close"/></svg></button>
+      <div id="content"></div>
+    </section>
+    <div id="loading"><div class="spinner"></div><span>正在展开主干道地图</span></div>
+  </div>
+</main>
+<dialog id="help">
+  <h2>地图数据</h2><button class="dismiss" title="关闭" aria-label="关闭说明"><svg><use href="#close"/></svg></button>
+  <div id="notes"></div>
+</dialog>
+<script id="meta" type="application/json">@@meta@@</script>
+<script id="roads" type="application/octet-stream">@@roads@@</script>
+<script id="ground" type="application/octet-stream">@@ground@@</script>
+<script id="relief" type="application/octet-stream">@@relief@@</script>
+<script id="city" type="application/octet-stream">@@city@@</script>
+<script>@@app@@</script>
+</body>
+</html>
