@@ -81,13 +81,31 @@ class Ground(unittest.TestCase):
         self.nav.plan(**CASES['field'][0]['args'])
         self.assertEqual(self.nav.validate(candidate,line['points'][0])['status'],'discard_stale')
 
-    def test_explicit_verification(self):
-        out = resolve(self.nav,CASES['field'][0]['args'],precision='required')
-        self.assertEqual(out['status'],'verification_required')
-        out = resolve(self.nav,CASES['field'][0]['args'],precision='required',
-                      evaluate=lambda batch:[dict(status='miss') for _ in batch])
-        self.assertEqual(out['reason'],'no_feasible_prediction')
-        self.assertNotIn('selected',out)
+    def test_static_route(self):
+        for case in CASES['field']:
+            with self.subTest(station=case['n']):
+                primary = self.nav.plan(**case['args'])['candidates'][0]
+                route = resolve(self.nav, case['args'])
+                self.assertEqual(route['status'], 'ok')
+                self.assertEqual(route['stats']['candidates'], 1)
+                self.assertEqual(route['selected']['walk'], primary['walk'])
+                self.assertEqual(route['estimated_seconds'], primary['metrics']['estimate_s'])
+                self.assertEqual(route['cost_model'], 'native_estimate')
+                self.assertNotIn('verify_motion', route['selected']['metrics'])
+                segment, = route['segments']
+                self.assertEqual(segment['corridor'], primary['corridor'])
+                self.assertEqual(segment['heights_cm'], primary['walk']['heights'])
+                self.assertEqual(segment['corners_cm'], primary['walk']['points'])
+
+    def test_static_short_walk_and_disconnected(self):
+        point = CASES['field'][0]['args']['feet_cm']
+        out = resolve(self.nav, dict(feet_cm=point, goal_cm=point))
+        self.assertEqual(out['status'], 'ok')
+        self.assertAlmostEqual(out['segments'][0]['length_cm'], 0)
+        out = resolve(self.nav, EXAMPLES['island'])
+        self.assertEqual(out['status'], 'coverage_unknown')
+        self.assertEqual(out['reason'], 'disconnected_ground_components')
+        self.assertNotIn('segments', out)
 
     def test_threads_and_height(self):
         def run(data):
@@ -141,16 +159,14 @@ class Ground(unittest.TestCase):
             self.assertFalse(ordinary['street']['edge_ids'])
         self.assertEqual(self.nav.plan(**request)['street']['edge_ids'],first['street']['edge_ids'])
 
-    def test_failed_street_prediction_restores_mode(self):
-        if not self.nav.street_info['loaded']:
-            self.skipTest('base-only bundle')
-        request=next(x['args'] for x in CASES['field'] if self.nav.plan(**x['args'])['street']['hit'])
-        result=resolve(self.nav,request,precision='required',
-                       evaluate=lambda walks:[dict(status='miss')for w in walks])
-        self.assertEqual(result['status'],'coverage_unknown')
-        self.assertEqual(result['fallback'],'street_motion_rejected')
-        self.assertFalse(result['street']['hit'])
-        self.assertEqual(self.nav._street_report()['mode'],1)
+    def test_route_uses_one_native_query(self):
+        from unittest.mock import patch
+        with patch.object(self.nav, 'plan', wraps=self.nav.plan) as plan, \
+                patch.object(self.nav, 'validate', side_effect=AssertionError('unexpected trace replay')):
+            route = resolve(self.nav, CASES['field'][5]['args'])
+            self.assertEqual(route['status'], 'ok')
+            self.assertEqual(route['selected']['index'], 0)
+            plan.assert_called_once_with(**CASES['field'][5]['args'], limit=1)
 
     def test_baked_corridor_continuity(self):
         if not (args.bundle/'street-sides.csv').is_file():
@@ -227,7 +243,30 @@ class Ground(unittest.TestCase):
                         for i in (arcs[a,b], arcs[b,a]):
                             self.assertEqual(graph.edges[i]['lane'], 0., (strip, side, i))
 
-    def test_narrow_turn_needs_motion_check(self):
+    def test_local_sidewalks_and_four_way_links(self):
+        """Inspect baked curves, not alternate paths through the rest of town."""
+        if not (args.bundle/'street-sides.csv').is_file():
+            self.skipTest('no street survey')
+        from junction_links import inspect_movements, recrossed_forks, row_data
+        graph, sides, hubs = row_data(args.bundle)
+        self.assertEqual(list(recrossed_forks(graph)), [])
+        rows = inspect_movements(graph, sides, hubs)
+        four = [r for r in rows if r['mouths'] == 4]
+        self.assertEqual(len(four), 21 * 8)
+        self.assertEqual(len([r for r in rows if r['kind'] == 'perimeter']), 263)
+        self.assertEqual([r for r in rows if not r.get('reverse')], [])
+        for row in rows:
+            self.assertGreaterEqual(row['margin_cm'], 25., row)
+            self.assertGreaterEqual(row['radius_cm'], 450., row)
+        # V9 regression sites use traffic junction labels, never generated edge IDs.
+        for name, count in [('#250', 2), ('#1001003008', 3), ('#116', 4)]:
+            outer = [r for r in rows if r['name'] == name and r['kind'] == 'perimeter']
+            self.assertEqual(len(outer), count, name)
+            self.assertTrue(all(r['lane_cm'] == 0 for r in outer), outer)
+        straight = [r for r in four if r['name'] == '#116' and r['kind'] == 'straight']
+        self.assertEqual(len(straight), 4)
+
+    def test_narrow_turn_static_route(self):
         survey = args.bundle/'street-sides.csv'
         if not survey.is_file() or 'parallel_arcs' not in json.loads((args.bundle/'street-summary.json').read_bytes()):
             self.skipTest('no narrow street survey')
@@ -249,8 +288,8 @@ class Ground(unittest.TestCase):
                        gait='Sprint', velocity_xy_cm_s=(150., -683.))
         result = resolve(self.nav, request)
         self.assertTrue(result['street']['hit'])
-        self.assertEqual(result['status'], 'verification_required')
-        best = self.nav.plan(**request)['candidates'][0]['metrics']
+        self.assertEqual(result['status'], 'ok')
+        best = result['selected']['metrics']
         self.assertGreaterEqual(best['margin_cm'], 25.)
         self.assertLess(best['margin_cm'], 56.7)
         self.assertEqual(best['lane_cm'], 0.)

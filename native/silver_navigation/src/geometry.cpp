@@ -123,11 +123,12 @@ void rate(PathLine& path, const sc_request& request) {
                  8 * sqr(std::max(0., 1 - slack / 55.)) + .65 * sqr(std::max(0., 1 - slack / 160.)) +
                  .003 * m.heading_change_deg + 1.6 * sqr(std::max(0., 1 - inside / 85.)) +
                  9. * sqr(std::max(0., 1. - inside / 48.));
-    m.verify_motion =
-        (slack < 45. || m.peak_turn_deg > 24. || m.terrain_cost_cm > 100. || m.length_cm < 350.);
 }
 } // namespace
-// Offline experiments use the same price after a complete ground sweep.
+std::vector<P> roundAccess(const std::vector<P>& pts,double amount) {
+    return rounding(pts,amount,0).line;
+}
+// Geometric cost for verified sections or assembled paths.
 void rateSweptLine(PathLine& line, const sc_request& request) {
     rate(line, request);
 }
@@ -536,7 +537,7 @@ std::vector<PathLine> groundComparison(Planner& p, const Topology& topology) {
     }
     return out;
 }
-void Planner::polish() {
+void Planner::polish(bool local) {
     if (results.empty())
         return;
     const auto count = results.size();
@@ -550,7 +551,7 @@ void Planner::polish() {
     std::vector<PathLine> alternatives;
     for (auto i : order) {
         auto& path = results[i];
-        if (seen.size() >= 3 || path.score > best + 3.)
+        if (seen.size() >= (local ? 1u : 3u) || path.score > best + 3.)
             break;
         if (!seen.insert(path.metrics.kind).second)
             continue;
@@ -636,13 +637,16 @@ void Planner::polish() {
     std::stable_sort(ranked.begin(), ranked.end(),
                      [&](size_t i, size_t j) { return results[i].score < results[j].score; });
     if (results[ranked.front()].metrics.peak_turn_deg > 70 * 100 / run) {
-        for (size_t k = 0; k < std::min(size_t(3), ranked.size()); k++) {
+        for (size_t k = 0; k < std::min(size_t(local ? 1 : 3), ranked.size()); k++) {
             auto index = ranked[k];
             if (results[index].metrics.length_cm < 650. ||
                 results[index].metrics.peak_turn_deg <= 70 * 100 / run)
                 continue;
+            unsigned attempts = 0;
             for (auto [radius, restore] : {std::pair{510., .95}, std::pair{430., .38}, std::pair{330., 1.02},
                                            std::pair{490., 1.18}, std::pair{410., .72}}) {
+                if (local && ++attempts > 3)
+                    break;
                 auto alt = openBend(results[index], radius, restore);
                 if (alt.line.empty())
                     continue;

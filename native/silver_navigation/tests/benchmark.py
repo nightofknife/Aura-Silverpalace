@@ -42,13 +42,12 @@ def main():
                              '--jitter' if i==1 else '--timing-only'])]
         for tag,cmd in (pairs if i%2 else reversed(pairs)):
             call(tag+str(i), cmd)
-    call('required', [*native,control,output/'required.json','--precision','required'])
     call('audit', ['node','--max-old-space-size=5500',HERE/'audit.mjs',control,output/'native1.json',
-                   output/'native1.native.jitter.json', output/'native1.current.jitter.json',output/'required.json'])
-    call('cadence', [*py,HERE/'cadence.py',control,output/'native1.json',output/'required.json'])
+                   output/'native1.native.jitter.json', output/'native1.current.jitter.json'])
+    call('cadence', [*py,HERE/'cadence.py',control,output/'native1.json'])
     call('roads', ['node',HERE/'road-audit.mjs',output/'current1.frames.json',
-                   output/'native1.frames.json',output/'required.frames.json'])
-    for name in ('current1','native1','native1.native.jitter','native1.current.jitter','required'):
+                   output/'native1.frames.json'])
+    for name in ('current1','native1','native1.native.jitter','native1.current.jitter'):
         rows=json.loads((output/f'{name}.audit.json').read_bytes())
         failures=[r for r in rows if r['suite']!='warmup' and not r['ok']]
         if failures:

@@ -48,7 +48,7 @@ SC_API int junction_survey(Planner* p, const P* input, u32 count, double* output
 SC_API int junction_curve(Planner* p, const P* knots, u32 n, double yaw, sc_metrics* m,
                           const P** line, const u32** faces, const u32** offsets,
                           const double** heights, double* score) {
-    if (!p || !knots || n < 2 || n > 5000 || !m || !line || !faces || !offsets || !heights || !score)
+    if (!p || !knots || n < 2 || n > 100000 || !m || !line || !faces || !offsets || !heights || !score)
         return -1;
     try {
         p->field.reset();

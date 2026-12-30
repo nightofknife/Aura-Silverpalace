@@ -1,0 +1,38 @@
+#blockStudy .heading{margin:14px 0 8px}
+#trialLayers{border-top:1px solid var(--line);margin-top:9px;padding:7px 0 1px}
+#trialLayers .layer{min-height:32px}
+#trialDensity button{min-width:0;padding:0 14px}
+#trialDensity button[data-mode="2"][aria-pressed=true]{background:#6542b5}
+#trialDensity button[data-mode="3"][aria-pressed=true]{background:#b42f6d}
+#trialDensity button[data-mode="1"][aria-pressed=true]{background:#3b5762}
+#trialStats{margin:8px 0 6px}
+#trialStats .counts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#trialStats .counts div{background:#f3f7f7;border-radius:6px;padding:8px 10px}
+#trialStats .counts small{display:block;color:#506674;margin-top:2px;font-size:11.5px}
+#trialStats .counts b{font-size:18px;line-height:1.2}
+#trialStats .counts span{font-size:11px;padding-left:3px}
+#trialSites{gap:4px}
+#trialSites button{height:32px;font-weight:500}
+#trialSites button[aria-pressed=true]{font-weight:600}
+#trialSites small{font-size:11.5px}
+#trialSites b{color:#6449b4}
+#trialSites b.dense{color:#be3170}
+#cityLocators{display:flex;gap:5px;margin:5px 0 1px}
+#cityLocators button{font-size:12px;min-height:30px;flex:1;color:var(--teal);background:#eef6f4}
+#cityLocators button:hover{background:#e1f2ed}
+#cityLocators button:disabled{color:#819392;background:#f3f6f6}
+#cityLocators button:last-child{flex:1.55}
+#cityDistrict{color:var(--ink);width:100%;min-width:0;padding:6px 4px 6px 8px;outline-offset:2px;border-radius:5px;border:1px solid #d2dedf;background:#fff;margin-top:6px;font-size:12px}
+#trialDecks{margin:5px 0 3px}
+#trialDecks button{flex:1}
+#trialDecks button[aria-pressed=true]{flex:1.3}
+#trialStats .current{color:var(--ink);font-size:13px;font-weight:600}
+#trialStats .current button{font-size:11.5px;color:var(--teal)}
+#trialStats .coverage{margin:6px 0 0}
+#trialStats small{font-size:12px}
+#trialLayers .swatch.ring:before{background:#ffffff}
+#trialLayers .swatch.dash:before{border-width:2px}
+#trialLayers input:checked{background:#087d6b}
+@media(max-width:1080px){#trialDensity button{padding:0 10px}#trialSites small{font-size:11px}}
+@media(max-width:630px){#trialDensity button{padding:0 6px;font-size:12px}}
+@media(max-width:440px){#trialDensity{top:62px}#trialDensity button{padding:0 10px}}

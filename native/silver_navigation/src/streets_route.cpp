@@ -341,8 +341,6 @@ bool eligible(Planner& p, Option& choice, double straight, bool proven = false) 
         ++stats.rejected_margin;
         return false;
     }
-    if (checkNarrow)
-        m.verify_motion = 1;
     if (m.along_cm > 100. || m.road_cm > .35 * m.length_cm ||
         (p.streetMode == SC_STREET_CROSS && m.across_cm * 3. + .01 < m.road_cm * 2.)) {
         ++stats.rejected_road;
@@ -353,6 +351,29 @@ bool eligible(Planner& p, Option& choice, double straight, bool proven = false) 
     return true;
 }
 } // namespace
+
+// A pair of endpoint neighbourhoods can overlap in an open square.
+// Offer one local corridor from the baked plaza/access skeleton. Its
+// fillets are new geometry and receive no credit as retained network spans.
+std::vector<PathLine> plazaCurves(Planner& p) {
+    auto& g = *p.streetMap;
+    const auto before = p.street.expansions;
+    auto head = approach(p, g, p.start, p.goal, true);
+    auto tail = approach(p, g, p.goal, p.start, false);
+    if (head.empty() || tail.empty())
+        return {};
+    // One shared query, favouring transverse access over diagonal cuts.
+    auto route = search(p, g, head, tail, 2);
+    p.stats.expansions += p.street.expansions - before;
+    if (route.arcs.empty() || std::none_of(route.arcs.begin(), route.arcs.end(),
+                                            [&](u32 e) { return g.arcs[e].type >= Track::plaza; }))
+        return {};
+    auto parts = sections(p, g, route);
+    std::vector<PathLine> choices;
+    for (double strength : {1.5, 1., .64})
+        choices.push_back(stitch(parts, route, strength).route);
+    return choices;
+}
 
 bool planStreet(Planner& p) {
     auto t = Clock::now();

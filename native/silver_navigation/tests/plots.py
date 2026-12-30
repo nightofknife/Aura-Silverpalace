@@ -18,7 +18,6 @@ MUTED='#4e677a'
 DARK='#3c5d76'
 TEAL='#007563'
 MINT='#cae9df'
-WARM='#ba6616'
 BG='#f5f7fa'
 GRID='#dae3e9'
 WHITE='#ffffff'
@@ -48,7 +47,7 @@ def latency(folder,report):
     old,new=a['mean_s'],b['mean_s']
     for k,(name,value,desc,c) in enumerate([
         ('当前版本',f'{old:.2f} 秒','六站合计',DARK),
-        ('C++ 规划器',f'{new:.2f} 秒','含按需精确模拟',TEAL),
+        ('C++ 规划器',f'{new:.2f} 秒','静态规划与校验',TEAL),
         ('平均每站',f'{new*1000/6:.0f} 毫秒','按六站等权统计',TEAL),
         ('总等待时间降幅',f'{t["saved_pct"]:.1f}% ',f'约 {t["speedup"]:.1f} 倍加速',TEAL)]):
         x=.04+k*.2325
@@ -58,7 +57,7 @@ def latency(folder,report):
         text(fig,x+.014,.735,desc,10,MUTED)
     box(fig,.04,.156,.918,.525,WHITE)
     text(fig,.055,.637,'同一站位和朝向，计时至可返回路线',13,INK,True)
-    for x,label,col in [(.397,'当前',DARK),(.481,'C++ 原生',TEAL),(.594,'精确模拟',WARM)]:
+    for x,label,col in [(.397,'当前',DARK),(.481,'C++ 原生',TEAL)]:
         box(fig,x,.629,.011,.017,col)
         text(fig,x+.014,.637,label,10,MUTED)
     for x,name in [(.741,'当前'),(.842,'新版合计'),(.937,'节省')]:
@@ -70,13 +69,11 @@ def latency(folder,report):
         text(fig,.056,y,f'{i+1:02}  {NAMES[i]}',11,INK,True)
         left=.173;w=.49
         u,v=a['station_ms'][i],b['station_ms'][i]
-        core=b['core_ms'][i]
         box(fig,left,y+.002,u/limit*w,.014,DARK)
-        box(fig,left,y-.018,core/limit*w,.014,TEAL)
-        if v-core>1:box(fig,left+w*core/limit,y-.018,(v-core)/limit*w,.014,WARM)
+        box(fig,left,y-.018,v/limit*w,.014,TEAL)
         for x,value,col in [(.741,u,DARK),(.842,v,TEAL),(.937,u-v,INK)]:
             text(fig,x,y,f'{value/1000:.3f} s',10.7,col,x==.842,'right')
-    text(fig,.042,.107,f'新版六站原生计算 {b["core_s"]:.2f} 秒，按需精确模拟与复核 {b["precision_s"]:.2f} 秒。所有最终路线都另做独立模拟与扫掠。',11,INK,True)
+    text(fig,.042,.107,f'新版六站原生计算 {b["core_s"]:.2f} 秒。先冻结规划结果，再单独回放验收。',11,INK,True)
     text(fig,.042,.055,'每轮分别启动新会话，先执行同一条非计时转场请求。表中不含进程创建、地图加载、预热和事后验收。',10.5,MUTED)
     fig.savefig(folder/'timing.png')
     plt.close(fig)

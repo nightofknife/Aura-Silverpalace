@@ -55,7 +55,7 @@ cmake --build "$base/build" --config Release --target sc_junction
 & $py -B "$base/experiments/junction_fork.py" $bundle $lab $dest
 & $py -B "$base/experiments/junction_policy.py" $bundle $lab $dest --rounds 3 --label depth --modes direct all fixed advance flex
 & $py -B "$base/experiments/check.py" "$dest/depth" --same-session "$dest/policy"
-& $py -B "$base/experiments/junction_policy.py" $bundle $lab $dest --rounds 3 --label crossing --modes direct advance crossing --diverse
+& $py -B "$base/experiments/junction_policy.py" $bundle $lab $dest --rounds 3 --label crossing --modes direct advance crossing
 & $py -B "$base/experiments/check.py" "$dest/crossing" --same-session "$dest/depth"
 foreach ($name in 'static','policy','depth','crossing') {
     & $py -B "$base/experiments/junction_results.py" "$dest/$name"

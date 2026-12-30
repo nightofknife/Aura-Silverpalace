@@ -475,6 +475,195 @@ Pair checkPair(
     return link;
 }
 
+// A single quintic can miss two clearances that occur at different stations.
+// Only use this search for missing sidewalk continuations or a perimeter
+// bend that would enter traffic. Control points lie on chord-normal sections.
+// The resulting quadratic spline has the exact incoming and outgoing tangents.
+std::vector<P> fitSections(Planner& planner, Floor a, Floor b, P u, P v, bool crossing, bool fine) {
+    P chord = unit(b.p - a.p), left = normal(chord);
+    double length = dist(a.p, b.p);
+    if (dot(chord, u) < .44 || dot(chord, v) < .44 || length < 920.)
+        return {};
+    const int n = std::max(5, int(std::round(length / (fine ? 155. : 200.))));
+    const double ds = length / n, tick = fine ? 8. : 15.;
+    const int span = int(std::ceil(std::min(1220., .34 * length) / tick));
+    const int width = span * 2 + 1;
+    const int samples = fine ? 6 : 5;
+    const double first = .5 * ds * dot(u, left) / dot(u, chord);
+    const double last = -.5 * ds * dot(v, left) / dot(v, chord);
+    auto point = [&](double at, double offset) { return lerp(a.p, b.p, at / n) + left * offset; };
+    struct Cell {
+        float cost = -1;
+        float along = 0., side = 0.;
+    };
+    const double spacing = tick * .5;
+    const int columns = 4 * span + 1;
+    std::vector<Cell> grid((n * samples + 1) * columns);
+    auto probe = [&](int station, double lateral) -> const Cell& {
+        int j = std::clamp(int(std::round(lateral / spacing)), -2 * span, 2 * span);
+        auto& cell = grid[station * columns + j + 2 * span];
+        if (cell.cost >= 0.)
+            return cell;
+        cell.cost = 1.e8f;
+        P q = point(double(station) / samples, j * spacing);
+        Floor f;
+        // Heights here merely seed a search. checkPair proves every chord
+        // from both directions on the actual surface, including steps.
+        bool found = false;
+        for (double dz : {0., 79., -79., 157., -157.}) {
+            if (planner.w.locate(q + P{0., 0., dz}, 0, f) == SC_OK &&
+                planner.w.graph.island[f.id] == planner.w.graph.island[a.id]) {
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            return cell;
+        P tangent{};
+        bool lane = false;
+        double road = planner.w.road(f.p, &lane, &tangent);
+        if (!crossing && road > (fine ? 1.17 : 1.08))
+            return cell;
+        double gap = planner.field.room(f.id, f.p);
+        if (gap < narrowRoom + (fine ? 4. : 11.))
+            return cell;
+        if (crossing && road > 1.15) {
+            cell.along = float(dot(chord, tangent));
+            cell.side = float(dot(left, tangent));
+        }
+        cell.cost = float(.10 * road + (lane ? 1.3 : 0.) + .06 * sqr(j * spacing / 400.) +
+                          2. * sqr(std::max(0., 1. - gap / 135.)) + 3. * sqr(std::max(0., 1. - gap / 64.)));
+        return cell;
+    };
+    struct State {
+        double prev, y, cost;
+        int parent, column;
+    };
+    std::vector<std::vector<State>> layers(n + 1);
+    layers[0].push_back({-first, first, 0., -1, 0});
+    std::vector<int> index(width * width, -1);
+    for (int i = 0; i < n; ++i) {
+        const auto& current = layers[i];
+        auto& next = layers[i + 1];
+        std::fill(index.begin(), index.end(), -1);
+        for (int k = 0; k < int(current.size()); ++k) {
+            const auto& s = current[k];
+            const double dy = s.y - s.prev;
+            const double slope = dy / ds;
+            const double bound = ds * ds / streetRadius * std::pow(1. + slope * slope, 1.5);
+            int lo = std::max(-span, int(std::floor((s.y + dy - bound) / tick)));
+            int hi = std::min(span, int(std::ceil((s.y + dy + bound) / tick)));
+            if (i >= n - 2)
+                lo = hi = 0;
+            for (int j = lo; j <= hi; ++j) {
+                const double y = i == n - 1 ? -last : i == n - 2 ? last : j * tick;
+                const double delta = y - s.y - dy;
+                const double endSlope = (y - s.y) / ds;
+                if (std::abs(endSlope) > 2.1)
+                    continue;
+                const double small =
+                    slope * endSlope <= 0. ? 0. : std::min(std::abs(slope), std::abs(endSlope));
+                const double curvature = std::abs(delta) / (ds * ds * std::pow(1. + small * small, 1.5));
+                if (curvature * (streetRadius + 5.) > 1.)
+                    continue;
+                double cost =
+                    s.cost + 1.8 * sqr(.5 * (slope + endSlope)) + 2.4 * sqr(curvature * streetRadius);
+                int& slot = index[(s.column + span) * width + j + span];
+                if (slot >= 0 && next[slot].cost <= cost)
+                    continue;
+                bool ok = true;
+                for (int h = 1; h <= samples; ++h) {
+                    const double t = double(h) / samples;
+                    const auto& sample = probe(i * samples + h, s.y + dy * (t - .5) + .5 * delta * t * t);
+                    if (sample.cost > 1.e6) {
+                        ok = false;
+                        break;
+                    }
+                    const double w = slope + t * delta / ds;
+                    const double cosine2 = sqr(sample.along + sample.side * w) / (1. + w * w);
+                    if (cosine2 > sqr(.80)) {
+                        ok = false;
+                        break;
+                    }
+                    cost += (sample.cost + 2. * cosine2) / samples;
+                }
+                if (!ok)
+                    continue;
+                State q{s.y, y, cost, k, j};
+                if (slot < 0) {
+                    slot = int(next.size());
+                    next.push_back(q);
+                } else if (next[slot].cost > cost)
+                    next[slot] = q;
+            }
+        }
+        if (next.empty())
+            return {};
+    }
+    std::vector<double> y(n + 2);
+    int k = 0;
+    for (int i = n; i >= 0; --i) {
+        auto& s = layers[i][k];
+        y[i + 1] = s.y;
+        k = s.parent;
+    }
+    y[0] = -first;
+    std::vector<P> path{a.p};
+    for (int i = 0; i < n; ++i) {
+        double m = y[i + 1] - y[i], change = (y[i + 2] - y[i + 1]) - m;
+        int steps = int(std::ceil(std::hypot(ds, std::max(std::abs(m), std::abs(m + change))) / 38.));
+        for (int j = 1; j <= steps; ++j) {
+            const double t = double(j) / steps;
+            path.push_back(point(i + t, y[i + 1] + (t - .5) * m + .5 * change * t * t));
+        }
+    }
+    path.back() = b.p;
+    return path;
+}
+
+// At a compact corner, the first or last tangent can be almost perpendicular
+// to the chord. Round that end before fitting the rest of the connection.
+// The arc and its continuation are always swept together.
+template <class Accept> void roundPort(P a, P b, P u, P v, bool backwards, Accept accept) {
+    if (backwards) {
+        std::swap(a, b);
+        std::swap(u, v);
+        u = u * (-1.);
+        v = v * (-1.);
+    }
+    const auto forward = unit(b - a);
+    const double turn = std::atan2(cross(u, forward), dot(u, forward));
+    if (std::abs(turn) < 42. * rad || std::abs(turn) > 125. * rad)
+        return;
+    const auto side = normal(u) * (turn < 0. ? -1. : 1.);
+    for (double radius : {streetRadius + 8., streetRadius + 24., 550., 700., 900.}) {
+        for (double adjust : {0., -12., 12., -25., 25.}) {
+            const double bend = std::abs(turn) + adjust * rad;
+            if (bend * radius > .72 * dist(a, b))
+                continue;
+            const int n = std::max(6, int(std::ceil(radius * bend / 32.)));
+            std::vector<P> curve{a};
+            for (int j = 1; j <= n; ++j) {
+                const double angle0 = bend * j / n;
+                auto q = a + u * (radius * std::sin(angle0)) + side * (radius * (1. - std::cos(angle0)));
+                q.z = std::lerp(a.z, b.z, sat(dist(q, a) / dist(a, b)));
+                curve.push_back(q);
+            }
+            const auto heading = u * std::cos(bend) + side * std::sin(bend);
+            if (dot(b - curve.back(), heading) < 200.)
+                continue;
+            for (double factor : {.20, .27, .15}) {
+                auto rest = quintic(curve.back(), b, heading, v, factor, factor);
+                auto line = curve;
+                line.insert(line.end(), rest.begin() + 1, rest.end());
+                if (backwards)
+                    std::reverse(line.begin(), line.end());
+                accept(std::move(line));
+            }
+        }
+    }
+}
+
 struct Waypoint {
     Floor floor;
     P tangent;
@@ -806,6 +995,32 @@ struct Mouth {
     P outward, centre;
     Port left, right;
 };
+// A shared prefix must end at the last divergence. Reject branches that
+// cross again after the split; the crossing would not be a graph vertex.
+bool crossAfterFork(P fork, const Result& a, P endA, const Result& b, P endB) {
+    auto point = [](const Result& e, P last, size_t j) { return j < e.middle.size() ? e.middle[j] : last; };
+    P x = fork;
+    for (size_t i = 0; i <= a.middle.size(); ++i) {
+        const auto to = point(a, endA, i), u = to - x;
+        P y = fork;
+        for (size_t j = 0; j <= b.middle.size(); ++j) {
+            const auto next = point(b, endB, j), v = next - y;
+            const double det = cross(u, v);
+            if (std::abs(det) > 1.e-7) {
+                const double s = cross(y - x, v) / det, t = cross(y - x, u) / det;
+                if (s >= 0. && s <= 1. && t >= 0. && t <= 1.) {
+                    const P q = lerp(x, to, s);
+                    if (dist(q, fork) > 1. && std::abs(q.z - std::lerp(y.z, next.z, t)) < step)
+                        return true;
+                }
+            }
+            y = next;
+        }
+        x = to;
+    }
+    return false;
+}
+
 struct RoadGraph {
     Bundle& b;
     Planner& p;
@@ -1139,7 +1354,8 @@ struct RoadGraph {
         h.mouths = u32(arms.size());
         std::set<std::pair<u32, u32>> requested;
         std::set<u32> served;
-        auto connect = [&](const Port& enter, const Port& leave) {
+        enum class Purpose { extra, perimeter, through };
+        auto connect = [&](const Port& enter, const Port& leave, Purpose purpose = Purpose::extra) {
             if (enter.options.empty() || leave.options.empty())
                 return;
             if (!requested
@@ -1244,6 +1460,71 @@ struct RoadGraph {
                 if (cost <= 2.4 * (step + 1) + 1.6)
                     break;
             }
+            // A perimeter bend should not enter a lane if a continuous
+            // sidewalk exists. The opposite pair may need a real crossing.
+            const bool perimeter = purpose == Purpose::perimeter;
+            const bool repair =
+                purpose != Purpose::extra &&
+                (!best.ok() || (perimeter && (best.fwd.arc.lane > 0. || best.rev.arc.lane > 0.)));
+            if (repair) {
+                for (bool allowLane : {false, true}) {
+                    if (allowLane && best.ok())
+                        break;
+                    if (!allowLane && !perimeter)
+                        continue;
+                    double rank = inf;
+                    size_t budget = enter.options.size() + leave.options.size() - 1;
+                    for (size_t level = 0; level < budget; ++level) {
+                        for (size_t j = 0; j < enter.options.size() && j <= level; ++j) {
+                            if (level - j >= leave.options.size())
+                                continue;
+                            const u32 a = enter.options[j], z = leave.options[level - j];
+                            if (a == z || used.contains(std::minmax(a, z)))
+                                continue;
+                            const auto f = b.nodes[a].floor(), g = b.nodes[z].floor();
+                            const auto u = axis[a] * (dot(axis[a], enter.outward) > 0. ? -1. : 1.);
+                            const auto v = axis[z] * (dot(axis[z], leave.outward) > 0. ? 1. : -1.);
+                            const double d = dist(f.p, g.p);
+                            if (d < 220. || d > 9400. || angle(u, v) > 2.62 ||
+                                p.w.graph.island[f.id] != p.w.graph.island[g.id])
+                                continue;
+                            auto accept = [&](std::vector<P> line) {
+                                if (line.empty())
+                                    return;
+                                auto trial = checkPair(p, f, g, Track::junction, std::move(line), u, v, true);
+                                if (!trial.ok())
+                                    return;
+                                auto& arc = trial.fwd.arc;
+                                if (!allowLane && (arc.lane > 0. || trial.rev.arc.lane > 0.))
+                                    return;
+                                double score = .85 * level + .006 * (arc.length - d) + arc.skew / 100. +
+                                               arc.lane / 340. +
+                                               8. * sqr(std::max(0., 1. - trial.margin() / 85.)) +
+                                               3.5 * std::max(0., 1. - trial.radius() / 940.);
+                                if (score >= rank)
+                                    return;
+                                rank = score;
+                                best = std::move(trial);
+                                from = a;
+                                to = z;
+                                selected = level;
+                            };
+                            accept(fitSections(p, f, g, u, v, allowLane, false));
+                            if (rank == inf || best.margin() < streetRoom || best.radius() < 650.)
+                                accept(fitSections(p, f, g, u, v, allowLane, true));
+                            if (rank == inf && (allowLane || best.ok())) {
+                                roundPort(f.p, g.p, u, v, false, accept);
+                                roundPort(f.p, g.p, u, v, true, accept);
+                            }
+                        }
+                        // Inspect the next row of attachment points too. A move
+                        // upstream often opens up a wider and much gentler bend.
+                        if (rank < inf &&
+                            (level > selected || (best.margin() >= 80. && best.radius() >= 940.)))
+                            break;
+                    }
+                }
+            }
             if (best.ok()) {
                 publish(from, to, selected ? Track::early : Track::junction, std::move(best), hub);
                 served.insert(enter.options[0]);
@@ -1279,13 +1560,15 @@ struct RoadGraph {
         if (n < 2)
             return;
         for (size_t i = 0; i < n; ++i)
-            connect(arms[i].left, arms[(i + 1) % n].right);
+            connect(arms[i].left, arms[(i + 1) % n].right, Purpose::perimeter);
         for (size_t i = 0; i < n; ++i)
             for (size_t j = i + 1; j < n; ++j) {
-                if (angle(arms[i].outward, arms[j].outward) < 140. * rad)
+                // Four physical approaches always have two opposite pairs,
+                // even if a skewed intersection bends by more than 40 degrees.
+                if (!(n == 4 && j == i + 2) && angle(arms[i].outward, arms[j].outward) < 140. * rad)
                     continue;
-                connect(arms[i].left, arms[j].right);
-                connect(arms[i].right, arms[j].left);
+                connect(arms[i].left, arms[j].right, Purpose::through);
+                connect(arms[i].right, arms[j].left, Purpose::through);
             }
 
         // On a divided T with a raised walk, a crosswalk between the two
@@ -1395,11 +1678,19 @@ struct RoadGraph {
                     if (angle(one[1] - one[0], two[1] - two[0]) > .03)
                         continue;
                     auto sa = distances(one), sb = distances(two);
+                    auto branch = [&](u32 id) -> const Result& {
+                        return b.completed[id][b.tasks[id].a == start ? 0 : 1];
+                    };
+                    // Give paths that diverge and reconverge a second chance
+                    // to share their approach up to the last common section.
+                    const bool recross =
+                        crossAfterFork(one.front(), branch(a), one.back(), branch(z), two.back());
                     size_t end = 0;
                     for (size_t i = 1; i + 1 < one.size() && sa[i] + 600. < std::min(sa.back(), sb.back());
                          ++i) {
                         auto k = std::lower_bound(sb.begin(), sb.end(), sa[i]) - sb.begin();
-                        if (dist(one[i], two[k]) > 155. || std::abs(one[i].z - two[k].z) > 35.)
+                        if (dist(one[i], two[k]) > (recross ? 220. : 155.) ||
+                            std::abs(one[i].z - two[k].z) > 35.)
                             break;
                         end = i;
                     }
@@ -1425,41 +1716,59 @@ struct RoadGraph {
                                                std::vector<P>(one.begin() + i, one.end()), tangent, va);
                         if (!first.ok())
                             continue;
-                        for (double lead : {1000., 1500., 2100., 3000., 5000., 9000.}) {
-                            auto k = static_cast<size_t>(
-                                std::lower_bound(sb.begin(), sb.end(), sa[i] + lead) - sb.begin());
-                            k = std::min(k, two.size() - 1);
-                            auto heading = k + 1 == two.size() ? vb : unit(two[k + 1] - two[k - 1]);
-                            auto line = quintic(mid.p, two[k], tangent, heading, .22, .22);
-                            line.insert(line.end(), two.begin() + k + 1, two.end());
-                            auto other = checkPair(p, mid, b.nodes[destB].floor(), b.tasks[z].type,
-                                                   std::move(line), tangent, vb);
-                            if (!other.ok() ||
-                                other.fwd.arc.length + common.fwd.arc.length > sb.back() + 150.)
-                                continue;
-                            auto fork = b.add(mid, nil, nil, 1, p.field.room(mid.id, mid.p));
-                            axis.push_back(tangent);
-                            auto replace = [&](u32 index, u32 destination, Pair& pair) {
-                                auto& t = b.tasks[index];
-                                used.erase(std::minmax(t.a, t.b));
-                                t.a = fork;
-                                t.b = destination;
-                                used.emplace(std::minmax(t.a, t.b));
-                                pair.fwd.arc.from = fork;
-                                pair.fwd.arc.to = destination;
-                                pair.rev.arc.from = destination;
-                                pair.rev.arc.to = fork;
-                                pair.fwd.arc.hub = pair.rev.arc.hub = hub;
-                                b.completed[index][0] = std::move(pair.fwd);
-                                b.completed[index][1] = std::move(pair.rev);
-                                shared[index] = true;
-                            };
-                            replace(a, destA, first);
-                            replace(z, destB, other);
-                            publish(start, fork, Track::junction, std::move(common), hub);
-                            ++b.forks;
-                            break;
-                        }
+                        // First preserve the original alignment. Only a
+                        // recrossing needs alternative handles and offsets.
+                        constexpr std::pair<double, double> shapes[] = {
+                            {.22, 0.},    {.15, 0.},   {.15, -40.},  {.15, 40.},  {.15, -80.}, {.15, 80.},
+                            {.15, -100.}, {.15, 100.}, {.15, -140.}, {.15, 140.}, {.30, 0.}};
+                        for (size_t shape = 0; shape < (recross ? std::size(shapes) : 1u) && !shared[a];
+                             ++shape)
+                            for (double lead : {1000., 1500., 2100., 3000., 5000., 9000.}) {
+                                auto k = static_cast<size_t>(
+                                    std::lower_bound(sb.begin(), sb.end(), sa[i] + lead) - sb.begin());
+                                k = std::min(k, two.size() - 1);
+                                auto heading = k + 1 == two.size() ? vb : unit(two[k + 1] - two[k - 1]);
+                                const auto [handle, shift] = shapes[shape];
+                                auto line = quintic(mid.p, two[k], tangent, heading, handle, handle, shift);
+                                line.insert(line.end(), two.begin() + k + 1, two.end());
+                                auto other = checkPair(p, mid, b.nodes[destB].floor(), b.tasks[z].type,
+                                                       std::move(line), tangent, vb);
+                                if (!other.ok() ||
+                                    other.fwd.arc.length + common.fwd.arc.length > sb.back() + 150.)
+                                    continue;
+                                // Sharing a prefix must never move a sidewalk-only
+                                // turn onto the roadway to follow its neighbour.
+                                const auto& old = b.completed[z];
+                                if ((old[0].arc.lane == 0. && old[1].arc.lane == 0.) &&
+                                    (common.fwd.arc.lane > 0. || common.rev.arc.lane > 0. ||
+                                     other.fwd.arc.lane > 0. || other.rev.arc.lane > 0.))
+                                    continue;
+                                if (crossAfterFork(mid.p, first.fwd, b.nodes[destA].p, other.fwd,
+                                                   b.nodes[destB].p))
+                                    continue;
+                                auto fork = b.add(mid, nil, nil, 1, p.field.room(mid.id, mid.p));
+                                axis.push_back(tangent);
+                                auto replace = [&](u32 index, u32 destination, Pair& pair) {
+                                    auto& t = b.tasks[index];
+                                    used.erase(std::minmax(t.a, t.b));
+                                    t.a = fork;
+                                    t.b = destination;
+                                    used.emplace(std::minmax(t.a, t.b));
+                                    pair.fwd.arc.from = fork;
+                                    pair.fwd.arc.to = destination;
+                                    pair.rev.arc.from = destination;
+                                    pair.rev.arc.to = fork;
+                                    pair.fwd.arc.hub = pair.rev.arc.hub = hub;
+                                    b.completed[index][0] = std::move(pair.fwd);
+                                    b.completed[index][1] = std::move(pair.rev);
+                                    shared[index] = true;
+                                };
+                                replace(a, destA, first);
+                                replace(z, destB, other);
+                                publish(start, fork, Track::junction, std::move(common), hub);
+                                ++b.forks;
+                                break;
+                            }
                     }
                 }
         }

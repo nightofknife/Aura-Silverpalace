@@ -312,6 +312,7 @@ struct Turn {
 };
 void bake(const Path&, u32 jobs);
 struct Streets;
+struct Network;
 struct StreetUse {
     std::vector<u32> ids;
     double span, retained;
@@ -328,6 +329,8 @@ struct Planner {
     std::vector<PathLine> results;
     sc_stats stats{};
     std::shared_ptr<const Streets> streetMap;
+    std::shared_ptr<const Network> network;
+    sc_network_stats networkStats{};
     sc_street_stats street{};
     std::vector<u32> streetPath;
     std::vector<StreetUse> streetUses;
@@ -340,9 +343,9 @@ struct Planner {
         ensure(dtStatusSucceed(scratch.init(w.mesh.get(), 256)), "worker pool init");
     }
     int plan(const sc_request&);
-    std::optional<Topology> search(u32 mode);
+    std::optional<Topology> search(u32 mode, u32 budget = 175000);
     void shape(const Topology& path);
-    void polish();
+    void polish(bool local = false);
     bool sweep(PathLine&);
     bool profile(const PathLine&) const;
     bool validate(const PathLine&, std::span<const P>, sc_audit&);
