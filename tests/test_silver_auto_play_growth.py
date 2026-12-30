@@ -378,6 +378,7 @@ def batch(game, monkeypatch, tmp_path):
 @pytest.mark.parametrize("fixed", [True, False])
 @pytest.mark.parametrize("target,maximum,reserve,rate,expected", [
     (6,180,0,2,[60,60,60]), (6,160,0,2,[60,60,30]), (6,0,0,1,[30]*6),
+    (0,59,0,2,[30]), (0,0,181,2,[30]),
     (0,0,130,2,[60,30]), (1,0,0,2,[30]), (0,0,0,2,[60]*4)])
 def test_one_training_session_per_batch(batch, fixed, target, maximum, reserve, rate, expected):
     batch.access[20103] = "locked"
@@ -391,6 +392,9 @@ def test_one_training_session_per_batch(batch, fixed, target, maximum, reserve, 
     result = run.start("execute", opt, run.read())
     fields = batch.train.call_args.kwargs
     assert batch.train.call_count == 1 and fields["target"] == sum(expected)//30
+    assert fields["multiplier"] == preview["planned_multiplier"] == expected[0] // 30
+    assert batch.store().data["last_supply"]["multiplier"] == fields["multiplier"]
+    assert batch.journal.data["options"]["multiplier"] == rate
     assert fields["difficulty"] == 2 and fields["options"] == opt.combat
     assert result["training_rounds"] == len(expected) and result["run_energy_spent"] == sum(expected)
     assert result["training_copies"] == sum(expected)//30 and result["complete"]
@@ -398,6 +402,54 @@ def test_one_training_session_per_batch(batch, fixed, target, maximum, reserve, 
     assert [r["energy_spent"] for r in receipts if r["action"] == "training"] == expected
     assert result["stock_xp"] == sum(expected)//30*100
     assert not batch.journal.pending and not batch.store().data["pending"]
+
+
+@pytest.mark.parametrize("settings", [{}, {"goals": "1=2"}, {"category": "日常筹备", "stage": "实战锻炼"}],
+                         ids=["stock", "supply", "fixed"])
+@pytest.mark.parametrize("energy,copies", [(29, 0), (30, 1), (59, 1), (60, 2)])
+def test_training_multiplier_at_dispatch(batch, settings, energy, copies):
+    batch.energy = energy
+    options = auto.Options(**settings)
+    plan = batch.run.start("plan", options, batch.run.read())
+    assert plan["planned_copies"] == plan["planned_multiplier"] == copies
+    result = batch.run.start("execute", options, batch.run.read())
+    assert result["run_energy_spent"] == copies * 30
+    if not copies:
+        batch.train.assert_not_called()
+        assert not batch.journal.data["history"]
+        return
+    assert f"首场 ×{copies}" in plan["summary"]
+    batch.train.assert_called_once()
+    request = batch.train.call_args.kwargs
+    assert (request["target"], request["multiplier"]) == (copies, copies)
+
+
+@pytest.mark.parametrize("planned,actual,expected", [(59, 60, 1), (60, 59, 1), (60, 29, 0)])
+def test_final_balance_check_can_only_reduce_training_command(game, planned, actual, expected):
+    action = game.growth.choose([], game.reader.snapshot(), planned, game.access)
+    assert action["multiplier"] == planned // 30
+    game.energy = actual
+    result = game.growth.execute(action)
+    assert result["energy_spent"] == expected * 30
+    if not expected:
+        game.train.assert_not_called()
+        assert not game.store().data["pending"]
+        return
+    request = game.train.call_args.kwargs
+    assert (request["target"], request["multiplier"]) == (expected, expected)
+    assert game.store().data["last_supply"]["multiplier"] == expected
+
+
+def test_single_copy_command_rejects_double_payment_report(batch):
+    def wrong_rate(*args, progress, **kwargs):
+        progress(dict(phase="paid", round=1, multiplier=2, round_energy_spent=60))
+
+    batch.train.side_effect = wrong_rate
+    with pytest.raises(ValueError, match="历练领取份数异常"):
+        batch.run.start("execute", auto.Options(target=1), batch.run.read())
+    assert batch.store().data["pending"]["supply"]["multiplier"] == 1
+    assert batch.journal.pending and not batch.journal.pending["receipts"]
+    batch.train.assert_called_once()
 
 
 def test_partial_batch_stops_after_two_payments_and_only_one_inventory_receipt(batch):

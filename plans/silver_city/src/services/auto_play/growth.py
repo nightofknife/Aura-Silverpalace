@@ -1,6 +1,7 @@
 """Recheck level and supply priorities after each verified fight. Never import saved targets implicitly."""
 from collections import Counter
 from dataclasses import replace
+from functools import partial
 from time import sleep
 
 from .....aura_base.src.platform.contracts import TargetRuntimeError
@@ -15,6 +16,12 @@ TRAIN = "farm_dungeon_materials"
 GROUPS = {"xp": 20101, **{item: resources.DUNGEONS[item] for item in (1, *SOLUTIONS)}}
 SUPPLY_NAMES = {"collect_materials": "采集", "hunt_materials": "狩猎", "convert_materials": "转化",
                 "synthesize_materials": "合成"}
+
+
+def training_limits(energy, multiplier):
+    """Return whole reward copies and the largest allowed claim in this batch."""
+    copies = max(0, energy) // resources.PRICE
+    return copies, min(copies, multiplier)
 
 
 class _LevelSupply(AutoSupply):
@@ -98,14 +105,14 @@ class Growth:
         self.reapproached = set()
         self._paid = {}
 
-    def _resource(self, kind, row, context):
+    def _resource(self, kind, row, context, *, multiplier=0):
         # DailyRun emits "paid" after the exact debit, before leaving the victory screen.
         # The batch counters in that event still describe previous rounds.
         if kind == "training" and row.get("phase") == "paid" and self.on_paid:
             n = row.get("round", 1)
             count = row["multiplier"]
             amount = resources.PRICE * count
-            check(type(count) is int and 1 <= count <= self.options.multiplier and
+            check(type(count) is int and 1 <= count <= multiplier and
                   row.get("round_energy_spent", amount) == amount, "历练领取份数异常")
             if n in self._paid:
                 check(self._paid[n] == amount, "重复扣费回报不一致")
@@ -137,9 +144,11 @@ class Growth:
             action = dict(kind=kind, role=cid, source=source, group_id=group,
                           reason=reason, key=key, cost=0)
             if group:
-                copies = energy // resources.PRICE
-                action.update(cost=copies * resources.PRICE, copies=copies,
-                              reason=f"{reason}，最多 {copies} 份，优先 {self.options.multiplier} 倍")
+                copies, multiplier = training_limits(energy, self.options.multiplier)
+                if not copies:
+                    return None
+                action.update(cost=copies * resources.PRICE, copies=copies, multiplier=multiplier,
+                              reason=f"{reason}，最多 {copies} 份，首场 ×{multiplier}")
             # Only an in-process candidate can authorize the precomputed step. Keep the public
             # description JSON-safe for the workbench and independent from the executable payload.
             self._candidate = (action.copy(), state, payload, tuple(goals))
@@ -247,11 +256,14 @@ class Growth:
 
     def _train(self, store, state, action, goals, access, reserve, energy):
         group = action["group_id"]
+        # The last balance check may shrink a planned batch. Regeneration cannot enlarge it.
+        copies, multiplier = training_limits(min(action["cost"], energy - reserve), action["multiplier"])
+        budget = copies * resources.PRICE
         run = resources.Supply(self.config, self.reader, TRAIN, {}, 0, False)
         check(run.before == state, "历练前库存已变化，请重新规划")
-        run.on_resource = self._resource
+        run.on_resource = partial(self._resource, multiplier=multiplier)
         request = dict(source=TRAIN, group_id=group, purpose=action["kind"], role=action["role"],
-                       budget={resources.ENERGY: action["cost"]}, multiplier=self.options.multiplier,
+                       budget={resources.ENERGY: budget}, multiplier=multiplier,
                        difficulty=self.options.difficulty or "highest_unlocked")
         store.update(pending=dict(supply=request, before=state.stock, energy_spent=self.flow.energy))
         item = next((k for k, gid in GROUPS.items() if gid == group), None)
@@ -271,7 +283,7 @@ class Growth:
             if not advanced:
                 self._exclude(group)
                 return False
-            remaining = action["cost"] - run.spent[resources.ENERGY]
+            remaining = budget - run.spent[resources.ENERGY]
             if remaining < resources.PRICE:
                 return False
             # No new menu or navigation. Stop at a change of priority or an affordable upgrade.
@@ -280,8 +292,8 @@ class Growth:
             return bool(next_action and next_action["key"] == action["key"])
 
         try:
-            batch = run.train_batch(group, reserve, request["difficulty"], target=action["copies"],
-                                    multiplier=self.options.multiplier, options=self.options.combat, on_settled=settled)
+            batch = run.train_batch(group, reserve, request["difficulty"], target=copies,
+                                    multiplier=multiplier, options=self.options.combat, on_settled=settled)
         except TargetRuntimeError as exc:
             batch = self._entrance_failure(exc, run, group, energy)
             if batch is None:

@@ -142,9 +142,14 @@ public partial class MainWindow
         if(page=="auto_play")Navigate("auto_play");
     }
 
-    static string TrainingEstimate(JsonElement data)=>
-        data.Number("planned_rounds") is int rounds && data.Number("planned_copies") is int copies &&
-        data.Number("planned_energy") is int energy?$"历练预计 {rounds} 场 · {copies} 份 · {energy} 精力":"";
+    static string TrainingEstimate(JsonElement data)
+    {
+        if(data.Number("planned_rounds") is not int rounds || data.Number("planned_copies") is not int copies ||
+            data.Number("planned_energy") is not int energy)return "";
+        var rate=data.Number("planned_multiplier");
+        var first=rate is 1 or 2?$" · 首场 ×{rate}":"";
+        return $"历练预计 {rounds} 场 · {copies} 份 · {energy} 精力{first}";
+    }
 
     string AutoResourceConfirmation(Dictionary<string,object> args)
     {
@@ -157,7 +162,7 @@ public partial class MainWindow
         string target=args["target"] is 0?"不限奖励份数":$"最多领取 {args["target"]} 份奖励";
         string cap=args["max_energy"] is 0?"使用可用余额":$"最多消耗 {args["max_energy"]} 精力";
         var estimate=TrainingEstimate(autoPlay.Snapshot);
-        return $"\n\n普通历练{stage}，{tier}，{(args["multiplier"] is 2?"优先 ×2":"每场 ×1")}。"+
+        return $"\n\n普通历练{stage}，{tier}，{(args["multiplier"] is 2?"可领两份时优先双倍":"每场 ×1")}。"+
             $"\n{(combat==""?"战斗辅助全部关闭":"启用"+combat)}。"+
             $"\n{(continuous?"持续托管按游戏日累计，":"本轮")}{target}，{cap}，保留 {args["reserve_energy"]} 精力。"+
             (estimate==""?"":"\n"+estimate+"。")+
